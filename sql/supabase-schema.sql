@@ -74,6 +74,7 @@ create table if not exists public.students (
   roll              text not null check (char_length(btrim(roll)) between 1 and 12),
   phone             text not null check (char_length(btrim(phone)) between 10 and 20),
   whatsapp          text,
+  link_pin          text check (link_pin is null or btrim(link_pin) = '' or link_pin ~ '^[0-9]{3,8}$'),
   is_active         boolean not null default true,
   primary_ustaza_id uuid references auth.users(id) on delete set null,
   created_by        uuid references auth.users(id) on delete set null,
@@ -89,6 +90,7 @@ create table if not exists public.sessions (
   present_ids  uuid[] not null default '{}',
   absent_ids   uuid[] not null default '{}',
   marks        jsonb not null default '{}'::jsonb,
+  para_marks   jsonb not null default '{}'::jsonb,
   created_by   uuid references auth.users(id) on delete set null,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
@@ -114,7 +116,21 @@ alter table public.students
 alter table public.sessions
   add column if not exists madrasa_id  uuid references public.madrasas(id) on delete cascade,
   add column if not exists marks       jsonb not null default '{}'::jsonb,
+  add column if not exists para_marks  jsonb not null default '{}'::jsonb,
   add column if not exists created_by  uuid references auth.users(id) on delete set null;
+
+-- আগে টেস্টে যোগ হওয়া সিঙ্গেল para_mark (text) কলাম খালি থাকলে সরিয়ে ফেলা হয়
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sessions' and column_name = 'para_mark'
+  ) then
+    if not exists (select 1 from public.sessions where para_mark is not null) then
+      execute 'alter table public.sessions drop column para_mark';
+    end if;
+  end if;
+end $$;
 
 
 -- ============================================================================
@@ -718,3 +734,492 @@ select
   auth.uid() as logged_in_user,
   coalesce((select id from public.madrasas order by created_at limit 1), null) as sample_madrasa,
   exists (select 1 from public.memberships where user_id = auth.uid()) as has_membership;
+
+
+-- ============================================================================
+-- ভাগ ১৭: 🔗 লিংক-হাজিরা — attendance_links টেবিল + anonymous-safe RPC
+--
+--  উস্তাজা একটি সময়-সীমিত লিংক তৈরি করেন (ডিফল্ট ১০ মিনিট)। স্টুডেন্ট লিংকে
+--  ঢুকে নিজের রোল নম্বর + গোপন পিন দিয়ে সাবমিট করলেই হাজিরা — লগইন লাগে না।
+--
+--  শুধু-নিজের-হাজিরা নিশ্চিত করার ৩ স্তর:
+--   • গোপন পিন: ডিফল্ট ফোনের শেষ ৪ সংখ্যা; students.link_pin-এ আলাদা পিনও
+--     দেওয়া যায়। পিন না জানলে অন্যের রোল দিয়ে সাবমিট করা যায় না।
+--   • ডিভাইস: এক ডিভাইস (p_device) থেকে এক লিংকে একবারই সাবমিট।
+--   • চেষ্টা-সীমা: ভুল পিনে প্রতি ডিভাইসে ৬ বারের বেশি চেষ্টা করা যায় না।
+--   • হাউজকিপিং: link_create চলার সময় ৭ দিনের বেশি মেয়াদোত্তীর্ণ লিংক মুছে
+--     ফেলা হয় (হাজিরার মূল রেকর্ড sessions-এ অটুট থাকে)।
+--
+--  নিরাপত্তা:
+--   - attendance_links টেবিলে anon-এর কোনো সরাসরি access নেই; সব লেনদেন
+--     security definer RPC-র মাধ্যমে হয়।
+--   - authenticated সদস্যরা শুধু নিজের মাদ্রাসার লিংক পড়তে পারে (is_member)।
+--   - কেউই টেবিলে সরাসরি লিখতে/মোছতে পারবে না — শুধু RPC।
+--   - link_submit: মেয়াদ শেষ হলে বাতিল, রোল না মিললে বাতিল, একই রোলে
+--     দ্বিতীয়বার 'already', এবং সেশনে মার্ক atomicভাবে জমা হয়।
+-- ============================================================================
+
+create table if not exists public.attendance_links (
+  id           uuid primary key default gen_random_uuid(),
+  code         text not null unique,
+  madrasa_id   uuid not null references public.madrasas(id) on delete cascade,
+  batch_id     uuid not null references public.batches(id) on delete cascade,
+  created_by   uuid not null references auth.users(id) on delete cascade,
+  ustaza_name  text not null default '',
+  session_date date not null default current_date,
+  duration_min int not null default 10 check (duration_min between 1 and 180),
+  expires_at   timestamptz not null,
+  submissions  jsonb not null default '{}'::jsonb,
+  attempts     jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists attendance_links_madrasa_date_idx
+  on public.attendance_links (madrasa_id, session_date);
+create index if not exists attendance_links_batch_date_idx
+  on public.attendance_links (batch_id, session_date);
+
+alter table public.attendance_links enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'attendance_links'
+      and policyname = 'attendance links read'
+  ) then
+    create policy "attendance links read" on public.attendance_links
+      for select to authenticated
+      using (public.is_member(madrasa_id));
+  end if;
+end $$;
+
+-- anon-এর জন্য কিছুই নেই; authenticated-ও শুধু নিজের মাদ্রাসার লিংক পড়তে পারে
+-- লেখা/মোছা শুধু নিচের RPC দিয়েই হবে
+revoke all on public.attendance_links from anon;
+revoke insert, update, delete on public.attendance_links from authenticated;
+
+-- লিংক-হাজিরা সুরক্ষা আপগ্রেড: গোপন পিন (students.link_pin) + ডিভাইস-বাধ্যবাধকতা
+alter table public.students add column if not exists link_pin text;
+alter table public.attendance_links add column if not exists attempts jsonb not null default '{}'::jsonb;
+
+-- পুরনো সিগনেচারের ফাংশন বাদ — দুটো ভার্সন থাকলে PostgREST PGRST203
+-- (overloading ambiguity) error দেয়
+drop function if exists public.link_info(text, text);
+drop function if exists public.link_submit(text, text);
+
+
+-- উস্তাজার লিংক তৈরি (login আবশ্যক) — ফেরত দেয় code, expires_at, valid_seconds ইত্যাদি
+create or replace function public.link_create(p_batch_id uuid, p_date date default null, p_duration_min int default 10)
+returns jsonb language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  my_id    uuid := auth.uid();
+  b        public.batches%rowtype;
+  my_name  text;
+  ln       public.attendance_links%rowtype;
+  new_code text;
+begin
+  -- 🧹 হাউজকিপিং: ৭ দিনের বেশি মেয়াদোত্তীর্ণ লিংক স্বয়ংক্রিয়ভাবে মুছে ফেলা
+  -- (হাজিরার মূল রেকর্ড sessions-এ থাকে, তাই এতে কিছুই হারায় না)
+  delete from public.attendance_links
+    where expires_at < now() - interval '7 days';
+
+  if my_id is null then
+    raise exception 'লগইন করা আবশ্যক';
+  end if;
+
+  select * into b from public.batches where id = p_batch_id;
+  if b.id is null then
+    raise exception 'ব্যাচ পাওয়া যায়নি';
+  end if;
+  if not public.is_member(b.madrasa_id) then
+    raise exception 'অনুমতি নেই।';
+  end if;
+
+  if p_duration_min is null or p_duration_min < 1 or p_duration_min > 180 then
+    p_duration_min := 10;
+  end if;
+
+  select coalesce(nullif(btrim(coalesce(m.full_name, '')), ''), 'উস্তাজা')
+    into my_name
+    from public.memberships m
+    where m.user_id = my_id and m.madrasa_id = b.madrasa_id;
+
+  loop
+    new_code := upper(substr(translate(md5(random()::text || clock_timestamp()::text), '01', ''), 1, 7));
+    exit when new_code is not null and char_length(new_code) = 7
+      and not exists (select 1 from public.attendance_links where code = new_code);
+  end loop;
+
+  insert into public.attendance_links
+    (code, madrasa_id, batch_id, created_by, ustaza_name, session_date, duration_min, expires_at)
+  values
+    (new_code, b.madrasa_id, b.id, my_id, my_name,
+     coalesce(p_date, current_date), p_duration_min,
+     clock_timestamp() + make_interval(mins => p_duration_min))
+  returning * into ln;
+
+  return jsonb_build_object(
+    'id', ln.id,
+    'code', ln.code,
+    'batch_id', ln.batch_id,
+    'batch_name', b.name,
+    'madrasa_id', ln.madrasa_id,
+    'created_by', ln.created_by,
+    'ustaza_name', ln.ustaza_name,
+    'session_date', to_char(ln.session_date, 'YYYY-MM-DD'),
+    'expires_at', ln.expires_at,
+    'duration_min', ln.duration_min,
+    'valid_seconds', ln.duration_min * 60,
+    'count', 0
+  );
+end $$;
+
+
+-- স্টুডেন্ট (লগইন ছাড়া) লিংক-এর তথ্য দেখবে — ব্যাচের নাম, অবশিষ্ট সময়,
+-- মোট জমা, নিজের roll আগে জমা হয়েছে কি না, আর এই ডিভাইস থেকে আগে জমা হয়েছে কি না
+create or replace function public.link_info(p_code text, p_roll text default null, p_device text default null)
+returns jsonb language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  ln            public.attendance_links%rowtype;
+  stu           public.students%rowtype;
+  v_secs        int;
+  v_submitted   boolean := false;
+  v_device_used boolean := false;
+  v_used_sid    text;
+  v_used_name   text;
+  v_used_roll   text;
+  v_batch       text;
+  v_mad         text;
+  v_pin_from    text;
+  v_phone_prefix text;
+begin
+  select * into ln from public.attendance_links
+    where code = upper(btrim(coalesce(p_code, '')));
+  if ln.id is null then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+
+  v_secs := greatest(0, ceil(extract(epoch from (ln.expires_at - clock_timestamp())))::int);
+
+  select name into v_batch from public.batches where id = ln.batch_id;
+  select name into v_mad from public.madrasas where id = ln.madrasa_id;
+
+  if btrim(coalesce(p_device, '')) <> '' then
+    select e.key, e.value->>'roll'
+      into v_used_sid, v_used_roll
+      from jsonb_each(ln.submissions) e
+      where e.value->>'device' = left(btrim(p_device), 64)
+      limit 1;
+    if v_used_sid is not null then
+      v_device_used := true;
+      select s.name into v_used_name from public.students s where s.id::text = v_used_sid;
+    end if;
+  end if;
+
+  if btrim(coalesce(p_roll, '')) <> '' then
+    select * into stu from public.students
+      where batch_id = ln.batch_id and is_active
+        and lower(roll) = lower(btrim(translate(p_roll, '০১২৩৪৫৬৭৮৯', '0123456789')))
+      limit 1;
+    if stu.id is not null and ln.submissions ? stu.id::text then
+      v_submitted := true;
+    end if;
+    -- পিন-হিন্ট: ডিফল্ট পিন হলে ফোনের শেষ ৪ ডিজিট বাদে সামনের অংশ পাঠাই,
+    -- কাস্টম পিন থাকলে শুধু 'custom' বলি (ফোন প্রিফিক্স পাঠাই না)
+    if stu.id is not null then
+      if coalesce(nullif(btrim(coalesce(stu.link_pin, '')), ''), '') <> '' then
+        v_pin_from := 'custom';
+      else
+        v_pin_from := 'phone';
+        if char_length(stu.phone) > 4 then
+          v_phone_prefix := left(stu.phone, char_length(stu.phone) - 4);
+        end if;
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'status', case when v_secs <= 0 then 'expired' else 'active' end,
+    'seconds_left', v_secs,
+    'batch_name', v_batch,
+    'madrasa_name', v_mad,
+    'ustaza_name', ln.ustaza_name,
+    'session_date', to_char(ln.session_date, 'YYYY-MM-DD'),
+    'count', (select count(*) from jsonb_object_keys(ln.submissions)),
+    'submitted', v_submitted,
+    'student_name', stu.name,
+    'student_roll', stu.roll,
+    'device_used', v_device_used,
+    'device_name', v_used_name,
+    'device_roll', v_used_roll,
+    'pin_from', v_pin_from,
+    'phone_prefix', v_phone_prefix
+  );
+end $$;
+
+
+-- স্টুডেন্ট (লগইন ছাড়া) রোল + গোপন পিন দিয়ে হাজিরা জমা দেয় —
+-- শুধু-নিজের-হাজিরা নিশ্চিত করতে: পিন মিলতে হয় (ডিফল্ট ফোনের শেষ ৪ ডিজিট),
+-- এক ডিভাইস থেকে এক লিংকে একবারই জমা, আর ভুল পিনে ৬ চেষ্টার সীমা।
+-- সফল হলে সাথে সাথেই sessions-এ লিংক-তৈরিকারী উস্তাজার মার্ক জমা হয়।
+create or replace function public.link_submit(p_code text, p_roll text, p_pin text default null, p_device text default null)
+returns jsonb language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  ln         public.attendance_links%rowtype;
+  stu        public.students%rowtype;
+  sess       public.sessions%rowtype;
+  nowts      timestamptz := clock_timestamp();
+  roll_norm  text;
+  pin_norm   text;
+  dev        text;
+  expected   text;
+  v_tries    int;
+  v_used_name text;
+  v_used_roll text;
+  new_mark   jsonb;
+  new_subs   jsonb;
+  v_count    int;
+begin
+  roll_norm := btrim(translate(coalesce(p_roll, ''), '০১২৩৪৫৬৭৮৯', '0123456789'));
+  pin_norm  := btrim(translate(coalesce(p_pin,  ''), '০১২৩৪৫৬৭৮৯', '0123456789'));
+  dev       := left(btrim(coalesce(p_device, '')), 64);
+  if btrim(coalesce(p_code, '')) = '' or roll_norm = '' or pin_norm = '' or dev = '' then
+    return jsonb_build_object('status', 'error', 'message', 'রোল ও গোপন পিন দিন।');
+  end if;
+
+  select * into ln from public.attendance_links
+    where code = upper(btrim(p_code))
+    for update;
+  if ln.id is null then
+    return jsonb_build_object('status', 'not_found', 'message', 'লিংকটি পাওয়া যায়নি।');
+  end if;
+  if ln.expires_at <= nowts then
+    return jsonb_build_object('status', 'expired', 'seconds_left', 0, 'message', 'লিংকের সময় শেষ হয়ে গেছে।');
+  end if;
+
+  select * into stu from public.students
+    where batch_id = ln.batch_id and is_active
+      and lower(roll) = lower(roll_norm)
+    order by created_at
+    limit 1;
+  if stu.id is null then
+    return jsonb_build_object('status', 'no_student', 'message', 'এই রোলে কোনো স্টুডেন্ট পাওয়া যায়নি — রোল নম্বর দেখে আবার লিখুন।');
+  end if;
+  if ln.submissions ? stu.id::text then
+    return jsonb_build_object('status', 'already', 'name', stu.name, 'roll', stu.roll, 'message', 'এই রোলের উপস্থিতি আগেই জমা হয়েছে।');
+  end if;
+
+  -- এক ডিভাইস থেকে এই লিংকে একবারই জমা — এক ফোন দিয়ে সবার হাজিরা দেওয়া বন্ধ
+  select s.name, s.roll
+    into v_used_name, v_used_roll
+    from jsonb_each(ln.submissions) e
+    join public.students s on s.id::text = e.key
+    where e.value->>'device' = dev
+    limit 1;
+  if v_used_name is not null then
+    return jsonb_build_object('status', 'device_used', 'name', v_used_name, 'roll', v_used_roll,
+      'message', 'এই ডিভাইস থেকে আগেই "' || v_used_name || '" এর হাজিরা জমা হয়েছে — এক ডিভাইসে একবারই হাজিরা দেওয়া যায়।');
+  end if;
+
+  -- ভুল পিনের চেষ্টা-সীমা (প্রতি ডিভাইসে ৬ বার)
+  v_tries := coalesce((ln.attempts ->> dev)::int, 0);
+  if v_tries >= 6 then
+    return jsonb_build_object('status', 'blocked', 'message', 'ভুল পিন অনেকবার দেওয়া হয়েছে — এই ডিভাইস থেকে আর চেষ্টা করা যাবে না। উস্তাজার সাথে যোগাযোগ করুন।');
+  end if;
+
+  -- গোপন পিন যাচাই — ডিফল্ট ফোনের শেষ ৪ ডিজিট, সেট করলে students.link_pin
+  expected := btrim(translate(coalesce(nullif(btrim(coalesce(stu.link_pin, '')), ''), right(stu.phone, 4)), '০১২৩৪৫৬৭৮৯', '0123456789'));
+  if pin_norm <> expected then
+    update public.attendance_links
+      set attempts = coalesce(ln.attempts, '{}'::jsonb) || jsonb_build_object(dev, v_tries + 1)
+      where id = ln.id;
+    return jsonb_build_object('status', 'wrong_pin', 'tries_left', greatest(0, 5 - v_tries),
+      'message', 'পিন মিলছে না। বাকি চেষ্টা: ' || greatest(0, 5 - v_tries));
+  end if;
+
+  new_subs := ln.submissions || jsonb_build_object(
+    stu.id::text,
+    jsonb_build_object('roll', stu.roll, 'at', to_char(nowts, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'device', dev)
+  );
+  update public.attendance_links
+    set submissions = new_subs
+    where id = ln.id;
+  v_count := (select count(*) from jsonb_object_keys(new_subs));
+
+  new_mark := jsonb_build_object('by', ln.created_by, 'name', ln.ustaza_name);
+
+  begin
+    insert into public.sessions
+      (batch_id, madrasa_id, session_date, ustaza_name, present_ids, absent_ids, marks, created_by, updated_at)
+    values
+      (ln.batch_id, ln.madrasa_id, ln.session_date, ln.ustaza_name,
+       array[stu.id], '{}'::uuid[], jsonb_build_object(stu.id::text, new_mark), ln.created_by, nowts)
+    returning * into sess;
+  exception when unique_violation then
+    select * into sess from public.sessions
+      where batch_id = ln.batch_id and session_date = ln.session_date
+      for update;
+    sess.marks := sess.marks || jsonb_build_object(stu.id::text, new_mark);
+  end;
+
+  if sess.id is not null then
+    sess.present_ids := (
+      select coalesce(array_agg(distinct k.sid), '{}'::uuid[])
+      from (
+        select (jsonb_object_keys(sess.marks))::uuid as sid
+        union
+        select p from unnest(coalesce(sess.present_ids, '{}'::uuid[])) p
+      ) k
+      where exists (
+        select 1 from public.students s
+        where s.id = k.sid and s.batch_id = ln.batch_id and s.is_active
+      )
+    );
+    sess.absent_ids := (
+      select coalesce(array_agg(s.id order by s.roll), '{}'::uuid[])
+      from public.students s
+      where s.batch_id = ln.batch_id and s.is_active
+        and not (s.id = any (coalesce(sess.present_ids, '{}'::uuid[])))
+    );
+
+    begin
+      update public.sessions
+        set marks = sess.marks,
+            present_ids = sess.present_ids,
+            absent_ids = sess.absent_ids,
+            updated_at = nowts
+        where id = sess.id;
+    exception when others then
+      null;
+    end;
+  end if;
+
+  return jsonb_build_object('status', 'ok', 'name', stu.name, 'roll', stu.roll, 'count', v_count);
+end $$;
+
+
+grant usage on schema public to anon, authenticated;
+grant execute on function public.link_create(uuid, date, int)        to authenticated;
+grant execute on function public.link_info(text, text, text)         to anon, authenticated;
+grant execute on function public.link_submit(text, text, text, text) to anon, authenticated;
+
+
+-- ============================================================================
+-- ভাগ ১৮: 🧹 রিপোর্ট ডিলিট → লিংক-হাজিরার জমাও মুছে যায়
+--
+--  কোনো (batch, date)-এর sessions রিপোর্ট ডিলিট হলে ওই ব্যাচ-তারিখের সব
+--  attendance_links-এর submissions ও attempts পরিষ্কার হয়ে যায়। ফলে:
+--   • ডিলিট করা রিপোর্টে পুরনো লিংক-জমা আর ফিরে আসে না
+--   • স্টুডেন্টরা নতুন করে হাজিরা দিতে পারে (আগে 'already' দেখাত)
+--  security definer — ডিলিটকারী সদস্যের RLS/revoke দিয়ে আটকাবে না।
+-- ============================================================================
+
+create or replace function public.sessions_delete_clear_links()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  update public.attendance_links
+    set submissions = '{}'::jsonb,
+        attempts    = '{}'::jsonb
+    where batch_id = old.batch_id
+      and session_date = old.session_date;
+  return old;
+end;
+$$;
+
+drop trigger if exists sessions_delete_links_trg on public.sessions;
+create trigger sessions_delete_links_trg
+  after delete on public.sessions
+  for each row execute function public.sessions_delete_clear_links();
+
+
+-- ============================================================================
+-- ভাগ ১৯: 🗑️ link_remove — উস্তাজা নির্দিষ্ট কোনো লিংক-জমা মুছে ফেলতে পারবে
+--
+--  লিংক-তৈরিকারী উস্তাজা (বা admin) একটি স্টুডেন্টের লিংক-জমা মুছলে:
+--   • attendance_links.submissions থেকে ওই স্টুডেন্ট বাদ যায় (আবার সাবমিটও করতে পারে)
+--   • ওই দিনের sessions-এ লিংকের বসানো মার্ক (by = লিংক তৈরিকারী) সরে যায় এবং
+--     present_ids/absent_ids নতুন করে হিসাব হয়
+--  অন্য উস্তাজার হাতে-লেখা মার্ক (by ≠ লিংক তৈরিকারী) অটুট থাকে।
+-- ============================================================================
+
+create or replace function public.link_remove(p_link_id uuid, p_student_id uuid)
+returns jsonb language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  ln   public.attendance_links%rowtype;
+  stu  public.students%rowtype;
+  sess public.sessions%rowtype;
+  my_id uuid := auth.uid();
+begin
+  if my_id is null then
+    raise exception 'লগইন করা আবশ্যক';
+  end if;
+
+  select * into ln from public.attendance_links where id = p_link_id for update;
+  if ln.id is null then
+    raise exception 'লিংক পাওয়া যায়নি';
+  end if;
+  if ln.created_by <> my_id and not public.is_admin(ln.madrasa_id) then
+    raise exception 'শুধু লিংক তৈরিকারী বা admin জমা মুছতে পারবে';
+  end if;
+
+  select * into stu from public.students where id = p_student_id and batch_id = ln.batch_id;
+  if stu.id is null or not (ln.submissions ? stu.id::text) then
+    return jsonb_build_object('status', 'ok', 'removed', false);
+  end if;
+
+  update public.attendance_links
+    set submissions = ln.submissions - stu.id::text
+    where id = ln.id;
+
+  select * into sess from public.sessions
+    where batch_id = ln.batch_id and session_date = ln.session_date
+    for update;
+  if sess.id is not null and (sess.marks ? stu.id::text)
+     and coalesce(sess.marks -> stu.id::text ->> 'by', '') = ln.created_by::text then
+    sess.marks := sess.marks - stu.id::text;
+    sess.present_ids := (
+      select coalesce(array_agg(distinct k.sid), '{}'::uuid[])
+      from (
+        select (jsonb_object_keys(sess.marks))::uuid as sid
+        union
+        select p from unnest(coalesce(sess.present_ids, '{}'::uuid[])) p
+      ) k
+      where k.sid <> stu.id
+        and exists (
+          select 1 from public.students s
+          where s.id = k.sid and s.batch_id = ln.batch_id and s.is_active
+        )
+    );
+    sess.absent_ids := (
+      select coalesce(array_agg(s.id order by s.roll), '{}'::uuid[])
+      from public.students s
+      where s.batch_id = ln.batch_id and s.is_active
+        and not (s.id = any (coalesce(sess.present_ids, '{}'::uuid[])))
+    );
+    begin
+      update public.sessions
+        set marks = sess.marks,
+            present_ids = sess.present_ids,
+            absent_ids = sess.absent_ids,
+            updated_at = clock_timestamp()
+        where id = sess.id;
+    exception when others then
+      null;
+    end;
+  end if;
+
+  return jsonb_build_object('status', 'ok', 'removed', true, 'name', stu.name);
+end $$;
+
+grant execute on function public.link_remove(uuid, uuid) to authenticated;
