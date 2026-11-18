@@ -1,5 +1,5 @@
 /* =========================================================
-   উপস্থিতি খাতা — Application
+   ইক্বরা ইসলামিক মাদরাসা — হাজিরা
    ========================================================= */
 (function () {
   'use strict';
@@ -16,8 +16,15 @@
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
   var STREAK_WINDOW_DAYS = 120;
   var ALERT_STREAK = 3;
-  var PAGE_SIZE = 1000;
+  var PAGE_SIZE = 1000;                      // Supabase/PostgREST default max rows per request
+  var MAX_PAGES = 50;                        // safety cap: 50 x 1000 = 50k rows per query
   var STUDENT_CACHE_TTL = 5 * 60 * 1000;
+  var SESSION_CACHE_TTL = 30 * 1000;         // re-use an already loaded date range for 30s
+  var RETRY_MAX = 2;                         // read-only retries on transient failures
+  var RETRY_BASE_MS = 400;
+  var STUDENT_CACHE_PREFIX = 'att.students.';
+  // Lightweight session columns (no heavy `marks` JSON) - enough for streaks & counts.
+  var SESSION_LIGHT_COLS = 'id,madrasa_id,batch_id,session_date,ustaza_name,present_ids,absent_ids,created_by,updated_at';
 
   /* ============ localStorage helper ============ */
   var LS = {
@@ -125,6 +132,10 @@
   function inlineSvg(path) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
   }
+  function brandLogo(extraClass) {
+    return h('span', { class:'logo' + (extraClass ? ' ' + extraClass : '') },
+      h('img', { src:'assets/images/logo/Logo.png', alt:'ইক্বরা ইসলামিক মাদরাসা' }));
+  }
 
   /* ============ App State ============ */
   var sb = null;
@@ -147,16 +158,19 @@
     stu: { batchId: null, q: '' }
   };
 
+  var MARKETING_LEADER_ROLE = 'marketing-leader';
   function isAdmin() { return !!(S.madrasa && S.madrasa.role === 'admin'); }
+  function isMarketingLeader() { return !!(S.madrasa && S.madrasa.role === MARKETING_LEADER_ROLE); }
+  function canAddStudents() { return isAdmin() || !!(S.madrasa && S.madrasa.role === 'ustaza'); }
   function isPrimaryUstaza(batchId) {
     var b = batchById(batchId);
     return !!(b && S.user && b.primary_ustaza_id === S.user.id);
   }
-  function isMainAdmin() {
-    return !!(S.madrasa && S.user && S.madrasa.created_by === S.user.id);
-  }
   function roleLabel(role) {
-    return String(role || '').toLowerCase() === 'admin' ? 'Admin' : 'উস্তাজা';
+    var normalized = String(role || '').toLowerCase();
+    if (normalized === 'admin') return 'Admin';
+    if (normalized === MARKETING_LEADER_ROLE) return 'মার্কেটিং লিডার';
+    return 'উস্তাজা';
   }
   function memberById(uid) {
     return S.members.filter(function (m) { return m.user_id === uid; })[0] || null;
@@ -171,7 +185,19 @@
     S.students.forEach(function (s) { S.stuMap[s.id] = s; });
   }
   function studentCacheKey(batchId) {
-    return 'att.students.' + (S.madrasa ? S.madrasa.id : 'none') + '.' + batchId;
+    return STUDENT_CACHE_PREFIX + (S.madrasa ? S.madrasa.id : 'none') + '.' + batchId;
+  }
+  // Student rows contain phone numbers / PINs: never leave them on a shared device after logout.
+  function clearPrivateCaches() {
+    try {
+      var drop = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(STUDENT_CACHE_PREFIX) === 0) drop.push(k);
+      }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+    studentInflight = {};
   }
   function replaceStudentBatch(batchId, rows) {
     S.students = S.students.filter(function (s) { return s.batch_id !== batchId; }).concat(rows || []);
@@ -198,6 +224,7 @@
       return cached.rows;
     } catch (e) { return null; }
   }
+  var studentInflight = {};
   async function loadStudentsForBatch(batchId, force) {
     if (!batchId || !S.madrasa) return [];
     var existing = S.studentBatches[batchId];
@@ -206,13 +233,23 @@
       var cached = readStudentBatchCache(batchId);
       if (cached) return cached;
     }
-    var r = await sb.from('students').select('*')
-      .eq('madrasa_id', S.madrasa.id).eq('batch_id', batchId)
-      .order('created_at', { ascending: true }).order('id');
-    if (r.error) throw r.error;
-    replaceStudentBatch(batchId, r.data || []);
-    persistStudentBatch(batchId);
-    return r.data || [];
+    var mid = S.madrasa.id;
+    var key = mid + '|' + batchId;
+    if (studentInflight[key]) return studentInflight[key];   // de-duplicate parallel callers
+    var p = (async function () {
+      // pagedSelect: a batch with >1000 students would otherwise be silently truncated.
+      var rows = await pagedSelect('students', '*', function (q) {
+        return q.eq('madrasa_id', mid).eq('batch_id', batchId)
+          .order('created_at', { ascending: true }).order('id');
+      });
+      if (!S.madrasa || S.madrasa.id !== mid) return rows;  // logged out / switched while loading
+      replaceStudentBatch(batchId, rows);
+      persistStudentBatch(batchId);
+      return rows;
+    })();
+    studentInflight[key] = p;
+    try { return await p; }
+    finally { delete studentInflight[key]; }
   }
   async function loadStudentsForBatches(batchIds) {
     return Promise.all(batchIds.map(function (batchId) { return loadStudentsForBatch(batchId); }));
@@ -406,30 +443,65 @@
   }
 
   /* ============ Data Layer ============ */
-  async function pagedSelect(table, mod) {
-    var out = [], from = 0;
-    for (;;) {
-      var q = sb.from(table).select('*');
-      if (mod) q = mod(q);
-      var r = await q.range(from, from + PAGE_SIZE - 1);
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // Transient = worth retrying (network drop, timeout, 408/429/5xx). Never RLS, auth or validation errors.
+  function isTransient(err, res) {
+    var status = (res && res.status) || (err && err.status) || 0;
+    if (status === 408 || status === 429 || status >= 500) return true;
+    if (status) return false;
+    var m = String((err && err.message) || '');
+    return /failed to fetch|networkerror|network request failed|load failed|timed? ?out/i.test(m);
+  }
+
+  // Retries READ queries only (idempotent) with exponential backoff + jitter.
+  // `exec` must build a fresh query on every call.
+  async function withRetry(exec) {
+    for (var attempt = 0; ; attempt++) {
+      var res = null, thrown = null;
+      try { res = await exec(); } catch (e) { thrown = e; }
+      var err = thrown || (res && res.error);
+      if (!err) return res;
+      if (attempt >= RETRY_MAX || !isTransient(err, res)) {
+        if (thrown) throw thrown;
+        return res;
+      }
+      await sleep(RETRY_BASE_MS * Math.pow(2, attempt) * (0.5 + Math.random()));
+    }
+  }
+
+  // Pages through a table 1000 rows at a time (stable order is the caller's job: always end with .order('id')).
+  async function pagedSelect(table, cols, mod) {
+    var out = [];
+    for (var page = 0; page < MAX_PAGES; page++) {
+      var from = page * PAGE_SIZE;
+      var r = await withRetry(function () {
+        var q = sb.from(table).select(cols || '*');
+        if (mod) q = mod(q);
+        return q.range(from, from + PAGE_SIZE - 1);
+      });
       if (r.error) throw r.error;
       var rows = r.data || [];
-      out = out.concat(rows);
-      if (rows.length < PAGE_SIZE) break;
-      from += PAGE_SIZE;
+      for (var i = 0; i < rows.length; i++) out.push(rows[i]);
+      if (rows.length < PAGE_SIZE) return out;
     }
-    return out;
+    throw new Error('ডেটা অনেক বেশি, তারিখের সীমা ছোট করুন।');
   }
 
   async function loadMemberships() {
-    var r = await sb.from('memberships').select('*').order('joined_at', { ascending: true });
+    // Filter by user_id explicitly: do not rely on RLS to return only "my" rows.
+    var r = await withRetry(function () {
+      return sb.from('memberships').select('*').eq('user_id', S.user.id).order('joined_at', { ascending: true });
+    });
     if (r.error) throw r.error;
     S.memberships = r.data || [];
   }
   async function loadCurrentMadrasa() {
     if (!S.memberships.length) { S.madrasa = null; return; }
     var m = S.memberships[0];
-    var r = await sb.from('madrasas').select('*').eq('id', m.madrasa_id).single();
+    var r = await withRetry(function () {
+      return sb.from('madrasas').select('*').eq('id', m.madrasa_id).single();
+    });
     if (r.error) throw r.error;
     S.madrasa = {
       id: r.data.id, name: r.data.name, invite_code: r.data.invite_code,
@@ -438,7 +510,10 @@
   }
   async function loadMembers() {
     if (!S.madrasa) return;
-    var r = await sb.from('memberships').select('*').eq('madrasa_id', S.madrasa.id);
+    var mid = S.madrasa.id;
+    var r = await withRetry(function () {
+      return sb.from('memberships').select('*').eq('madrasa_id', mid);
+    });
     if (r.error) throw r.error;
     S.members = r.data || [];
     var currentMember = memberById(S.user && S.user.id);
@@ -447,22 +522,61 @@
   async function loadCore() {
     if (!S.madrasa) return;
     var mid = S.madrasa.id;
-    S.batches = await pagedSelect('batches', function (q) {
+    S.batches = await pagedSelect('batches', '*', function (q) {
       return q.eq('madrasa_id', mid).order('created_at', { ascending: true }).order('id');
     });
     S.students = [];
     S.studentBatches = {};
+    S.sessions = [];
+    resetSessionCache();
     rebuildIndex();
   }
-  async function loadSessions(from, to) {
-    if (!S.madrasa) return [];
-    var mid = S.madrasa.id;
-    var rows = await pagedSelect('sessions', function (q) {
-      return q.eq('madrasa_id', mid).gte('session_date', from).lte('session_date', to)
-        .order('session_date', { ascending: false }).order('id');
+
+  /* ---- Sessions: range cache + in-flight de-dupe ---- */
+  var sessionRanges = [];      // [{ from, to, full, at }] ranges already in S.sessions
+  var sessionInflight = {};
+  function resetSessionCache() { sessionRanges = []; sessionInflight = {}; }
+  function sessionsIn(from, to) {
+    return S.sessions.filter(function (s) { return s.session_date >= from && s.session_date <= to; });
+  }
+  function sessionRangeFresh(from, to, full) {
+    var now = Date.now();
+    return sessionRanges.some(function (r) {
+      return r.from <= from && r.to >= to && (r.full || !full) && now - r.at <= SESSION_CACHE_TTL;
     });
-    S.sessions = S.sessions.filter(function (s) { return s.session_date < from || s.session_date > to; }).concat(rows);
-    return rows;
+  }
+  // opts.light  -> skip heavy `marks`/`para_marks` columns (streaks, counts)
+  // opts.force  -> bypass the short-lived range cache
+  async function loadSessions(from, to, opts) {
+    if (!S.madrasa) return [];
+    opts = opts || {};
+    var full = !opts.light;
+    var mid = S.madrasa.id;
+    if (!opts.force && sessionRangeFresh(from, to, full)) return sessionsIn(from, to);
+
+    var key = mid + '|' + from + '|' + to + '|' + (full ? 'f' : 'l');
+    if (sessionInflight[key]) return sessionInflight[key];
+
+    var p = (async function () {
+      var rows = await pagedSelect('sessions', full ? '*' : SESSION_LIGHT_COLS, function (q) {
+        return q.eq('madrasa_id', mid).gte('session_date', from).lte('session_date', to)
+          .order('session_date', { ascending: false }).order('id');
+      });
+      if (!S.madrasa || S.madrasa.id !== mid) return rows;   // logged out / switched while loading
+      S.sessions = S.sessions.filter(function (s) { return s.session_date < from || s.session_date > to; }).concat(rows);
+      var now = Date.now();
+      sessionRanges = sessionRanges.filter(function (r) {
+        if (now - r.at > SESSION_CACHE_TTL) return false;
+        // A light load replaces rows in the overlap with light rows -> overlapping "full" claims are no longer true.
+        if (!full && r.full && r.from <= to && r.to >= from) return false;
+        return true;
+      });
+      sessionRanges.push({ from: from, to: to, full: full, at: now });
+      return rows;
+    })();
+    sessionInflight[key] = p;
+    try { return await p; }
+    finally { delete sessionInflight[key]; }
   }
   function upsertCachedSession(row) {
     S.sessions = S.sessions.filter(function (s) {
@@ -555,7 +669,9 @@
   var LINK_MINUTES_DEFAULT = 10;
 
   function linkPageUrl(code) {
-    return location.href.split('#')[0] + '#link=' + code;
+    var url = new URL('dashboard/attendance/', document.baseURI);
+    url.searchParams.set('link', code);
+    return url.href;
   }
   function linkShareText(url) {
     return 'আজকের ক্লাসের হাজিরা দিতে এই লিংকে ঢুকে নিজের রোল নম্বর ও গোপন পিন (ফোনের শেষ ৪ ডিজিট) লিখে সাবমিট করুন:\n' + url;
@@ -1114,9 +1230,12 @@
     var body = h('div', { class:'content' }, loader());
     main.appendChild(body);
 
-    loadSessions(addDays(date, -STREAK_WINDOW_DAYS), date).then(function () {
-      return loadStudentsForBatches(S.batches.map(function (b) { return b.id; }));
-    }).then(function () {
+    // Streak window: light columns. Selected day: full rows (report sheet needs `marks`). All in parallel.
+    Promise.all([
+      loadSessions(addDays(date, -STREAK_WINDOW_DAYS), addDays(date, -1), { light: true }),
+      loadSessions(date, date),
+      loadStudentsForBatches(S.batches.map(function (b) { return b.id; }))
+    ]).then(function () {
       if (token !== S.rid) return;
       body.textContent = '';
       body.appendChild(overviewBody(date));
@@ -1277,7 +1396,7 @@
 
     var canEditUstazaName = isAdmin() || isPrimaryUstaza(A.batchId);
     var nameOptions = [];
-    S.members.forEach(function (m) {
+    S.members.filter(function (m) { return m.role !== MARKETING_LEADER_ROLE; }).forEach(function (m) {
       var name = cleanText(m.full_name || '');
       if (name && nameOptions.indexOf(name) === -1) nameOptions.push(name);
     });
@@ -1313,6 +1432,11 @@
     var statusEl = h('div');
     var summaryEl = h('div');
     var listEl = h('div');
+    var attendanceSearchInput = h('input', {
+      type:'search', class:'text-input', placeholder:'নাম বা রোল নম্বর দিয়ে খুঁজুন',
+      autocomplete:'off',
+      'aria-label':'নাম বা রোল নম্বর দিয়ে স্টুডেন্ট খুঁজুন'
+    });
 
     var paraModeIn = h('input', { type: 'checkbox', checked: !!A.paraMode, onchange: function () {
       A.paraMode = !!paraModeIn.checked;
@@ -1344,7 +1468,11 @@
           h('div', { class:'link-btns' },
             h('button', { type:'button', class:'link-btn', text:'সব ফাঁকা টিক', onclick: function () { setAll(true); } }),
             h('button', { type:'button', class:'link-btn', text:'আমার টিক বাতিল', onclick: function () { setAll(false); } }))),
-        statusEl, summaryEl, paraToggle, listEl,
+        statusEl, summaryEl, paraToggle,
+        h('div', { class:'attendance-search' },
+          h('label', { class:'field-label', text:'স্টুডেন্ট খুঁজুন' }),
+          attendanceSearchInput),
+        listEl,
         h('button', { type:'button', class:'btn ghost block', style:'margin-top:6px', onclick: function () {
           openStudentForm(A.batchId, null, function () { fillList(); fillResult(); });
         } }, ico('plus'), 'নতুন স্টুডেন্ট যুক্ত করুন')),
@@ -1357,6 +1485,19 @@
     function myCount() { return activeStudents().filter(function (s) { return A.myMarks[s.id]; }).length; }
     function othersCount() { return activeStudents().filter(function (s) { return A.othersMarks[s.id]; }).length; }
     function totalPresent() { return activeStudents().filter(function (s) { return A.myMarks[s.id] || A.othersMarks[s.id]; }).length; }
+
+    function attendanceSearchQuery() {
+      return enDigits(cleanText(attendanceSearchInput.value)).toLowerCase();
+    }
+
+    function matchingAttendanceStudents(query) {
+      return activeStudents().filter(function (st) {
+        return st.name.toLowerCase().indexOf(query) !== -1
+          || enDigits(String(st.roll)).toLowerCase().indexOf(query) !== -1;
+      });
+    }
+
+    attendanceSearchInput.addEventListener('input', fillList);
 
     function allPresent() {
       return activeStudents().filter(function (s) { return A.myMarks[s.id] || A.othersMarks[s.id]; })
@@ -1371,6 +1512,22 @@
       LS.set(draftKey(A.batchId, A.date), JSON.stringify({ myMarks: ids, ustaza: A.ustaza, para: A.para }));
     }
     function markDirty() { A.dirty = true; saveDraft(); fillStatus(); }
+    function updateStudentAttendance(st, checked) {
+      if (A.othersMarks[st.id]) return;
+      if (checked) {
+        A.myMarks[st.id] = true;
+        delete A.linkDismissed[st.id];
+      } else {
+        var hadPara = !!cleanText(A.para[st.id]);
+        delete A.myMarks[st.id];
+        delete A.para[st.id];
+        if (hadPara) A.paraDirty = true;
+        if (A.linkMarks[st.id]) {
+          A.linkDismissed[st.id] = true;
+          removeLinkMark(st.id, A.linkMarks[st.id]);
+        }
+      }
+    }
 
     function fillStatus() {
       statusEl.textContent = '';
@@ -1408,12 +1565,16 @@
     }
 
     function fillList() {
-      var students = activeStudents();
-      totalCountEl.textContent = String(students.length);
+      var allStudents = activeStudents();
+      var query = attendanceSearchQuery();
+      var students = query ? matchingAttendanceStudents(query) : allStudents;
+      totalCountEl.textContent = String(allStudents.length);
       listEl.textContent = '';
       fillSummary();
       if (!students.length) {
-        listEl.appendChild(h('div', { class:'empty', text:'এই ব্যাচে এখনো কোনো স্টুডেন্ট নেই।' }));
+        listEl.appendChild(h('div', { class:'empty', text: query
+          ? 'কেউ পাওয়া যায়নি।'
+          : 'এই ব্যাচে এখনো কোনো স্টুডেন্ট নেই।' }));
         return;
       }
       var ul = h('ul', { class:'names' });
@@ -1452,25 +1613,15 @@
           h('span', { class: 'para-tag', text:'পড়া:' }),
           paraInput,
           rmBtn);
-        paraLine.hidden = !(checked && A.paraMode);
+        paraLine.hidden = !A.paraMode;
         input.addEventListener('change', function () {
           if (isLocked) return;
-          if (input.checked) {
-            A.myMarks[st.id] = true;
-            delete A.linkDismissed[st.id];
-          } else {
-            var hadPara = !!cleanText(A.para[st.id]) || !!paraInput.value;
-            delete A.myMarks[st.id];
-            delete A.para[st.id];
+          updateStudentAttendance(st, input.checked);
+          if (!input.checked) {
             paraInput.value = '';
             rmBtn.hidden = true;
-            if (hadPara) A.paraDirty = true;
-            if (A.linkMarks[st.id]) {
-              A.linkDismissed[st.id] = true;
-              removeLinkMark(st.id, A.linkMarks[st.id]);
-            }
           }
-          paraLine.hidden = !(input.checked && A.paraMode);
+          paraLine.hidden = !A.paraMode;
           row.classList.toggle('on', input.checked);
           markDirty();
           fillSummary();
@@ -2046,8 +2197,11 @@
       }
       var paraSum = 0, paraSumOk = paraTexts.length > 0;
       paraTexts.forEach(function (v) {
-        var m = enDigits(v).match(/^\s*(-?\d+(?:\.\d+)?)/);
-        if (m) paraSum += parseFloat(m[1]); else paraSumOk = false;
+        var normalized = enDigits(v).trim();
+        if (/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) {
+          var mark = Number(normalized);
+          if (isFinite(mark)) paraSum += mark; else paraSumOk = false;
+        } else paraSumOk = false;
       });
       var paraFacts = null;
       if (R.studentId && paraTexts.length) {
@@ -2196,7 +2350,7 @@
   }
 
   /* ============================================================
-     VIEW — Students (with primary_ustaza for admin)
+     VIEW — Students
      ============================================================ */
   function viewStudents(main, token) {
     var T = S.stu;
@@ -2208,6 +2362,7 @@
     var batchForm = h('form', { class:'inline-form', autocomplete:'off' }, batchInput, batchSubmit);
 
     function openBatchForm(mode) {
+      if (!isAdmin()) return;
       if (mode === 'rename' && !T.batchId) return;
       if (batchForm.classList.contains('open') && formMode === mode) {
         batchForm.classList.remove('open');
@@ -2274,16 +2429,23 @@
       });
     }
 
+    var batchTools = [
+      S.batches.length
+        ? batchSelect(T.batchId, function (v) { T.batchId = v; T.q=''; go(); })
+        : h('div', { class:'select-wrap', style:'flex:1;align-self:center;color:var(--band-soft)', text:'কোনো ব্যাচ নেই' })
+    ];
+    if (isAdmin()) {
+      batchTools.push(
+        h('button', { type:'button', class:'tool-btn', title:'নতুন ব্যাচ', onclick: function () { openBatchForm('add'); } }, ico('plus')),
+        h('button', { type:'button', class:'tool-btn', title:'নাম বদলান', disabled: !T.batchId, onclick: function () { openBatchForm('rename'); } }, ico('edit')),
+        h('button', { type:'button', class:'tool-btn', title:'ব্যাচ মুছুন', disabled: !T.batchId, onclick: deleteBatch }, ico('trash'))
+      );
+    }
+
     main.appendChild(band('স্টুডেন্ট ও ব্যাচ',
       h('label', { class:'field-label', text:'ব্যাচ' }),
-      h('div', { class:'tools' },
-        S.batches.length
-          ? batchSelect(T.batchId, function (v) { T.batchId = v; T.q=''; go(); })
-          : h('div', { class:'select-wrap', style:'flex:1;align-self:center;color:var(--band-soft)', text:'কোনো ব্যাচ নেই' }),
-        h('button', { type:'button', class:'tool-btn', title:'নতুন ব্যাচ', disabled: !isAdmin(), onclick: function () { openBatchForm('add'); } }, ico('plus')),
-        h('button', { type:'button', class:'tool-btn', title:'নাম বদলান', disabled: !T.batchId || !isAdmin(), onclick: function () { openBatchForm('rename'); } }, ico('edit')),
-        h('button', { type:'button', class:'tool-btn', title:'ব্যাচ মুছুন', disabled: !T.batchId || !isAdmin(), onclick: deleteBatch }, ico('trash'))),
-      batchForm));
+      h('div', { class:'tools' }, batchTools),
+      isAdmin() ? batchForm : null));
 
     var content = h('div', { class:'content' });
     main.appendChild(content);
@@ -2300,7 +2462,9 @@
 
     content.appendChild(h('div', { class:'h2' },
       h('span', {}, 'স্টুডেন্ট তালিকা', countEl),
-      h('button', { type:'button', class:'btn small', onclick: function () { openStudentForm(T.batchId, null, renderList); } }, ico('plus'), 'নতুন')));
+      canAddStudents()
+        ? h('button', { type:'button', class:'btn small', onclick: function () { openStudentForm(T.batchId, null, renderList); } }, ico('plus'), 'নতুন')
+        : null));
     content.appendChild(h('div', { style:'margin-bottom:12px' }, search));
     content.appendChild(listBox);
 
@@ -2324,23 +2488,37 @@
       }
 
       list.forEach(function (st) {
-        var meta = h('div', { class:'ab-meta' },
-          h('a', { href:'tel:' + cleanPhone(st.phone), text:'ফোন: ' + st.phone }));
-        if (st.whatsapp) meta.appendChild(h('a', { href:'https://wa.me/' + waDigits(st.whatsapp), target:'_blank', rel:'noopener', text:'WA: ' + st.whatsapp }));
+        var meta = h('div', { class:'ab-meta stu-contacts' });
+        meta.appendChild(h('span', { text:'ফোন: ' + (st.phone || '—') }));
+        meta.appendChild(h('span', { text:'WhatsApp: ' + (st.whatsapp || '—') }));
         var primaryName = primaryUstazaName(st.batch_id);
         if (primaryName) meta.appendChild(h('span', { text:'প্রধান: ' + primaryName }));
 
-        var canEdit = isAdmin() || st.created_by === S.user.id;
+        var canEdit = isAdmin();
         var stuPin = effectiveLinkPin(st);
         var acts = h('div', { class:'stu-acts' });
-        if (stuPin) {
+        if (st.phone) {
+          acts.appendChild(h('a', {
+            class:'stu-action', href:'tel:' + cleanPhone(st.phone), title:'ফোন করুন',
+            'aria-label': st.name + ' কে ফোন করুন: ' + st.phone
+          }, ico('phone')));
+        }
+        if (st.whatsapp) {
+          acts.appendChild(h('a', {
+            class:'stu-action wa', href:'https://wa.me/' + waDigits(st.whatsapp),
+            target:'_blank', rel:'noopener', title:'WhatsApp-এ যোগাযোগ',
+            'aria-label': st.name + '-এর WhatsApp চ্যাট খুলুন: ' + st.whatsapp
+          }, h('img', { src:'assets/icons/whatsapp.png', alt:'', 'aria-hidden':'true' })));
+        }
+        if (stuPin && !isMarketingLeader()) {
           acts.appendChild(h('button', {
-            type:'button', title:'সিক্রেট কোড কপি করুন', 'aria-label': st.name + ' এর সিক্রেট কোড কপি করুন',
+            type:'button', class:'stu-action', title:'সিক্রেট কোড কপি করুন',
+            'aria-label': st.name + ' এর সিক্রেট কোড কপি করুন',
             onclick: function () { copyText(stuPin); }
           }, ico('copy')));
         }
-        if (canEdit) acts.appendChild(h('button', { type:'button', title:'সম্পাদনা', onclick: function () { openStudentForm(T.batchId, st, renderList); } }, ico('edit')));
-        if (isAdmin()) acts.appendChild(h('button', { type:'button', class:'rm', title:'সরিয়ে ফেলুন', onclick: function () { removeStudent(st, renderList); } }, ico('trash')));
+        if (canEdit) acts.appendChild(h('button', { type:'button', class:'stu-action', title:'সম্পাদনা', onclick: function () { openStudentForm(T.batchId, st, renderList); } }, ico('edit')));
+        if (isAdmin()) acts.appendChild(h('button', { type:'button', class:'stu-action rm', title:'সরিয়ে ফেলুন', onclick: function () { removeStudent(st, renderList); } }, ico('trash')));
 
         listBox.appendChild(h('div', { class:'stu' },
           h('div', { class:'roll', text: String(st.roll) }),
@@ -2372,6 +2550,7 @@
   }
 
   function openStudentForm(batchId, student, onSaved) {
+    if (student ? !isAdmin() : !canAddStudents()) return;
     var isEdit = !!student;
     var errBox = h('p', { class:'form-error', hidden:'' });
     var nameIn = h('input', { class:'text-input', type:'text', maxlength:'80', placeholder:'স্টুডেন্টের নাম', value: student ? student.name : '' });
@@ -2457,8 +2636,8 @@
      VIEW — Admin Panel
      ============================================================ */
   function viewAdmin(main, token) {
-    if (!isMainAdmin()) {
-      go('overview');
+    if (!isAdmin()) {
+      go('dashboard');
       return;
     }
     var seq = 0;
@@ -2503,7 +2682,7 @@
         h('div', { class:'section' },
           h('div', { class:'section-head' },
             h('h2', {}, 'সদস্যগণ ', h('span', { class:'count', text: String(S.members.length) }))),
-          h('p', { class:'hint', style:'margin:0', text:'Admin সব কাজ করতে পারে, উস্তাজা সীমিত।' })));
+          h('p', { class:'hint', style:'margin:0', text:'Admin সব কাজ করতে পারে, উস্তাজা সীমিত কাজ করতে পারে, আর মার্কেটিং লিডার শুধু স্টুডেন্ট তালিকা দেখতে পারে।' })));
       var memList = h('div', { class:'section' });
       S.members.forEach(function (m) {
         var isMe = m.user_id === S.user.id;
@@ -2512,19 +2691,24 @@
         actions.push(h('button', { type:'button', class:'btn ghost small', title:'নাম সম্পাদনা',
           onclick: function () { editMemberName(m); } }, ico('edit')));
         if (!isMe) {
-          if (m.role !== 'admin') {
+          if (m.role === 'admin') {
+            actions.push(h('button', { type:'button', class:'btn ghost small', title:'উস্তাজা বানান',
+              onclick: function () { changeRole(m.user_id, 'ustaza'); } }, ico('key')));
+          } else {
             actions.push(h('button', { type:'button', class:'btn ghost small', title:'Admin বানান',
               onclick: function () { changeRole(m.user_id, 'admin'); } }, ico('shield')));
-          } else {
-            actions.push(h('button', { type:'button', class:'btn ghost small', title:'উস্তাজা বানান',
-              onclick: function () { changeRole(m.user_id, 'ustaz'); } }, ico('key')));
+            actions.push(h('button', { type:'button', class:'btn ghost small',
+              title: m.role === MARKETING_LEADER_ROLE ? 'উস্তাজা বানান' : 'মার্কেটিং লিডার বানান',
+              onclick: function () {
+                changeRole(m.user_id, m.role === MARKETING_LEADER_ROLE ? 'ustaza' : MARKETING_LEADER_ROLE);
+              } }, ico(m.role === MARKETING_LEADER_ROLE ? 'key' : 'users')));
           }
           actions.push(h('button', { type:'button', class:'btn ghost small', style:'color:var(--bad)', title:'সদস্য সরান',
-            onclick: function () { removeMember(m.user_id, m.full_name || 'উস্তাজা'); } }, ico('trash')));
+            onclick: function () { removeMember(m.user_id, m.full_name || roleLabel(m.role)); } }, ico('trash')));
         }
         memList.appendChild(h('div', { class:'member' },
           h('div', { class:'member-main' },
-            h('b', { text: (m.full_name || 'উস্তাজা') + (isMe ? ' (আপনি)' : '') }),
+            h('b', { text: (m.full_name || roleLabel(m.role)) + (isMe ? ' (আপনি)' : '') }),
             h('small', { text:'যোগদান: ' + bnDigits(fmtTime(m.joined_at)) })),
           h('div', { style:'display:flex;gap:6px;align-items:center' },
             badge, h('div', { style:'display:flex;gap:4px' }, actions))));
@@ -2542,10 +2726,10 @@
       S.batches.forEach(function (b) {
         var sel = h('select', { class:'sel' });
         sel.appendChild(h('option', { value:'', text:'— কেউ নেই —' }));
-        S.members.forEach(function (m) {
+        S.members.filter(function (m) { return m.role !== MARKETING_LEADER_ROLE; }).forEach(function (m) {
           sel.appendChild(h('option', {
             value: m.user_id,
-            text: (m.full_name || 'উস্তাজা') + ' (' + roleLabel(m.role) + ')'
+            text: (m.full_name || roleLabel(m.role)) + ' (' + roleLabel(m.role) + ')'
           }));
         });
         sel.value = b.primary_ustaza_id || '';
@@ -2670,18 +2854,92 @@
      Shell / Navigation
      ============================================================ */
   var TABS = [
-    { id:'overview', label:'ওভারভিউ', icon:'home' },
-    { id:'attendance', label:'হাজিরা', icon:'tick' },
-    { id:'reports', label:'রিপোর্ট', icon:'file' },
-    { id:'students', label:'স্টুডেন্ট', icon:'users' }
+    { id:'dashboard', label:'ড্যাশবোর্ড', icon:'home', description:'আপনার রোল অনুযায়ী কাজ বেছে নিন' },
+    { id:'overview', label:'ওভারভিউ', icon:'home', description:'আজকের হাজিরা ও শিক্ষার্থীদের সারসংক্ষেপ দেখুন' },
+    { id:'attendance', label:'হাজিরা গ্রহণ', icon:'tick', description:'ব্যাচ ও তারিখ অনুযায়ী হাজিরা নিন' },
+    { id:'reports', label:'রিপোর্ট', icon:'file', description:'হাজিরার রিপোর্ট ও পরিসংখ্যান দেখুন' },
+    { id:'students', label:'স্টুডেন্টস', icon:'users', description:'ব্যাচ অনুযায়ী স্টুডেন্ট লিস্ট দেখুন' },
+    { id:'admin', label:'Admin প্যানেল', icon:'shield', description:'সদস্য, ভূমিকা ও মাদ্রাসার সেটিংস পরিচালনা করুন' }
   ];
+  function visibleTabs() {
+    var allowed = isMarketingLeader()
+      ? ['students']
+      : isAdmin()
+      ? ['dashboard', 'overview', 'attendance', 'reports', 'students', 'admin']
+      : ['dashboard', 'overview', 'attendance', 'reports', 'students'];
+    return TABS.filter(function (tab) { return allowed.indexOf(tab.id) !== -1; });
+  }
+  function canAccessView(view) {
+    return visibleTabs().some(function (tab) { return tab.id === view; });
+  }
   var VIEWS = {
+    dashboard: viewDashboard,
     overview: viewOverview,
     attendance: viewAttendance,
     reports: viewReports,
     students: viewStudents,
     admin: viewAdmin
   };
+
+  function viewDashboard(main) {
+    var admin = isAdmin();
+    main.appendChild(band('ড্যাশবোর্ড',
+      h('p', { style:'margin:0;color:var(--band-soft)', text:admin
+        ? 'অ্যাডমিন হিসেবে মাদ্রাসার সব অপশন ব্যবহার করুন।'
+        : 'ওভারভিউ, হাজিরা, রিপোর্ট ও স্টুডেন্টস-সংক্রান্ত কাজ শুরু করতে নিচের অপশনটি বেছে নিন।' })));
+    var grid = h('div', { class:'dashboard-grid' });
+    visibleTabs().forEach(function (tab) {
+      if (tab.id === 'dashboard') return;
+      var description = tab.description;
+      if (tab.id === 'students') {
+        description = admin
+          ? 'স্টুডেন্টের তথ্য দেখুন ও সম্পাদনা করুন'
+          : 'ব্যাচ অনুযায়ী তালিকা দেখুন ও নতুন স্টুডেন্ট যোগ করুন';
+      }
+      grid.appendChild(h('a', {
+        class:'dashboard-option', href:viewPath(tab.id),
+        onclick: function (ev) { ev.preventDefault(); go(tab.id); }
+      },
+        h('span', { class:'dashboard-option-icon' }, ico(tab.icon)),
+        h('span', { class:'dashboard-option-copy' },
+          h('strong', { text:tab.label }),
+          h('small', { text:description }))));
+    });
+    var externalLinks = [];
+    if (!isMarketingLeader()) {
+      externalLinks.push({
+        title:'হরফ স্লাইডার',
+        description:'ইন্টারেক্টিভ হরফ শেখার ওয়েবসাইট',
+        icon:'book',
+        url:'https://iim-haraf-slider.netlify.app/'
+      });
+    }
+    if (admin) {
+      externalLinks.push({
+        title:'রেকর্ডিং ক্লাস',
+        description:'রেকর্ডিং ক্লাসের অ্যাডমিন প্যানেল',
+        icon:'link',
+        url:'https://iim-recording-class.web.app/admin'
+      });
+    }
+    externalLinks.forEach(function (item) {
+      grid.appendChild(h('div', { class:'dashboard-option dashboard-link-card' },
+        h('a', {
+          class:'dashboard-link-main', href:item.url, target:'_blank', rel:'noopener noreferrer'
+        },
+          h('span', { class:'dashboard-option-icon' }, ico(item.icon)),
+          h('span', { class:'dashboard-option-copy' },
+            h('strong', { text:item.title }),
+            h('small', { text:item.description }))),
+        h('button', {
+          type:'button', class:'dashboard-link-copy',
+          title:item.title + ' লিংক কপি করুন',
+          'aria-label':item.title + ' লিংক কপি করুন',
+          onclick:function () { copyText(item.url); }
+        }, ico('link'))));
+    });
+    main.appendChild(h('div', { class:'content' }, grid));
+  }
 
   function closeDrawer() {
     var backdrop = document.getElementById('siteDrawerBackdrop');
@@ -2718,9 +2976,9 @@
 
     app.appendChild(h('header', { class:'topbar' },
       h('div', { class:'brand' },
-        h('span', { class:'logo' }, ico('book')),
+        brandLogo(),
         h('div', { class:'brand-text' },
-          h('span', { text:'উপস্থিতি খাতা' }),
+          h('span', { text:'ইক্বরা ইসলামিক মাদরাসা' }),
           h('small', { class:'brand-sub', text: subline }))),
       h('div', { class:'top-actions' }, topActions)));
 
@@ -2730,19 +2988,12 @@
         h('strong', { text:'মেনু' }),
         h('button', { type:'button', class:'drawer-close', text:'✕', 'aria-label':'মেনু বন্ধ', onclick: closeDrawer })));
 
-    TABS.forEach(function (t) {
-      drawer.appendChild(h('button', {
-        type:'button', class:'drawer-item', 'data-tab': t.id,
-        onclick: function () { go(t.id); }
+    visibleTabs().forEach(function (t) {
+      drawer.appendChild(h('a', {
+        class:'drawer-item', 'data-tab': t.id, href:viewPath(t.id),
+        onclick: function (ev) { ev.preventDefault(); go(t.id); }
       }, ico(t.icon), h('span', { text: t.label })));
     });
-
-    if (isMainAdmin()) {
-      drawer.appendChild(h('button', {
-        type:'button', class:'drawer-item', 'data-tab': 'admin',
-        onclick: function () { go('admin'); }
-      }, ico('shield'), h('span', { text: 'Admin প্যানেল' })));
-    }
 
     drawer.appendChild(h('button', {
       type:'button', class:'drawer-item danger',
@@ -2764,11 +3015,28 @@
     }
   }
 
-  function go(view) {
+  function viewPath(view) {
+    return new URL('dashboard/' + (view === 'dashboard' ? '' : view + '/'), document.baseURI).pathname;
+  }
+  function viewFromPath() {
+    var parts = location.pathname.toLowerCase().split('/').filter(Boolean);
+    var dashboardIndex = parts.lastIndexOf('dashboard');
+    if (dashboardIndex < 0) {
+      var legacyView = (location.hash || '').replace(/^#/, '').toLowerCase();
+      return VIEWS[legacyView] ? legacyView : '';
+    }
+    var candidate = parts[dashboardIndex + 1] || 'dashboard';
+    return VIEWS[candidate] ? candidate : 'dashboard';
+  }
+  function go(view, replaceRoute) {
     if (view) S.view = view;
-    if (S.view === 'admin' && !isMainAdmin()) S.view = 'overview';
+    if (!canAccessView(S.view)) S.view = visibleTabs()[0].id;
     LS.set('att.view', S.view);
-    try { if (location.hash.slice(1) !== S.view) history.replaceState(null, '', '#' + S.view); } catch (e) {}
+    var path = viewPath(S.view);
+    if (location.pathname !== path || location.search || location.hash) {
+      if (replaceRoute) history.replaceState(null, '', path);
+      else history.pushState(null, '', path);
+    }
     S.rid++;
     closeSheet();
     closeConfirm();
@@ -2790,7 +3058,7 @@
     app.appendChild(h('div', { class:'auth' },
       h('div', { class:'auth-card' },
         h('div', { class:'auth-head' },
-          h('span', { class:'logo' }, ico('book')),
+          brandLogo(),
           h('h1', { text: title }), h('p', { text: sub })),
         h('div', { class:'auth-body' }, body))));
   }
@@ -2800,14 +3068,14 @@
     app.textContent = '';
     app.appendChild(h('div', { class:'splash' },
       h('div', { class:'splash-inner' },
-        h('span', { class:'logo splash-logo' }, ico('book')),
-        h('div', { class:'splash-brand', text:'উপস্থিতি খাতা' }),
+        brandLogo('splash-logo'),
+        h('div', { class:'splash-brand', text:'ইক্বরা ইসলামিক মাদরাসা' }),
         h('div', { class:'splash-spin', 'aria-hidden':'true' }),
         h('p', { class:'splash-sub' }, 'ডেটা লোড হচ্ছে', h('span', { class:'dots', 'aria-hidden':'true' })))));
   }
 
   function renderFatal(msg) {
-    authShell('উপস্থিতি খাতা','সমস্যা হয়েছে',
+    authShell('ইক্বরা ইসলামিক মাদরাসা','সমস্যা হয়েছে',
       h('div', { class:'errbox' },
         h('p', { text: msg }),
         h('button', { type:'button', class:'btn ghost small', text:'পেজ রিফ্রেশ করুন',
@@ -2835,119 +3103,23 @@
       if (!/^https?:\/\/.+/i.test(url)) { errBox.textContent = 'সঠিক URL দিন'; errBox.hidden = false; return; }
       if (key.length < 20) { errBox.textContent = 'সঠিক key দিন'; errBox.hidden = false; return; }
       LS.set('att.cfg', JSON.stringify({ url: url, key: key }));
-      boot();
+      location.reload();
     });
     authShell('সেটআপ','Supabase সংযোগ দিন', form);
   }
 
-  function renderLogin(msg) {
-    var errBox = h('p', { class:'form-error', hidden:'' });
-    if (msg) { errBox.textContent = msg; errBox.hidden = false; }
-    var email = h('input', { class:'text-input', type:'email', autocomplete:'username', placeholder:'ইমেইল', inputmode:'email' });
-    var pass = h('input', { class:'text-input', type:'password', autocomplete:'current-password', placeholder:'পাসওয়ার্ড' });
-    var btn = h('button', { type:'submit', class:'btn', text:'লগইন' });
-    var form = h('form', {},
-      errBox,
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'ইমেইল' }), email),
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'পাসওয়ার্ড' }), pass),
-      btn);
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      errBox.hidden = true;
-      var em = cleanText(email.value).toLowerCase();
-      if (!em || !pass.value) { errBox.textContent = 'ইমেইল ও পাসওয়ার্ড দিন'; errBox.hidden = false; return; }
-      btn.disabled = true;
-      btn.textContent = 'লগইন হচ্ছে…';
-      try {
-        var r = await sb.auth.signInWithPassword({ email: em, password: pass.value });
-        if (r.error) throw r.error;
-        S.user = r.data.user || (r.data.session && r.data.session.user);
-        await startApp();
-        return;
-      } catch (err) {
-        errBox.textContent = errText(err);
-        errBox.hidden = false;
-      }
-      btn.disabled = false;
-      btn.textContent = 'লগইন';
-    });
-    var extra = [form,
-      h('a', { class:'text-link', href:'#', text:'নতুন উস্তাজা? রেজিস্ট্রেশন',
-        onclick: function (e) { e.preventDefault(); renderRegister(); } })];
-    if (!CONFIG.url && LS.get('att.cfg')) {
-      extra.push(h('a', { class:'text-link muted', href:'#', text:'Supabase সেটিং বদলান',
-        onclick: function (e) { e.preventDefault(); LS.del('att.cfg'); location.reload(); } }));
-    }
-    authShell('উপস্থিতি খাতা','চালিয়ে যেতে লগইন করুন', extra);
-  }
-
-  function renderRegister(msg) {
-    var errBox = h('p', { class:'form-error', hidden:'' });
-    if (msg) { errBox.textContent = msg; errBox.hidden = false; }
-    var nameIn = h('input', { class:'text-input', type:'text', maxlength:'60', autocomplete:'name', placeholder:'আপনার পূর্ণ নাম' });
-    var email = h('input', { class:'text-input', type:'email', autocomplete:'email', placeholder:'ইমেইল', inputmode:'email' });
-    var pass = h('input', { class:'text-input', type:'password', autocomplete:'new-password', placeholder:'পাসওয়ার্ড (৬+ অক্ষর)' });
-    var pass2 = h('input', { class:'text-input', type:'password', autocomplete:'new-password', placeholder:'আবার পাসওয়ার্ড' });
-    var btn = h('button', { type:'submit', class:'btn', text:'রেজিস্ট্রেশন করুন' });
-    var form = h('form', {},
-      errBox,
-      h('div', { class:'form-field' },
-        h('label', { class:'field-label' }, 'নাম ', h('span', { class:'opt', text:'(উস্তাজা হিসেবে দেখাবে)' })), nameIn),
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'ইমেইল' }), email),
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'পাসওয়ার্ড' }), pass),
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'পাসওয়ার্ড নিশ্চিত' }), pass2),
-      btn);
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      errBox.hidden = true;
-      var nm = cleanText(nameIn.value);
-      var em = cleanText(email.value).toLowerCase();
-      var pw = pass.value || '';
-      if (!nm) { errBox.textContent = 'নাম লিখুন'; errBox.hidden = false; nameIn.focus(); return; }
-      if (nm.length > 60) { errBox.textContent = 'নাম ৬০ অক্ষরের বেশি নয়'; errBox.hidden = false; nameIn.focus(); return; }
-      if (!em || !validEmail(em)) { errBox.textContent = 'সঠিক ইমেইল দিন'; errBox.hidden = false; email.focus(); return; }
-      if (pw.length < 6) { errBox.textContent = 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষর'; errBox.hidden = false; pass.focus(); return; }
-      if (pw !== pass2.value) { errBox.textContent = 'দুই পাসওয়ার্ড মিলছে না'; errBox.hidden = false; pass2.focus(); return; }
-      btn.disabled = true;
-      btn.textContent = 'রেজিস্ট্রেশন হচ্ছে…';
-      try {
-        var r = await sb.auth.signUp({ email: em, password: pw, options: { data: { full_name: nm } } });
-        if (r.error) throw r.error;
-        var u = r.data && r.data.user;
-        // ইমেইল আগেই ব্যবহৃত কি না
-        if (u && Array.isArray(u.identities) && u.identities.length === 0 && !(r.data && r.data.session)) {
-          errBox.textContent = 'এই ইমেইল আগেই ব্যবহৃত। লগইন করুন।';
-          errBox.hidden = false;
-          btn.disabled = false;
-          btn.textContent = 'রেজিস্ট্রেশন করুন';
-          return;
-        }
-        // Confirm email বন্ধ থাকলে সেশন চলে আসে
-        if (r.data && r.data.session) {
-          S.user = r.data.session.user || u;
-          LS.set('att.ustaza', nm);
-          await startApp();
-          return;
-        }
-        // Confirm email চালু — যাচাইকরণ বার্তা
-        authShell('রেজিস্ট্রেশন সফল','ইমেইল যাচাই করুন',[
-          h('p', { class:'hint', text: em + ' ঠিকানায় একটি যাচাইকরণ লিংক পাঠানো হয়েছে। ইনবক্স (বা স্প্যাম) চেক করে লিংকে ক্লিক করুন।' }),
-          h('button', { type:'button', class:'btn block', text:'লগইন স্ক্রিনে যান',
-            onclick: function () { renderLogin(); } })
-        ]);
-        return;
-      } catch (err) {
-        errBox.textContent = errText(err);
-        errBox.hidden = false;
-      }
-      btn.disabled = false;
-      btn.textContent = 'রেজিস্ট্রেশন করুন';
-    });
-    var extra = [form,
-      h('a', { class:'text-link', href:'#', text:'আগেই অ্যাকাউন্ট আছে? লগইন',
-        onclick: function (e) { e.preventDefault(); renderLogin(); } })];
-    authShell('নতুন উস্তাজা রেজিস্ট্রেশন','অ্যাকাউন্ট খুলে শুরু করুন', extra);
-  }
+  var authViews = window.AttendanceAuth.create({
+    h: h,
+    cleanText: cleanText,
+    validEmail: validEmail,
+    errText: errText,
+    getClient: function () { return sb; },
+    setUser: function (user) { S.user = user; },
+    saveUstazaName: function (name) { LS.set('att.ustaza', name); },
+    startApp: startApp,
+    hasEditableConfig: function () { return !CONFIG.url && !!LS.get('att.cfg'); },
+    clearConfig: function () { LS.del('att.cfg'); location.reload(); }
+  });
 
   /* ============================================================
      Workspace Setup
@@ -3075,7 +3247,7 @@
     app.appendChild(h('div', { class:'auth' },
       h('div', { class:'auth-card' },
         h('div', { class:'auth-head' },
-          h('span', { class:'logo' }, ico('book')),
+          brandLogo(),
           h('h1', { text:'সেটআপ অপশন বেছে নিন' }),
           h('p', { text:'শুরু করতে একটি মাদ্রাসা খুলুন বা কোড দিয়ে যোগ দিন' })),
         h('div', { class:'auth-body' },
@@ -3091,9 +3263,22 @@
   /* ============================================================
      App lifecycle
      ============================================================ */
+  function authPage() {
+    var parts = location.pathname.toLowerCase().split('/').filter(Boolean);
+    var page = parts.pop() || '';
+    if (page === 'index.html') page = parts.pop() || '';
+    if (page === 'login' || page === 'login.html') return 'login';
+    if (page === 'register' || page === 'register.html') return 'register';
+    return '';
+  }
+
+  function goToLogin(expired) {
+    location.replace('login/' + (expired ? '?expired=1' : ''));
+  }
+
   async function logout() {
-    try { await sb.auth.signOut(); } catch (e) {}
     S.user = null;
+    try { await sb.auth.signOut(); } catch (e) {}
     S.memberships = [];
     S.members = [];
     S.madrasa = null;
@@ -3101,21 +3286,27 @@
     S.students = [];
     S.studentBatches = {};
     S.batches = [];
+    S.stuMap = {};
+    resetSessionCache();
+    clearPrivateCaches();
     LS.del('att.view');
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-    renderLogin();
+    goToLogin(false);
   }
 
   async function startApp() {
+    if (authPage()) {
+      location.replace('dashboard/');
+      return;
+    }
     renderSplash();
     try {
       await loadMemberships();
       if (!S.memberships.length) { renderWorkspaceSetup(); return; }
       await loadCurrentMadrasa();
-      await loadMembers();
-      await loadCore();
+      await Promise.all([loadMembers(), loadCore()]);
     } catch (e) {
-      authShell('উপস্থিতি খাতা','ডেটা আনা যায়নি',[
+      authShell('ইক্বরা ইসলামিক মাদরাসা','ডেটা আনা যায়নি',[
         errorBox(e, startApp),
         h('a', { class:'text-link', href:'#', text:'লগআউট',
           onclick: function (ev) { ev.preventDefault(); logout(); } })
@@ -3123,10 +3314,7 @@
       return;
     }
     renderShell();
-    var fromHash = (location.hash || '').replace(/^#/, '');
-    var saved = LS.get('att.view');
-    var start = VIEWS[fromHash] ? fromHash : (saved && VIEWS[saved] ? saved : 'overview');
-    go(start);
+    go(viewFromPath() || 'dashboard', true);
   }
 
   function getConfig() {
@@ -3160,11 +3348,16 @@
       if (event === 'SIGNED_OUT' && S.user) {
         S.user = null;
         S.madrasa = null;
-        renderLogin('আবার লগইন করুন');
+        S.sessions = [];
+        resetSessionCache();
+        clearPrivateCaches();
+        goToLogin(true);
       }
     });
 
-    var mLink = (location.hash || '').match(/^#link=([A-Za-z0-9]+)/i);
+    var queryLink = new URLSearchParams(location.search).get('link');
+    var mLink = queryLink && queryLink.match(/^([A-Za-z0-9]+)$/)
+      || (location.hash || '').match(/^#link=([A-Za-z0-9]+)/i);
     if (mLink) {
       renderLinkStudentPage(mLink[1].toUpperCase());
       return;
@@ -3178,7 +3371,11 @@
     }
 
     if (S.user) await startApp();
-    else renderLogin();
+    else if (authPage() === 'login') {
+      var expired = new URLSearchParams(location.search).get('expired') === '1';
+      authViews.initLogin(expired ? 'আবার লগইন করুন' : '');
+    } else if (authPage() === 'register') authViews.initRegister();
+    else goToLogin(false);
   }
 
   /* ============ Day rollover ============ */
@@ -3194,14 +3391,20 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkDayRollover(); });
   window.addEventListener('focus', checkDayRollover);
-  window.addEventListener('hashchange', function () {
+  window.addEventListener('popstate', function () {
     if (!S.user || !$('main')) return;
-    var v = (location.hash || '').replace(/^#/, '');
-    if (v && VIEWS[v] && v !== S.view) go(v);
+    var view = viewFromPath() || 'dashboard';
+    if (view !== S.view) go(view, true);
   });
   setInterval(checkDayRollover, 60000);
 
   /* ============ Global listeners ============ */
+  function reportError(kind, err) {
+    try { console.error('[' + kind + ']', err); } catch (e) {}
+    try { if (typeof window.__reportError === 'function') window.__reportError(kind, err); } catch (e) {}
+  }
+  window.addEventListener('unhandledrejection', function (e) { reportError('unhandledrejection', e.reason); });
+  window.addEventListener('error', function (e) { reportError('error', e.error || e.message); });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     if ($('confirmHost').classList.contains('open')) closeConfirm();

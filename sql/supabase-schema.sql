@@ -44,7 +44,7 @@ create table if not exists public.madrasas (
 create table if not exists public.memberships (
   user_id    uuid not null references auth.users(id) on delete cascade,
   madrasa_id uuid not null references public.madrasas(id) on delete cascade,
-  role       text not null default 'ustaza' check (role in ('admin', 'ustaza')),
+  role       text not null default 'ustaza' check (role in ('admin', 'ustaza', 'marketing-leader')),
   full_name  text,
   joined_at  timestamptz not null default now(),
   primary key (user_id, madrasa_id)
@@ -144,7 +144,7 @@ alter table public.memberships drop constraint if exists memberships_role_check;
 update public.memberships set role = 'ustaza' where role = 'ustaz';
 
 alter table public.memberships
-  add constraint memberships_role_check check (role in ('admin', 'ustaza'));
+  add constraint memberships_role_check check (role in ('admin', 'ustaza', 'marketing-leader'));
 
 alter table public.memberships alter column role set default 'ustaza';
 
@@ -260,7 +260,7 @@ create index if not exists sessions_ustaza_idx         on public.sessions (ustaz
 
 
 -- ============================================================================
--- ভাগ ৭: হেল্পার ফাংশন — is_member / is_admin
+-- ভাগ ৭: হেল্পার ফাংশন — is_member / is_admin / is_staff
 --         (security definer + stable, RLS পলিসির ভেতরে recursion এড়াতে)
 -- ============================================================================
 
@@ -284,8 +284,20 @@ as $$
   );
 $$;
 
+create or replace function public.is_staff(m_id uuid)
+returns boolean language sql security definer stable
+set search_path = public, pg_catalog
+as $$
+  select m_id is not null and exists(
+    select 1 from public.memberships
+    where user_id = auth.uid() and madrasa_id = m_id
+      and role in ('admin', 'ustaza')
+  );
+$$;
+
 grant execute on function public.is_member(uuid) to authenticated;
 grant execute on function public.is_admin(uuid)  to authenticated;
+grant execute on function public.is_staff(uuid)  to authenticated;
 
 
 -- ============================================================================
@@ -545,7 +557,7 @@ create policy "madrasas delete" on public.madrasas
 -- insert শুধু create_madrasa() / join_madrasa_by_code() RPC-এর মাধ্যমে হয়।
 create policy "memberships read" on public.memberships
   for select to authenticated
-  using (user_id = auth.uid() or public.is_member(madrasa_id));
+  using (user_id = auth.uid() or public.is_staff(madrasa_id));
 
 create policy "memberships update" on public.memberships
   for update to authenticated
@@ -580,12 +592,12 @@ create policy "students read" on public.students
 
 create policy "students insert" on public.students
   for insert to authenticated
-  with check (public.is_member(madrasa_id) and created_by = auth.uid());
+  with check (public.is_staff(madrasa_id) and created_by = auth.uid());
 
 create policy "students update" on public.students
   for update to authenticated
-  using (public.is_member(madrasa_id) and (created_by = auth.uid() or public.is_admin(madrasa_id)))
-  with check (public.is_member(madrasa_id));
+  using (public.is_admin(madrasa_id))
+  with check (public.is_admin(madrasa_id));
 
 create policy "students delete" on public.students
   for delete to authenticated
@@ -595,20 +607,20 @@ create policy "students delete" on public.students
 -- (Plus.sql-এর sessions RLS repair এখানেই একীভূত করা হয়েছে)
 create policy "sessions read" on public.sessions
   for select to authenticated
-  using (public.is_member(madrasa_id));
+  using (public.is_staff(madrasa_id));
 
 create policy "sessions insert" on public.sessions
   for insert to authenticated
-  with check (public.is_member(madrasa_id) and created_by = auth.uid());
+  with check (public.is_staff(madrasa_id) and created_by = auth.uid());
 
 create policy "sessions update" on public.sessions
   for update to authenticated
-  using (public.is_member(madrasa_id))
-  with check (public.is_member(madrasa_id));
+  using (public.is_staff(madrasa_id))
+  with check (public.is_staff(madrasa_id));
 
 create policy "sessions delete" on public.sessions
   for delete to authenticated
-  using (public.is_member(madrasa_id) and (created_by = auth.uid() or public.is_admin(madrasa_id)));
+  using (public.is_staff(madrasa_id) and (created_by = auth.uid() or public.is_admin(madrasa_id)));
 
 
 -- ============================================================================
@@ -782,19 +794,21 @@ create index if not exists attendance_links_batch_date_idx
 alter table public.attendance_links enable row level security;
 
 do $$
+declare r record;
 begin
-  if not exists (
-    select 1 from pg_policies
+  for r in
+    select policyname from pg_policies
     where schemaname = 'public' and tablename = 'attendance_links'
-      and policyname = 'attendance links read'
-  ) then
-    create policy "attendance links read" on public.attendance_links
-      for select to authenticated
-      using (public.is_member(madrasa_id));
-  end if;
+  loop
+    execute format('drop policy if exists %I on public.attendance_links', r.policyname);
+  end loop;
 end $$;
 
--- anon-এর জন্য কিছুই নেই; authenticated-ও শুধু নিজের মাদ্রাসার লিংক পড়তে পারে
+create policy "attendance links read" on public.attendance_links
+  for select to authenticated
+  using (public.is_staff(madrasa_id));
+
+-- শুধু Admin/উস্তাজারা authenticated অবস্থায় নিজেদের মাদ্রাসার লিংক পড়তে পারে।
 -- লেখা/মোছা শুধু নিচের RPC দিয়েই হবে
 revoke all on public.attendance_links from anon;
 revoke insert, update, delete on public.attendance_links from authenticated;
@@ -834,8 +848,8 @@ begin
   if b.id is null then
     raise exception 'ব্যাচ পাওয়া যায়নি';
   end if;
-  if not public.is_member(b.madrasa_id) then
-    raise exception 'অনুমতি নেই।';
+  if not public.is_staff(b.madrasa_id) then
+    raise exception 'এই কাজ শুধু Admin বা উস্তাজারা করতে পারবেন';
   end if;
 
   if p_duration_min is null or p_duration_min < 1 or p_duration_min > 180 then
@@ -1168,6 +1182,9 @@ begin
   select * into ln from public.attendance_links where id = p_link_id for update;
   if ln.id is null then
     raise exception 'লিংক পাওয়া যায়নি';
+  end if;
+  if not public.is_staff(ln.madrasa_id) then
+    raise exception 'এই কাজ শুধু Admin বা উস্তাজারা করতে পারবেন';
   end if;
   if ln.created_by <> my_id and not public.is_admin(ln.madrasa_id) then
     raise exception 'শুধু লিংক তৈরিকারী বা admin জমা মুছতে পারবে';
