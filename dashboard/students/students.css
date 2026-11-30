@@ -1,0 +1,16 @@
+/* Students */
+.stu{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.roll{flex:0 0 auto;min-width:42px;height:42px;padding:0 6px;display:grid;place-items:center;border-radius:12px;background:var(--brand-soft);color:var(--brand);font-weight:700;font-variant-numeric:tabular-nums}
+.stu-info{flex:1;min-width:0}
+.stu-info b{display:block;font-size:1.05rem;overflow-wrap:anywhere;line-height:1.3}
+.stu-info .ab-meta a{text-decoration:none}
+.stu-contacts{align-items:center;gap:6px 10px}
+.stu-acts{display:flex;gap:4px;flex:0 0 auto}
+.stu-action{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--ink-soft);text-decoration:none}
+.stu-action img{width:24px;height:24px;object-fit:contain}
+.stu-action:active{background:var(--surface-2)}
+.stu-action.action-edit{background:var(--warn-soft);color:var(--warn)}
+.stu-action.action-delete{background:var(--bad-soft);color:var(--bad)}
+.stu-action.action-edit:active{background:var(--warn);color:var(--warn-soft)}
+.stu-action.action-delete:active{background:var(--bad);color:var(--bad-soft)}
+@media(max-width:440px){.stu{flex-wrap:wrap}.stu-acts{flex:1 0 100%;justify-content:flex-end}}

@@ -11,6 +11,11 @@
 
 ## Existing implementation conventions
 
+- **Feature naming:** Folders and their files are named after the feature —
+  `dashboard/<feature>/index.html`, `<feature>.js`, and `<feature>.css`
+  (for example `dashboard/results/results.js`); top-level route folders
+  follow the same rule (`results/results.js`). Update every shell reference
+  whenever a feature is created or renamed.
 - **JavaScript:** `js/main.js` and `js/auth.js` are classic scripts wrapped in
   IIFEs. Login and registration markup belongs in `login/index.html` and
   `register/index.html`; their validation/submit handlers belong in
@@ -26,12 +31,23 @@
 - **CSS:** Reuse tokens from `css/base/tokens.css`; keep the current order of
   token, reset, and app stylesheets. Maintain responsive behavior, visible
   keyboard focus, and existing light/dark color-scheme support.
+  Feature-only styles belong in `dashboard/<feature>/<feature>.css`;
+  load them from that feature's shell and keep shared styles in
+  `css/main.css`.
 - **HTML and paths:** Keep the existing single-page shell. Verify root-relative
   app asset paths and stylesheet-relative font paths when changing references.
 - **Supabase:** Preserve authentication, roles, data shape, policies, and RPC
   contracts. Never place service-role credentials or other secrets in frontend
   code. Schema changes must be reviewed with their frontend call sites and must
   not be applied to production without explicit authorization.
+- **Feature SQL:** Put feature-only tables, indexes, policies, triggers, and RPC
+  functions in `sql/<feature>.sql`, separate from the base schema. Make the
+  migration repeatable and document prerequisite migrations in its header.
+- **Existing feature edits:** When database changes are required for an existing
+  feature, update that feature's own SQL file rather than
+  `sql/supabase-schema.sql`. Keep the existing migration re-runnable and
+  additive unless a separate, explicitly authorized destructive migration is
+  required.
 - **Language:** Preserve Bengali user-facing text unless localization is part
   of the requested change.
 
@@ -71,6 +87,11 @@ behavior changes, exercise the affected path in a browser and check:
 For SQL changes, review the complete script and its RLS/RPC effects. Validate
 against a disposable or explicitly authorized Supabase environment. Do not
 report a test, deployment, or database execution that was not actually run.
+For a feature migration, identify its prerequisite base or feature migrations,
+back up the database, and review the complete standalone SQL file before
+running it in Supabase SQL Editor. Run `sql/supabase-schema.sql` first for
+result sheets, then run `sql/result-sheets.sql`; run `sql/user-notes.sql`
+as the separate notes migration.
 
 ## Documentation and handoff
 

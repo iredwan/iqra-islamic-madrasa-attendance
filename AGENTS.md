@@ -25,6 +25,11 @@ working behavior to match stale guidance.
   `css/base/` contains foundational styles; `css/main.css` contains the app
   styles; `assets/` contains images, icons, and fonts; and `sql/` contains the
   Supabase schema. See `docs/architecture.md` for the actual responsibilities.
+- Feature-specific app JavaScript and CSS live beside their direct route as
+  `dashboard/<feature>/<feature>.js` and `dashboard/<feature>/<feature>.css`,
+  named after the feature folder (e.g. `dashboard/results/results.js`);
+  the route shell remains `dashboard/<feature>/index.html`.
+  `js/main.js` remains the shared app core; `js/auth.js` remains auth-only.
 - The JavaScript uses classic scripts and IIFEs, not native ES modules. Keep
   `js/auth.js` loaded before `js/main.js`; follow existing patterns unless a
   separately justified change is requested.
@@ -39,12 +44,28 @@ working behavior to match stale guidance.
 - App views use direct `/dashboard/<feature>/` paths; do not reintroduce
   hash-based view navigation. Preserve support for existing attendance-share
   links while generating new links without route hashes.
+- Name feature folders and their files after the feature. A dashboard feature
+  lives in `dashboard/<feature>/` as `index.html`, `<feature>.js`, and
+  `<feature>.css` (for example `dashboard/results/results.js` and
+  `dashboard/results/results.css`); top-level route folders follow the same
+  rule (for example `results/results.js`). When creating or renaming a
+  feature, update every shell reference to the new names in the same change.
 - Do not restructure files or extract modules just to match a theoretical
   architecture. Keep functionality in its existing files unless there is a
   demonstrated need to move it.
 - Treat `sql/supabase-schema.sql` and the database as production data contracts.
   Do not make destructive schema/data changes or alter access policies without
   explicit authorization and careful review.
+- Keep each feature-specific Supabase migration in its own repeatable SQL
+  file under `sql/`, for example `sql/user-notes.sql` or
+  `sql/result-sheets.sql`. Do not place feature-only tables, policies, or RPC
+  functions in `sql/supabase-schema.sql` unless the base schema genuinely owns
+  the feature. Document the base-schema prerequisite and run order.
+- When editing an existing feature, update that feature's own SQL migration
+  file in `sql/` rather than appending or modifying the base
+  `sql/supabase-schema.sql` for feature-specific schema changes. Keep the
+  migration additive and re-runnable; preserve existing data and do not add
+  destructive changes without explicit authorization.
 - Never expose secrets. A browser-side Supabase publishable key is not a
   substitute for database row-level security; never add service-role keys,
   passwords, or other private credentials to frontend files or documentation.

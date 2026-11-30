@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ফলাফল | ইক্বরা ইসলামিক মাদরাসা (IIM)</title>
+  <meta name="description" content="ইক্বরা ইসলামিক মাদরাসা পরীক্ষার ফলাফল">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#16668f">
+  <link rel="icon" type="image/png" href="../assets/images/logo/Logo.png">
+  <link rel="stylesheet" href="../css/base/tokens.css?v=20261130a">
+  <link rel="stylesheet" href="../css/base/reset.css?v=20261130a">
+  <link rel="stylesheet" href="results.css?v=20261201a">
+</head>
+<body>
+  <a class="skip-link" href="#result">মূল বিষয়বস্তুতে যান</a>
+  <header class="site-header">
+    <div class="public-container">
+      <div class="brand">
+        <img class="brand-logo" src="../assets/images/logo/Logo.png" width="72" height="72" alt="ইক্বরা ইসলামিক মাদরাসা লোগো">
+        <div class="brand-text">
+          <p class="brand-name">ইক্বরা ইসলামিক মাদরাসা <span class="brand-abbr">IIM</span></p>
+          <p class="brand-tagline">অনলাইনে কুরআন শেখার বিশ্বস্ত প্ল্যাটফর্ম</p>
+        </div>
+        <a class="brand-link" href="../" aria-label="মূল ওয়েবসাইটে ফিরে যান">মূল ওয়েবসাইট</a>
+      </div>
+      <div class="exam-heading">
+        <p class="exam-kicker">ফলাফল</p>
+        <div class="exam-selector-row">
+          <h1 class="exam-title" id="examTitle">ফলাফল লোড হচ্ছে…</h1>
+          <label class="exam-selector" id="examSelectorWrap">
+            <span class="sr-only">পরীক্ষা বাছুন</span>
+            <select id="examSelector" aria-label="পরীক্ষা বাছুন"></select>
+          </label>
+        </div>
+        <p class="exam-meta" id="examMeta">তারিখ সীমা লোড হচ্ছে</p>
+      </div>
+    </div>
+  </header>
+
+  <main id="result" class="public-container main-wrap">
+    <section class="public-stats" id="publicStats" aria-label="ফলাফলের সংক্ষিপ্ত পরিসংখ্যান"></section>
+    <section class="podium-section" aria-labelledby="topHeading">
+      <h2 class="section-title" id="topHeading">সেরা তিনজন</h2>
+      <div class="podium" id="podium" aria-live="polite"></div>
+    </section>
+
+    <section aria-labelledby="tableHeading">
+      <div class="table-card">
+        <div class="table-toolbar">
+          <h2 class="section-title" id="tableHeading">বিস্তারিত ফলাফল</h2>
+          <div class="toolbar-actions">
+            <label class="search-box">
+              <span class="sr-only">নাম দিয়ে খুঁজুন</span>
+              <input id="searchInput" type="search" placeholder="নাম দিয়ে খুঁজুন" autocomplete="off">
+            </label>
+            <button type="button" class="btn-print" id="printBtn">প্রিন্ট</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table result-table">
+            <thead>
+              <tr>
+                <th scope="col">নাম</th>
+                <th scope="col">উপস্থিতি (প্রাপ্ত/মোট)</th>
+                <th scope="col">পড়া আদায় (প্রাপ্ত/মোট)</th>
+                <th scope="col">আচরণ</th>
+                <th scope="col">মৌখিক</th>
+                <th scope="col">মোট</th>
+                <th scope="col">প্রাপ্ত স্থান</th>
+              </tr>
+            </thead>
+            <tbody id="resultBody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="emptyState" role="status" hidden>এই নামে কোনো শিক্ষার্থী পাওয়া যায়নি।</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="result-modal-backdrop" id="detailBackdrop" hidden>
+    <section class="result-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <button type="button" class="modal-close" id="detailClose" aria-label="বন্ধ করুন">×</button>
+      <h2 id="detailTitle"></h2>
+      <div id="detailBody"></div>
+    </section>
+  </div>
+
+  <footer class="site-footer">
+    <div class="public-container">
+      <p class="dua" lang="ar" dir="rtl">اَللّٰهُمَّ عَلِّمْنَا مَا يَنْفَعُنَا وَانْفَعْنَا بِمَا عَلَّمْتَنَا</p>
+      <div class="footer-links">
+        <a href="tel:+8801760442635">ফোন</a>
+        <a href="https://wa.me/8801760442635" target="_blank" rel="noopener">WhatsApp</a>
+        <a href="https://www.facebook.com/iqraislamicmadrasa" target="_blank" rel="noopener">Facebook</a>
+      </div>
+      <p class="copyright">© ইক্বরা ইসলামিক মাদরাসা (IIM). সর্বস্বত্ব সংরক্ষিত।</p>
+    </div>
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="../js/result-calc.js?v=20261201a"></script>
+  <script src="results.js?v=20261201a"></script>
+</body>
+</html>

@@ -5,6 +5,50 @@ history.
 
 ## [Unreleased]
 
+### Exam result system
+
+- Added `/dashboard/results/` for admin sheet creation/edit/delete,
+  recalculation, publishing, and live oral/behavior mark entry by admins and
+  ustazas across all madrasa batches.
+- Added `/results/` as a no-login published-result page with exam selection,
+  podium, search, detail modal, print styles, and Bengali number formatting.
+- Added `sql/result-sheets.sql` for the `result_sheets`,
+  `result_sheet_students`, and `result_marks` tables, RLS policies, constraints,
+  and public snapshot RPC helpers.
+- Added shared `js/result-calc.js` helpers and preserved pending students
+  without ranks on both draft and public views.
+- Established `sql/<feature>.sql` as the convention for standalone, repeatable
+  Supabase migrations, including separate files for result sheets and notes.
+- Defined that database changes made while editing an existing feature must be
+  kept in that feature's own SQL migration, not in the base schema file.
+- Updated result mark entry to support partial row saves: editing only oral or
+  only behavior preserves the other saved value and can also clear a value.
+- Added oral-exam absent marking in `/dashboard/results/`: an absent student
+  has no oral mark (their total shows attendance + reading + behavior), gets
+  no rank — the rank cell shows "অনুপস্থিত" in the editor and on `/results/` —
+  is excluded from ranking, and no longer blocks publishing while absent.
+- Added mark-limit validation in both frontend and database: oral/behavior
+  inputs flag out-of-range values live and clamp to পূর্ণমান on blur, the
+  `upsert_result_mark` RPC rejects marks above the oral/behavior maximums, and
+  the new `result_marks_limits_trg` trigger plus `oral_absent` column/check in
+  `sql/result-sheets.sql` enforce the same limits on direct table writes
+  (rerun the migration to apply).
+
+### Code organization
+
+- Established the feature-naming rule in `AGENTS.md`: folders and their files
+  are named after the feature (`dashboard/<feature>/<feature>.js|.css|index.html`
+  and top-level route folders like `results/`), with all shell references kept
+  in sync on create or rename.
+- Renamed each feature's `feature.js`/`feature.css` to match its folder name
+  (e.g. `dashboard/results/results.js`, `dashboard/notes/notes.js`, and
+  `results/results.js` for the public page) and updated every shell reference
+  and documentation mention.
+- Split feature-specific dashboard JavaScript and CSS from the former shared
+  `js/main.js` and `css/main.css` files into each direct route folder.
+- Kept `js/main.js` as the shared app core and shell/navigation implementation,
+  while feature scripts register their view handlers before shared startup.
+
 ### Documentation and governance
 
 - Added shared project rules in `AGENTS.md` for GitHub Copilot and Kilo Code.
@@ -43,3 +87,23 @@ history.
 - Enabled Overview and Reports routes for ustazas and fixed reading-mark
   totals to accept Bengali or English decimal values, including `.3`/`.৩`
   notation.
+- Added a personal Notes dashboard feature with title/details, create/edit/delete
+  actions, details-only copying, and user-scoped Supabase RLS.
+- Added `sql/user-notes.sql` as a standalone, repeatable Supabase migration for
+  the Notes feature.
+- Updated Notes with a modal editor and `Only me` / `Everyone` visibility.
+  Admins can read all madrasa notes; users can only edit or delete their own.
+- Standardized all edit controls with warning-theme styling and all delete
+  controls with danger-theme styling across the dashboard.
+- Changed saved note rows to show only title, privacy, creator, and
+  dd/mm/yyyy with h:mm AM/PM; actions remain aligned to the right on all screens.
+- Made icon-enabled action buttons icon-only on mobile viewports.
+- Removed the mobile icon-only button collapse so every button that combines
+  an icon with a label renders identically (icon + Bengali text) on all screen
+  sizes, including sidebar logout and note action rows; buttons designed
+  icon-only (topbar, mini actions) stay unchanged.
+- Added note sharing with WhatsApp chat selection and the native app/chat
+  chooser for Messenger and other apps. Shared content contains only note details.
+- Added a view button (eye icon) on other members' notes in the saved notes
+  list, opening the full note read-only in a sheet; owners keep inline
+  edit/delete, and the shared `eye` icon joined the shared icon set.

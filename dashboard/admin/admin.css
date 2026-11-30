@@ -1,0 +1,5 @@
+/* Members */
+.member{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.member-main{flex:1;min-width:0}
+.member-main b{display:block;font-size:1.02rem;overflow-wrap:anywhere}
+.member-main small{display:block;color:var(--ink-soft);font-size:.84rem}

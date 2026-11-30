@@ -5,6 +5,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font
 body.noscroll{overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+input[type="number"]{-moz-appearance:textfield;appearance:textfield}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .ico{display:inline-grid;place-items:center;line-height:0}
