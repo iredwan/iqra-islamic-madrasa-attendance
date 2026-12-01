@@ -85,7 +85,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             h('span', { class:'result-sheet-name-line' },
               h('strong', { text:sheet.name }),
               batchNames.length ? h('span', { class:'result-sheet-batches', text:batchNames.join(' · ') }) : null),
-            h('small', { text:bn(sheet.start_date) + ' থেকে ' + bn(sheet.end_date) })),
+            h('small', { text:bnDigits(fmtDate(sheet.start_date)) + ' থেকে ' + bnDigits(fmtDate(sheet.end_date)) })),
           badge));
       });
       body.appendChild(list);
@@ -533,7 +533,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       wrap.appendChild(h('div', { class:'result-status-line' },
         h('span', { class:'result-badge ' + (sheet.status === 'published' ? 'published' : 'draft'), text:sheet.status === 'published' ? 'প্রকাশিত' : 'খসড়া' }),
-        h('span', { text:bn(sheet.start_date) + ' — ' + bn(sheet.end_date) }),
+        h('span', { text:bnDigits(fmtDate(sheet.start_date)) + ' — ' + bnDigits(fmtDate(sheet.end_date)) }),
         sheet.batch_names && sheet.batch_names.length
           ? h('span', { class:'result-status-batches', text:sheet.batch_names.join(' · ') })
           : null));

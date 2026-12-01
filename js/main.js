@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261201j';
+  var ASSET_VERSION = '20261201l';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
@@ -65,7 +65,7 @@
   function fmtTime(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '';
-    return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function fmtNoteDateTime(iso) {
     var d = new Date(iso);

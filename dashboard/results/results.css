@@ -27,7 +27,7 @@
 .result-link-btn{min-height:36px;padding:0 6px;border:0;background:none;color:var(--brand);font-weight:600;cursor:pointer}
 .result-link-btn:disabled{opacity:.45;cursor:not-allowed}
 .result-editor{max-width:980px;margin:auto}
-.result-status-line{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--ink-soft)}
+.result-status-line{display:flex;align-items:center;gap:10px;margin:10px 0px;color:var(--ink-soft)}
 .result-live-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .result-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:center}
 .result-stat b{font-size:1.35rem;color:var(--brand)}
@@ -39,10 +39,10 @@
 
 /* ===== শিক্ষার্থী লিস্ট: নাম+রোল | মোট | নম্বর এন্ট্রি ===== */
 .result-mark-table{display:grid;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
-.result-mark-head,.result-mark-row{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;align-items:center;gap:10px}
+.result-mark-head,.result-mark-row{display:grid;grid-template-columns:minmax(0,1fr) 96px 190px;align-items:center;gap:10px}
 .result-mark-head{min-height:44px;padding:10px 14px;background:var(--surface-2);font-size:.78rem;text-align:center}
 .result-mark-head b:first-child{text-align:left}
-.result-mark-head b:last-child{text-align:right}
+.result-mark-head b:last-child{text-align:center}
 .result-mark-row{min-height:72px;padding:12px 14px;border-top:1px solid var(--line);transition:background .15s}
 .result-mark-row:hover{background:rgba(22,102,143,.04)}
 .result-mark-row:focus-within{background:rgba(22,102,143,.08)}
@@ -60,7 +60,7 @@
 .result-mark-row[data-rank="1"] .result-rank-sub{color:#9a6f00}
 .result-mark-row[data-rank="2"] .result-rank-sub{color:#566874}
 .result-mark-row[data-rank="3"] .result-rank-sub{color:#865020}
-.result-action-cell{display:flex;justify-content:flex-end}
+.result-action-cell{display:flex;justify-content:center}
 .result-row-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 14px;border:1.5px solid var(--brand);border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap;transition:filter .15s,background-color .15s}
 .result-row-btn .ico{display:inline-flex;flex:none}
 .result-row-btn .ico svg{width:18px;height:18px}

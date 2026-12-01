@@ -1,4 +1,5 @@
 /* Topbar */
+html,body{overscroll-behavior-y:none}
 .topbar{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--band) 0%,var(--band-end) 100%);color:var(--band-ink);padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.1rem}
 .brand-text{display:flex;flex-direction:column;line-height:1.15}
