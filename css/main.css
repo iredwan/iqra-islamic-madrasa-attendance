@@ -1,5 +1,5 @@
 /* Topbar */
-html,body{overscroll-behavior-y:none}
+*{margin:0;padding:0}
 .topbar{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--band) 0%,var(--band-end) 100%);color:var(--band-ink);padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.1rem}
 .brand-text{display:flex;flex-direction:column;line-height:1.15}
@@ -97,7 +97,6 @@ html,body{overscroll-behavior-y:none}
 .hint{margin:6px 0 0;font-size:.82rem;color:var(--ink-soft)}
 .row-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .row-2 > div{min-width:0}
-body{overflow-x:clip}
 .tools{display:flex;gap:8px;align-items:stretch}
 .tools .select-wrap{flex:1}
 .tool-btn{flex:0 0 auto;width:50px;min-height:50px;display:grid;place-items:center;border:1.5px solid rgba(255,255,255,.28);border-radius:12px;background:rgba(255,255,255,.1);color:var(--band-ink)}
@@ -137,9 +136,6 @@ body{overflow-x:clip}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .btn-row.end{grid-template-columns:auto auto;justify-content:flex-end}
 .btn-row.end .btn{min-height:40px;padding:0 14px;font-size:.95rem}
-.pull-ind{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink-soft);font-size:.85rem;font-weight:600;opacity:0;pointer-events:none;z-index:25;transition:opacity .12s}
-.pull-ind .spin{width:14px;height:14px;border-width:2px}
-.pull-ind-txt{white-space:nowrap}
 .btn.reset-btn{background:rgba(255,255,255,.1);border:1.5px solid rgba(234,249,255,.35);color:var(--band-ink);box-shadow:none;font-weight:600}
 .btn.reset-btn:hover{background:rgba(255,255,255,.18);border-color:rgba(234,249,255,.62)}
 .btn.reset-btn:active{filter:none;background:rgba(255,255,255,.24)}
