@@ -171,7 +171,7 @@
 .counts .badge{font-size:.9rem;padding:2px 12px}
 
 /* Sheet / Modal */
-.overlay{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(8,20,26,.55)}
+.overlay{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(8,20,26,.96)}
 .overlay.open{display:flex}
 .sheet-panel{position:relative;isolation:isolate;width:100%;max-width:640px;max-height:90vh;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;padding:6px 16px calc(20px + env(safe-area-inset-bottom,0px));animation:rise .22s ease;overscroll-behavior:contain}
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
@@ -184,7 +184,7 @@
 .form-field .opt{color:var(--ink-soft);font-weight:400}
 .form-error{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--bad-soft);color:var(--bad);font-size:.92rem}
 
-.modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,20,26,.6)}
+.modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,20,26,.96)}
 .modal.open{display:flex}
 .modal-card{position:relative;isolation:isolate;width:100%;max-width:380px;padding:20px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
 .modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;background:var(--surface-2);color:var(--ink);font-size:1rem}
