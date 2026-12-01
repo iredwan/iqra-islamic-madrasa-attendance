@@ -461,16 +461,16 @@
     }
   }
 
-  /* কিছু কাস্টম ব্রাউজার অ্যাপ নিজস্ব pull-to-refresh চালায়; পেজের একদম
-     উপরে নিচের দিকে টান হলে সেটা বাতিল করে দিই — স্ক্রল স্বাভাবিক থাকে। */
+  /* কিছু কাস্টম ব্রাউজার অ্যাপ নিজস্ব pull-to-refresh চালায়; যেখানে আর
+     উপরে স্ক্রল করার কিছু নেই (পেজ বা মডালের একদম টপে) সেখানে নিচের দিকে
+     টান হলে সেই টাচ বাতিল করে দিই — স্ক্রল স্বাভাবিক থাকে। */
   var pullTouchStartY = 0;
   document.addEventListener('touchstart', function (e) {
     pullTouchStartY = e.touches[0].clientY;
   }, { passive: true });
   document.addEventListener('touchmove', function (e) {
     if (e.touches.length > 1) return;
-    var scroller = document.scrollingElement;
-    if (!scroller || scroller.scrollTop > 0 || e.touches[0].clientY <= pullTouchStartY) return;
+    if (e.touches[0].clientY <= pullTouchStartY) return;
     var t = e.target;
     while (t && t !== document.documentElement) {
       if (t.scrollTop > 0) return;
