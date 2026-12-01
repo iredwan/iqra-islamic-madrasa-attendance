@@ -204,6 +204,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     async function openSheetEditor(sheet) {
       state.selected = sheet;
+      var main = $('main');
       var wrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
       var page = h('div', { class:'sheet-page' },
         h('div', { class:'sheet-page-head' },
@@ -211,19 +212,19 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('div', { class:'sheet-page-title' },
             h('b', { text: sheet.name }),
             h('small', { text: bnDigits(fmtDate(sheet.start_date)) + ' — ' + bnDigits(fmtDate(sheet.end_date)) }))),
-        wrap,
-        h('div', { class:'sheet-page-foot' },
-          h('button', { type:'button', class:'btn ghost block', onclick: closeSheetPage }, ico('left'), 'ব্যাক')));
-      document.body.appendChild(page);
-      document.body.classList.add('noscroll');
+        wrap);
+      main.textContent = '';
+      main.appendChild(page);
+      window.scrollTo(0, 0);
+      history.replaceState(null, '', '/dashboard/results/?sheet=' + sheet.id);
       await loadEditorData(sheet, wrap);
     }
 
     function closeSheetPage() {
       var page = document.querySelector('.sheet-page');
       if (page) page.remove();
-      document.body.classList.remove('noscroll');
-      renderList();
+      history.replaceState(null, '', '/dashboard/results/');
+      go('results', true);
     }
 
     async function loadEditorData(sheet, wrap) {
@@ -668,7 +669,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
     }
 
-    loadSheets().catch(function (error) {
+    loadSheets().then(function () {
+      var wanted = new URLSearchParams(location.search).get('sheet');
+      if (wanted) {
+        var target = null;
+        state.sheets.forEach(function (sheet) { if (sheet.id === wanted) target = sheet; });
+        if (target) { history.replaceState(null, '', '/dashboard/results/?sheet=' + wanted); openSheetEditor(target); return; }
+      }
+      history.replaceState(null, '', '/dashboard/results/');
+    }).catch(function (error) {
       body.textContent = '';
       body.appendChild(errorBox(error, function () { loadSheets(); }));
     });

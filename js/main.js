@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261203b';
+  var ASSET_VERSION = '20261203c';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
@@ -954,8 +954,8 @@
     if (view) S.view = view;
     if (!canAccessView(S.view)) S.view = visibleTabs()[0].id;
     LS.set('att.view', S.view);
-    var path = viewPath(S.view);
-    if (location.pathname !== path || location.search || location.hash) {
+    var path = viewPath(S.view) + location.search;
+    if (location.pathname !== path || location.search) {
       if (replaceRoute) history.replaceState(null, '', path);
       else history.pushState(null, '', path);
     }
