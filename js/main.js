@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261203d';
+  var ASSET_VERSION = '20261203g';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
@@ -745,6 +745,26 @@
   function canAccessView(view) {
     return visibleTabs().some(function (tab) { return tab.id === view; });
   }
+  function externalLinksList() {
+    var links = [];
+    if (!isMarketingLeader()) {
+      links.push({
+        title:'হরফ স্লাইডার',
+        description:'ইন্টারেক্টিভ হরফ শেখার ওয়েবসাইট',
+        icon:'book',
+        url:'https://iim-haraf-slider.netlify.app/'
+      });
+    }
+    if (isAdmin()) {
+      links.push({
+        title:'রেকর্ডিং ক্লাস',
+        description:'রেকর্ডিং ক্লাসের অ্যাডমিন প্যানেল',
+        icon:'link',
+        url:'https://iim-recording-class.web.app/admin'
+      });
+    }
+    return links;
+  }
   var VIEWS = window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   VIEWS.dashboard = viewDashboard;
 
@@ -825,23 +845,7 @@
           h('strong', { text:tab.label }),
           h('small', { text:description }))));
     });
-    var externalLinks = [];
-    if (!isMarketingLeader()) {
-      externalLinks.push({
-        title:'হরফ স্লাইডার',
-        description:'ইন্টারেক্টিভ হরফ শেখার ওয়েবসাইট',
-        icon:'book',
-        url:'https://iim-haraf-slider.netlify.app/'
-      });
-    }
-    if (admin) {
-      externalLinks.push({
-        title:'রেকর্ডিং ক্লাস',
-        description:'রেকর্ডিং ক্লাসের অ্যাডমিন প্যানেল',
-        icon:'link',
-        url:'https://iim-recording-class.web.app/admin'
-      });
-    }
+    var externalLinks = externalLinksList();
     externalLinks.forEach(function (item) {
       grid.appendChild(h('div', { class:'dashboard-option dashboard-link-card' },
         h('a', {
@@ -914,6 +918,17 @@
         onclick: function (ev) { ev.preventDefault(); go(t.id); }
       }, ico(t.icon), h('span', { text: t.label })));
     });
+
+    var quickLinks = externalLinksList();
+    if (quickLinks.length) {
+      drawer.appendChild(h('div', { class:'drawer-section-label', text:'কুইক অ্যাকসেস' }));
+      quickLinks.forEach(function (item) {
+        drawer.appendChild(h('a', {
+          class:'drawer-item', href:item.url, target:'_blank', rel:'noopener noreferrer',
+          onclick: function () { closeDrawer(); }
+        }, ico(item.icon), h('span', { text:item.title })));
+      });
+    }
 
     drawer.appendChild(h('button', {
       type:'button', class:'drawer-item danger drawer-logout',

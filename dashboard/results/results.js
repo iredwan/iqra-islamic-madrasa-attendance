@@ -22,7 +22,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var state = { sheets: [], selected: null, rows: [], sessions: [], marks: {} };
     var wantedSheetId = new URLSearchParams(location.search).get('sheet');
     var body = null;
-    var listBox = null;
     if (wantedSheetId) {
       // রিলোডে সরাসরি শিট এডিটর পেজ (লিস্ট ফ্ল্যাশ ছাড়া) — লোডিং এনিমেশনসহ
       var editorWrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
@@ -81,7 +80,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     function renderList() {
-      if (!body || !listBox) return;
+      if (!body) return;
       body.textContent = '';
       var toolbar = h('div', { class:'result-toolbar' },
         h('h2', { class:'result-section-title', text:'রেজাল্ট শিট' }));
@@ -579,8 +578,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
 
       var actions = h('div', { class:'result-actions' });
-      actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheetPage(); } }, ico('left'), ' ব্যাক'));
       if (isAdmin()) {
+        actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheetPage(); } }, ico('left'), ' ব্যাক'));
         actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { editSheet(sheet); } }, ico('edit'), ' সম্পাদনা'));
         actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { recalculateSheet(sheet); } }, ico('refresh'), ' রিক্যালকুলেট'));
         if (sheet.status === 'published') {
@@ -590,7 +589,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         }
         actions.appendChild(h('button', { type:'button', class:'btn danger', onclick:function () { deleteSheet(sheet); } }, ico('trash'), ' ডিলিট'));
       } else {
-        actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheetPage(); } }, ' বন্ধ করুন'));
+        actions.appendChild(h('button', { type:'button', class:'btn ghost small result-back-btn', onclick:function () { closeSheetPage(); } }, ico('left'), ' পিছনে'));
       }
 
       wrap.appendChild(h('div', { class:'result-status-line' },

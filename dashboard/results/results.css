@@ -76,6 +76,7 @@
   .result-actions .btn .ico svg{width:20px;height:20px}
 }
 .result-actions .btn{flex:0 0 auto}
+.result-actions .btn.result-back-btn{flex:0 0 auto;width:auto;min-width:0;height:auto;min-height:40px;padding:0 14px;gap:8px;font-size:.95rem}
 
 /* ===== নম্বর এন্ট্রি মডাল ===== */
 .modal.result-mark-backdrop{background:#08141a}
