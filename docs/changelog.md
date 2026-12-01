@@ -102,6 +102,15 @@ history.
   an icon with a label renders identically (icon + Bengali text) on all screen
   sizes, including sidebar logout and note action rows; buttons designed
   icon-only (topbar, mini actions) stay unchanged.
+- Hardened direct-path loads: feature scripts and stylesheets now load on
+  demand from a `VIEW_ASSETS` registry in `main.js` (keyed by a single
+  `ASSET_VERSION` constant) instead of per-page `<script>`/`<link>` tags, so
+  stale cached HTML that references pre-rename `feature.js`/`feature.css`
+  files can no longer break a reload. A missing or failed view script shows a
+  visible error with a refresh action instead of a silent blank view, shell
+  and link-page render failures surface visible error screens, and the drawer
+  helpers moved back into `main.js` so the shell no longer depends on a
+  feature script being preloaded.
 - Added note sharing with WhatsApp chat selection and the native app/chat
   chooser for Messenger and other apps. Shared content contains only note details.
 - Added a view button (eye icon) on other members' notes in the saved notes

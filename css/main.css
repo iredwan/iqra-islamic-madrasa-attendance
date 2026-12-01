@@ -132,6 +132,8 @@
 .action-edit:active,.action-delete:active{filter:brightness(.96)}
 .btn.small{min-height:40px;padding:0 14px;font-size:.95rem}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btn-row.end{grid-template-columns:auto auto;justify-content:flex-end}
+.btn-row.end .btn{min-height:40px;padding:0 14px;font-size:.95rem}
 .btn.reset-btn{background:rgba(255,255,255,.1);border:1.5px solid rgba(234,249,255,.35);color:var(--band-ink);box-shadow:none;font-weight:600}
 .btn.reset-btn:hover{background:rgba(255,255,255,.18);border-color:rgba(234,249,255,.62)}
 .btn.reset-btn:active{filter:none;background:rgba(255,255,255,.24)}
@@ -265,6 +267,33 @@
 .spin{width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--brand);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .errbox{padding:18px;text-align:center;border:1.5px dashed var(--bad);border-radius:14px;color:var(--bad)}
+.h2{margin:22px 4px 14px;font-size:1.1rem;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.h2:first-child{margin-top:4px}
+.empty{padding:18px 12px;text-align:center;color:var(--ink-soft);border:1.5px dashed var(--line);border-radius:12px;font-size:.98rem}
+.muted-box{padding:12px 14px;border:1.5px dashed var(--line);border-radius:14px;color:var(--ink-soft);font-size:.92rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:18px 16px;margin-bottom:14px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.num{display:flex;flex-direction:column;padding:2px 4px}
+.num + .num{border-left:1px solid var(--line)}
+.num b{font-size:2.1rem;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums}
+.num span{font-size:.9rem;color:var(--ink-soft)}
+.num.good b{color:var(--good)}
+.num.bad b{color:var(--bad)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+.fact b{font-size:1.15rem;font-variant-numeric:tabular-nums}
+.fact span{display:block;font-size:.82rem;color:var(--ink-soft);line-height:1.35}
+.note{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft)}
+.cls{width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.cls:active{background:var(--surface-2)}
+.cls b{display:block;font-size:1.05rem}
+.cls small{display:block;color:var(--ink-soft);font-size:.88rem}
+.cnt{display:flex;flex-direction:column;align-items:flex-end;font-size:.88rem;font-weight:600;white-space:nowrap}
+.cnt .g{color:var(--good)}
+.cnt .r{color:var(--bad)}
+.group-title{margin:14px 2px 8px;font-size:.9rem;font-weight:700;color:var(--ink-soft)}
+.group-title.red{color:var(--bad)}
+.ab-meta{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.85rem;color:var(--ink-soft)}
 .errbox p{margin:0 0 12px}
 
 /* Splash / boot loading */

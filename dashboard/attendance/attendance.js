@@ -27,13 +27,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
     return d;
   }
-  function effectiveLinkPin(st) {
-    if (!st) return '';
-    var p = cleanText(st.link_pin);
-    if (p) return p;
-    var ph = cleanPhone(st.phone);
-    return ph.length >= 4 ? ph.slice(-4) : '';
-  }
   function chipsFor(left) {
     if (left <= 0) return { cls: 'count-chip bad', txt: 'লিংকের সময় শেষ' };
     var m = Math.floor(left / 60), s = left % 60;
@@ -673,7 +666,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           attendanceSearchInput),
         listEl,
         h('button', { type:'button', class:'btn ghost block', style:'margin-top:6px', onclick: function () {
-          openStudentForm(A.batchId, null, function () { fillList(); fillResult(); });
+          ensureViewAssets('students').then(function () {
+            openStudentForm(A.batchId, null, function () { fillList(); fillResult(); });
+          }).catch(function (e) { toastError(e); });
         } }, ico('plus'), 'নতুন স্টুডেন্ট যুক্ত করুন')),
       h('div', { class:'section' },
         h('div', { class:'section-head' }, h('h2', { text:'মিলিত উপস্থিত তালিকা' })),
@@ -870,7 +865,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         resultEl.appendChild(h('div', { class:'empty', text:'এখনো কাউকে উপস্থিত করা হয়নি।' }));
       }
       var paraPending = myN > 0 || A.paraDirty || Object.keys(A.para).length > 0;
-      submitBtn = h('button', { type:'button', class:'btn', disabled: !total || !paraPending, onclick: submit }, ico('save'), myN ? 'আমার টিক জমা দিন' : (paraPending ? 'পড়া মার্ক জমা দিন' : 'জমা দেওয়ার কিছু নেই'));
+      submitBtn = h('button', { type:'button', class:'btn', disabled: !total || !paraPending, onclick: submit }, ico('save'), myN ? 'জমা দিন' : (paraPending ? 'মার্ক জমা দিন' : 'অপরিবর্তিত'));
       copyBtn = h('button', { type:'button', class:'btn ghost', disabled: !myN, onclick: function () {
         var myNames = activeStudents().filter(function (s) { return A.myMarks[s.id]; })
           .map(function (s) {
@@ -879,7 +874,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           });
         copyText(buildCopyText(A.date, currentUstazaName(), batchName(A.batchId), myNames));
       } }, ico('copy'), 'কপি করুন');
-      resultEl.appendChild(h('div', { class:'btn-row' }, submitBtn, copyBtn));
+      resultEl.appendChild(h('div', { class:'btn-row end' }, submitBtn, copyBtn));
     }
 
     async function submit() {

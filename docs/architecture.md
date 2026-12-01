@@ -54,10 +54,14 @@ current app. Do not create them simply to match a generic scaffold.
    `/dashboard/attendance/?link=...`.
 2. The dashboard and feature route shells and the auth route pages load the
    Supabase JavaScript UMD bundle from jsDelivr, then `js/auth.js`, then
-   any route-specific `dashboard/<feature>/<feature>.js` file, then
    `js/main.js`. The auth script defines its factory before `main.js` creates
-   it with app dependencies; feature scripts register into the shared view
-   registry before shared startup reads the registry.
+   it with app dependencies. Feature scripts are no longer loaded by the
+   shells: `main.js` keeps a `VIEW_ASSETS` registry of each view's
+   `dashboard/<feature>/<feature>.css` and `<feature>.js` (plus
+   `js/result-calc.js` as a results dependency), loads a view's assets on
+   demand the first time that view renders, and registers them into the shared
+   view registry before the view renders. A missing view script shows a
+   visible error with a refresh action instead of a silent blank view.
 3. `login/index.html` and `register/index.html` contain their own form markup.
    `js/auth.js` validates and submits those forms; `js/main.js` manages app
    state, session setup, and navigation. App views use direct paths under
@@ -123,10 +127,10 @@ database change as part of routine local work.
 The app shells and auth route pages load `tokens.css`, then `reset.css`, then
 `main.css`. The public landing page also loads `tokens.css` for the shared
 locally hosted Bengali-only font faces, followed by its separate `landing.css`.
-Direct dashboard feature shells load their matching
-`dashboard/<feature>/<feature>.css`; the dashboard landing shell loads all
-feature stylesheets because it can render every role-specific dashboard view.
-The BDCleanBN faces are limited to Bengali Unicode characters so English
+Feature stylesheets (`dashboard/<feature>/<feature>.css`) are injected by
+`main.js` on demand together with their view script, keyed by the single
+`ASSET_VERSION` constant, so every shell — including the dashboard landing
+shell — loads only the core stylesheets. The BDCleanBN faces are limited to Bengali Unicode characters so English
 continues to use the page's Latin font stack.
 Preserve the order: font declarations and tokens must load before styles that
 use them. Nested page shells set a base URL so relative asset paths resolve

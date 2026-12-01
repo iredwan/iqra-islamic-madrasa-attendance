@@ -9,6 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
+  var ASSET_VERSION = '20261201j';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
@@ -45,6 +46,13 @@
   function bnDigits(s) { return String(s == null ? '' : s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'.charAt(+d); }); }
   function cleanText(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function cleanPhone(v) { return enDigits(v).replace(/[\s\-().]/g, ''); }
+  function effectiveLinkPin(st) {
+    if (!st) return '';
+    var p = cleanText(st.link_pin);
+    if (p) return p;
+    var ph = cleanPhone(st.phone);
+    return ph.length >= 4 ? ph.slice(-4) : '';
+  }
   function validPhone(v) { return /^\+?\d{10,15}$/.test(v); }
   function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
   function waDigits(v) {
@@ -697,8 +705,61 @@
   function canAccessView(view) {
     return visibleTabs().some(function (tab) { return tab.id === view; });
   }
-  var VIEWS = window.AttendanceFeatureViews || {};
+  var VIEWS = window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   VIEWS.dashboard = viewDashboard;
+
+  /* ============ On-demand view assets ============ */
+  var VIEW_ASSETS = {
+    overview:{ style:'dashboard/overview/overview.css', script:'dashboard/overview/overview.js' },
+    attendance:{ style:'dashboard/attendance/attendance.css', script:'dashboard/attendance/attendance.js' },
+    reports:{ style:'dashboard/reports/reports.css', script:'dashboard/reports/reports.js' },
+    students:{ style:'dashboard/students/students.css', script:'dashboard/students/students.js' },
+    results:{ style:'dashboard/results/results.css', script:'dashboard/results/results.js', deps:['js/result-calc.js'] },
+    notes:{ style:'dashboard/notes/notes.css', script:'dashboard/notes/notes.js' },
+    admin:{ style:'dashboard/admin/admin.css', script:'dashboard/admin/admin.js' }
+  };
+  var loadedStyles = {};
+  var loadedScripts = {};
+  var pendingScripts = {};
+
+  function loadScriptOnce(src) {
+    if (loadedScripts[src]) return Promise.resolve();
+    if (pendingScripts[src]) return pendingScripts[src];
+    pendingScripts[src] = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { loadedScripts[src] = true; delete pendingScripts[src]; resolve(); };
+      s.onerror = function () { delete pendingScripts[src]; s.remove(); reject(new Error('লোড করা যায়নি: ' + src)); };
+      document.head.appendChild(s);
+    });
+    return pendingScripts[src];
+  }
+
+  function loadStyleOnce(href) {
+    if (loadedStyles[href]) return Promise.resolve();
+    loadedStyles[href] = true;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function () { if (!done) { done = true; resolve(); } };
+      link.onload = finish;
+      link.onerror = finish;
+      setTimeout(finish, 2500);
+    });
+  }
+
+  function ensureViewAssets(view) {
+    var assets = VIEW_ASSETS[view];
+    if (!assets) return Promise.resolve();
+    var chain = loadStyleOnce(assets.style + '?v=' + ASSET_VERSION);
+    (assets.deps || []).forEach(function (dep) {
+      chain = chain.then(function () { return loadScriptOnce(dep + '?v=' + ASSET_VERSION); });
+    });
+    return chain.then(function () { return loadScriptOnce(assets.script + '?v=' + ASSET_VERSION); });
+  }
 
   function viewDashboard(main) {
     var admin = isAdmin();
@@ -758,6 +819,28 @@
         }, ico('link'))));
     });
     main.appendChild(h('div', { class:'content' }, grid));
+  }
+
+  function closeDrawer() {
+    var backdrop = document.getElementById('siteDrawerBackdrop');
+    var panel = document.getElementById('siteDrawer');
+    var trigger = document.querySelector('.menu-trigger');
+    if (backdrop) backdrop.classList.remove('open');
+    if (panel) panel.classList.remove('open');
+    if (trigger) trigger.setAttribute('aria-expanded','false');
+    document.body.classList.remove('noscroll');
+  }
+
+  function toggleDrawer() {
+    var backdrop = document.getElementById('siteDrawerBackdrop');
+    var panel = document.getElementById('siteDrawer');
+    var trigger = document.querySelector('.menu-trigger');
+    if (!backdrop || !panel || !trigger) return;
+    var isOpen = panel.classList.contains('open');
+    panel.classList.toggle('open', !isOpen);
+    backdrop.classList.toggle('open', !isOpen);
+    trigger.setAttribute('aria-expanded', String(!isOpen));
+    document.body.classList.toggle('noscroll', !isOpen);
   }
 
   function renderShell() {
@@ -820,10 +903,12 @@
     var dashboardIndex = parts.lastIndexOf('dashboard');
     if (dashboardIndex < 0) {
       var legacyView = (location.hash || '').replace(/^#/, '').toLowerCase();
-      return VIEWS[legacyView] ? legacyView : '';
+      if (legacyView === 'dashboard' || VIEW_ASSETS[legacyView] || VIEWS[legacyView]) return legacyView;
+      return '';
     }
     var candidate = parts[dashboardIndex + 1] || 'dashboard';
-    return VIEWS[candidate] ? candidate : 'dashboard';
+    if (candidate === 'dashboard' || VIEW_ASSETS[candidate] || VIEWS[candidate]) return candidate;
+    return 'dashboard';
   }
   function go(view, replaceRoute) {
     if (view) S.view = view;
@@ -841,9 +926,30 @@
     updateNav();
     var main = $('main');
     if (!main) return;
-    main.textContent = '';
+    var rid = S.rid;
     window.scrollTo(0,0);
-    VIEWS[S.view](main, S.rid);
+    var render = VIEWS[S.view];
+    if (typeof render !== 'function' && !VIEW_ASSETS[S.view]) {
+      main.textContent = '';
+      main.appendChild(errorBox(
+        new Error('এই পেজের স্ক্রিপ্ট পাওয়া যায়নি।'),
+        function () { location.reload(); }));
+      return;
+    }
+    main.textContent = '';
+    if (typeof render === 'function') { render(main, S.rid); return; }
+    main.appendChild(loader('খুলছি…'));
+    ensureViewAssets(S.view).then(function () {
+      if (S.rid !== rid) return;
+      main.textContent = '';
+      var fn = VIEWS[S.view];
+      if (typeof fn === 'function') fn(main, S.rid);
+      else main.appendChild(errorBox(new Error('এই পেজের স্ক্রিপ্ট লোড হয়নি।'), function () { location.reload(); }));
+    }).catch(function (e) {
+      if (S.rid !== rid) return;
+      main.textContent = '';
+      main.appendChild(errorBox(e, function () { go(S.view, true); }));
+    });
   }
 
   /* ============================================================
@@ -1110,8 +1216,13 @@
       ]);
       return;
     }
-    renderShell();
-    go(viewFromPath() || 'dashboard', true);
+    try {
+      renderShell();
+      go(viewFromPath() || 'dashboard', true);
+    } catch (e) {
+      reportError('render', e);
+      renderFatal('পেজ লোড করতে সমস্যা হয়েছে। নিচের বাটনে চেপে পেজটি রিফ্রেশ করুন।');
+    }
   }
 
   function getConfig() {
@@ -1156,7 +1267,11 @@
     var mLink = queryLink && queryLink.match(/^([A-Za-z0-9]+)$/)
       || (location.hash || '').match(/^#link=([A-Za-z0-9]+)/i);
     if (mLink) {
-      renderLinkStudentPage(mLink[1].toUpperCase());
+      ensureViewAssets('attendance').then(function () {
+        renderLinkStudentPage(mLink[1].toUpperCase());
+      }).catch(function () {
+        renderFatal('লিংক-হাজিরা পেজ লোড করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
+      });
       return;
     }
 

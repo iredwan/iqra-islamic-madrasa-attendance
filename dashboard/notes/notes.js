@@ -171,8 +171,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           }, ico('trash'), 'মুছুন'));
         }
         list.appendChild(h('article', { class:'card note-card' },
-          h('div', { class:'note-card-body' },
-            h('h3', { class:'note-card-title', text:note.title, title:note.title }),
+          h('h3', { class:'note-card-title', text:note.title, title:note.title }),
+          h('div', { class:'note-card-meta' },
             h('span', { class:'note-visibility-badge ' + (note.visibility === 'everyone' ? 'everyone' : 'private'),
               text:visibility }),
             h('p', { class:'note-author', text:authorName + (isOwner ? ' · আপনি' : '') }),
@@ -248,28 +248,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     loadNotes();
-  }
-
-  function closeDrawer() {
-    var backdrop = document.getElementById('siteDrawerBackdrop');
-    var panel = document.getElementById('siteDrawer');
-    var trigger = document.querySelector('.menu-trigger');
-    if (backdrop) backdrop.classList.remove('open');
-    if (panel) panel.classList.remove('open');
-    if (trigger) trigger.setAttribute('aria-expanded', 'false');
-    document.body.classList.remove('noscroll');
-  }
-
-  function toggleDrawer() {
-    var backdrop = document.getElementById('siteDrawerBackdrop');
-    var panel = document.getElementById('siteDrawer');
-    var trigger = document.querySelector('.menu-trigger');
-    if (!backdrop || !panel || !trigger) return;
-    var isOpen = panel.classList.contains('open');
-    panel.classList.toggle('open', !isOpen);
-    backdrop.classList.toggle('open', !isOpen);
-    trigger.setAttribute('aria-expanded', String(!isOpen));
-    document.body.classList.toggle('noscroll', !isOpen);
   }
 
 window.AttendanceFeatureViews.notes = viewNotes;

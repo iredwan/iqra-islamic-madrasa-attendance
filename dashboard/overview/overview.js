@@ -59,7 +59,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var order = {};
       S.batches.forEach(function (b, i) { order[b.id] = i; });
       day.slice().sort(function (a, b) { return order[a.batch_id] - order[b.batch_id]; }).forEach(function (s) {
-        wrap.appendChild(h('button', { type:'button', class:'cls', onclick: function () { openReportSheet(s); } },
+        wrap.appendChild(h('button', { type:'button', class:'cls', onclick: function () {
+          ensureViewAssets('reports').then(function () { openReportSheet(s); }).catch(function (e) { toastError(e); });
+        } },
           h('div', {}, h('b', { text: batchName(s.batch_id) }), h('small', { text: 'উস্তাজা: ' + (sessionUstazaNames(s) || '—') })),
           h('div', { class:'cnt' },
             h('span', { class:'g', text: (s.present_ids||[]).length + ' উপস্থিত' }),

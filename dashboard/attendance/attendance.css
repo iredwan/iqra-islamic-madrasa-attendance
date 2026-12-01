@@ -24,7 +24,7 @@
 .para-toggle input{width:20px;height:20px;accent-color:var(--brand);flex:0 0 auto}
 .mark-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;margin-left:8px;padding:4px 10px 5px;border-radius:999px;background:linear-gradient(135deg,var(--lock),#0a886d);color:#fff;font-size:.72rem;font-weight:700;letter-spacing:.02em;white-space:nowrap;vertical-align:2px;box-shadow:0 4px 12px rgba(15,122,99,.18);line-height:1.2;border:1px solid rgba(255,255,255,.18)}
 .mark-badge svg{width:11px;height:11px;flex:0 0 auto}
-.empty{padding:18px 12px;text-align:center;color:var(--ink-soft);border:1.5px dashed var(--line);border-radius:12px;font-size:.98rem}
+.attendance-search{margin-top:10px}
 .status{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border-radius:12px;font-size:.92rem;font-weight:500}
 .status.ok{background:var(--good-soft);color:var(--good)}
 .status.dirty{background:var(--warn-soft);color:var(--warn)}
