@@ -19,7 +19,7 @@
 .note-visibility-option small{color:var(--ink-soft)}
 .note-list{display:grid;gap:12px}
 .note-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;padding:14px 12px}
-.note-card-title{flex:1 1 100%;margin:0;font-size:1.08rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-card-title{flex:1 1 100%;margin:0;padding-left:6px;font-size:1.08rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note-card-meta{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:4px}
 .note-visibility-badge{display:inline-flex;flex:0 0 auto;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:700}
 .note-visibility-badge.private{background:var(--surface-2);color:var(--ink-soft)}
