@@ -136,7 +136,7 @@
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .btn-row.end{grid-template-columns:auto auto;justify-content:flex-end}
 .btn-row.end .btn{min-height:40px;padding:0 14px;font-size:.95rem}
-.pull-ind{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink-soft);font-size:.85rem;font-weight:600;opacity:0;pointer-events:none;z-index:25;transition:opacity .12s}
+.pull-ind{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink-soft);font-size:.85rem;font-weight:600;opacity:0;pointer-events:none;z-index:70;transition:opacity .12s}
 .pull-ind .spin{width:14px;height:14px;border-width:2px}
 .pull-ind-txt{white-space:nowrap}
 .btn.reset-btn{background:rgba(255,255,255,.1);border:1.5px solid rgba(234,249,255,.35);color:var(--band-ink);box-shadow:none;font-weight:600}
