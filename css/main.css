@@ -96,6 +96,8 @@ html,body{overscroll-behavior-y:none}
 .band .range-cal-icon{color:var(--band-soft)}
 .hint{margin:6px 0 0;font-size:.82rem;color:var(--ink-soft)}
 .row-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.row-2 > div{min-width:0}
+body{overflow-x:clip}
 .tools{display:flex;gap:8px;align-items:stretch}
 .tools .select-wrap{flex:1}
 .tool-btn{flex:0 0 auto;width:50px;min-height:50px;display:grid;place-items:center;border:1.5px solid rgba(255,255,255,.28);border-radius:12px;background:rgba(255,255,255,.1);color:var(--band-ink)}
