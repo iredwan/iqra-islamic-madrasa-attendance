@@ -1,6 +1,6 @@
 :root{--public-primary:#16668f;--public-dark:#0d4764;--public-deep:#0a3349;--public-bg:#f3f8fb;--public-surface:#fff;--public-text:#14303f;--public-muted:#5b7585;--public-border:#d5e4ec;--gold:#b8860b;--silver:#687c88;--bronze:#9a5a28}
 *{box-sizing:border-box}
-body{margin:0;color:var(--public-text);background:var(--public-bg);font-family:"HindSiliguri",'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif;font-size:16px}
+body{margin:0;color:var(--public-text);background:var(--public-bg);font-family:Arial,"Kalpurush",'Noto Sans Bengali',system-ui,sans-serif;font-size:16px}
 .skip-link{position:absolute;z-index:1000;left:12px;top:-60px;padding:8px 12px;border-radius:8px;background:#fff;color:var(--public-dark)}
 .skip-link:focus{top:12px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

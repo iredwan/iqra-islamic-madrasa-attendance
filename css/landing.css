@@ -24,8 +24,8 @@
   --grad-soft:  linear-gradient(160deg, var(--tint) 0%, #ffffff 60%);
   --grad-btn:   linear-gradient(95deg, var(--deep) 0%, #1590b8 60%, var(--cyan) 130%);
 
-  --font-display: "HindSiliguri", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
-  --font-body: "HindSiliguri", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-display: "Arial", "Kalpurush", "Noto Sans Bengali", system-ui, sans-serif;
+  --font-body: "Arial", "Kalpurush", "Noto Sans Bengali", system-ui, sans-serif;
   --font-arabic: "Amiri", serif;
 }
 

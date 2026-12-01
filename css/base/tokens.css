@@ -1,34 +1,9 @@
 @font-face {
-  font-family: "HindSiliguri";
-  src: url("../../assets/fonts/HindSiliguri-Regular.woff2") format("woff2");
+  font-family: "Kalpurush";
+  src: url("../../assets/fonts/Kalpurush.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
-  unicode-range: U+0951-09FF, U+200C-200D, U+25CC;
-}
-@font-face {
-  font-family: "HindSiliguri";
-  src: url("../../assets/fonts/HindSiliguri-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0951-09FF, U+200C-200D, U+25CC;
-}
-@font-face {
-  font-family: "HindSiliguri";
-  src: url("../../assets/fonts/HindSiliguri-SemiBold.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0951-09FF, U+200C-200D, U+25CC;
-}
-@font-face {
-  font-family: "HindSiliguri";
-  src: url("../../assets/fonts/HindSiliguri-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0951-09FF, U+200C-200D, U+25CC;
 }
 
 :root {
@@ -43,7 +18,7 @@
   --lock:#0f7a63; --lock-soft:#d4f5ea;
   --focus:#0fdefa;
   --shadow:0 1px 2px rgba(12,39,51,.06),0 6px 18px rgba(12,39,51,.06);
-  --font:"HindSiliguri","Noto Sans Bengali","Nirmala UI","Kohinoor Bangla",-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
+  --font:"Arial","Kalpurush","Noto Sans Bengali","Nirmala UI",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){
   :root{
