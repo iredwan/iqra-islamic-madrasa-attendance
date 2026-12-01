@@ -567,7 +567,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     async function publishSheet(sheet) {
       if (!isAdmin()) return;
       var pending = state.rows.filter(function (row) { return row.pending; });
-      if (pending.length) { toast(pending.length + ' জনের নম্বর এখনো বাকি', true); return; }
+        if (pending.length) { toast(bnDigits(String(pending.length)) + ' জনের নম্বর এখনো বাকি', true); return; }
       var invalid = state.rows.find(function (row) { return calc.validateTotals(row); });
       if (invalid) { toast(calc.validateTotals(invalid), true); return; }
       var snapshot = snapshotForSheet(sheet).filter(function (row) { return !row.pending; });

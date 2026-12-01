@@ -239,10 +239,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         studentDrop.appendChild(h('button', { type:'button', class:'pick-row' + (on ? ' on' : ''), onclick: function () { selectStudent(st); } },
           tick,
           h('span', { class:'pick-row-name', text: st.name }),
-          h('span', { class:'pick-meta', text:'রোল ' + st.roll })));
+          h('span', { class:'pick-meta', text:'রোল ' + bnDigits(st.roll) })));
       });
       if (shown.length > STUDENT_DD_MAX) {
-        studentDrop.appendChild(h('div', { class:'pick-more', text:'আরও ' + (shown.length - STUDENT_DD_MAX) + ' জন আছে — সার্চ লিখুন' }));
+        studentDrop.appendChild(h('div', { class:'pick-more', text:'আরও ' + bnDigits(shown.length - STUDENT_DD_MAX) + ' জন আছে — সার্চ লিখুন' }));
       }
       studentDrop.classList.add('open');
     }
@@ -314,10 +314,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       body.appendChild(h('section', { class:'panel' },
         h('div', { class:'nums' },
-          h('div', { class:'num' }, h('b', { text: String(list.length) }), h('span', { text:'ক্লাস' })),
-          h('div', { class:'num good' }, h('b', { text: String(p) }), h('span', { text:'উপস্থিতি' })),
-          h('div', { class:'num bad' }, h('b', { text: String(a) }), h('span', { text:'অনুপস্থিতি' }))),
-        h('p', { class:'note', text:'গড় হার: ' + rate + '%' }),
+          h('div', { class:'num' }, h('b', { text: bnDigits(String(list.length)) }), h('span', { text:'ক্লাস' })),
+          h('div', { class:'num good' }, h('b', { text: bnDigits(String(p)) }), h('span', { text:'উপস্থিতি' })),
+          h('div', { class:'num bad' }, h('b', { text: bnDigits(String(a)) }), h('span', { text:'অনুপস্থিতি' }))),
+        h('p', { class:'note', text:'গড় হার: ' + bnDigits(String(rate)) + '%' }),
         paraFacts));
       body.appendChild(h('div', { class:'h2', text:'রিপোর্টের তালিকা' }));
       var last = '';
@@ -334,7 +334,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           : 'উস্তাজা: ' + (sessionUstazaNames(s)||'—');
         var rowCounts = R.studentId
           ? h('span', { class: studentPresent ? 'g' : 'r', text: studentPresent ? 'উপস্থিত' : 'অনুপস্থিত' })
-          : [h('span', { class:'g', text: (s.present_ids||[]).length + ' উপস্থিত' }), h('span', { class:'r', text: (s.absent_ids||[]).length + ' অনুপস্থিত' })];
+          : [h('span', { class:'g', text: bnDigits((s.present_ids||[]).length) + ' উপস্থিত' }), h('span', { class:'r', text: bnDigits((s.absent_ids||[]).length) + ' অনুপস্থিত' })];
         body.appendChild(h('button', { type:'button', class:'cls', onclick: function () { openReportSheet(s); } },
           h('div', {}, h('b', { text: batchName(s.batch_id) }), h('small', { text: rowMeta })),
           h('div', { class:'cnt' }, rowCounts)));
@@ -388,8 +388,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var node = h('div', {},
       h('p', { class:'sheet-sub', text: bnDigits(fmtDate(sess.session_date)) + ' ' + weekdayOf(sess.session_date) + '   উস্তাজা: ' + (sessionUstazaNames(sess)||'—') }),
       h('div', { class:'counts' },
-        h('span', { class:'badge green', text:'উপস্থিত ' + present.length }),
-        h('span', { class:'badge red', text:'অনুপস্থিত ' + absent.length })));
+        h('span', { class:'badge green', text:'উপস্থিত ' + bnDigits(present.length) }),
+        h('span', { class:'badge red', text:'অনুপস্থিত ' + bnDigits(absent.length) })));
 
     node.appendChild(h('div', { class:'group-title', text:'উপস্থিত (কে টিক দিয়েছেন)' }));
     if (present.length) {
@@ -397,7 +397,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       present.forEach(function (s) {
         var m = marks[s.id];
         var pv = cleanText(paraList[s.id]);
-        var rightTxt = (m && m.name ? '[' + m.name + ']' : 'রোল ' + s.roll) + (pv ? ' · পড়া: ' + pv : '');
+        var rightTxt = (m && m.name ? '[' + m.name + ']' : 'রোল ' + bnDigits(s.roll)) + (pv ? ' · পড়া: ' + bnDigits(pv) : '');
         ol.appendChild(h('li', {}, s.name, h('span', { class:'r', text: rightTxt })));
       });
       node.appendChild(ol);
@@ -408,7 +408,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     node.appendChild(h('div', { class:'group-title red', text:'অনুপস্থিত' }));
     if (absent.length) {
       var ol2 = h('ol', { class:'present absent' });
-      absent.forEach(function (s) { ol2.appendChild(h('li', {}, s.name, h('span', { class:'r', text:'রোল ' + s.roll }))); });
+      absent.forEach(function (s) { ol2.appendChild(h('li', {}, s.name, h('span', { class:'r', text:'রোল ' + bnDigits(s.roll) }))); });
       node.appendChild(ol2);
     } else {
       node.appendChild(h('div', { class:'muted-box', text:'কেউ অনুপস্থিত ছিল না।' }));

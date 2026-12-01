@@ -240,7 +240,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       list.forEach(function (st) {
         var pin = effectiveLinkPin(st);
         pinListBox.appendChild(h('div', { class: 'sub-row' },
-          h('span', { class: 'sub-roll', text: String(st.roll) }),
+          h('span', { class: 'sub-roll', text: bnDigits(String(st.roll)) }),
           h('span', { class: 'sub-name', text: st.name }),
           h('span', { class: 'sub-time', text: 'পিন: ' + (pin ? bnDigits(pin) : '—') })));
       });
@@ -261,7 +261,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var st = S.stuMap[sid];
         var w = allSubs[sid] || {};
         subBox.appendChild(h('div', { class: 'sub-row' },
-          h('span', { class: 'sub-roll', text: String(st.roll) }),
+          h('span', { class: 'sub-roll', text: bnDigits(String(st.roll)) }),
           h('span', { class: 'sub-name', text: st.name }),
           w.at ? h('span', { class: 'sub-time', text: fmtTime(w.at) }) : null,
           canManage ? h('button', {
@@ -762,7 +762,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var allStudents = activeStudents();
       var query = attendanceSearchQuery();
       var students = query ? matchingAttendanceStudents(query) : allStudents;
-      totalCountEl.textContent = String(allStudents.length);
+      totalCountEl.textContent = bnDigits(String(allStudents.length));
       listEl.textContent = '';
       fillSummary();
       if (!students.length) {
@@ -833,7 +833,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           nameNode.appendChild(h('span', { class:'mark-badge link-badge', text:'লিংক' }));
         }
         row.appendChild(h('label', { class:'check' }, input, box, nameNode,
-          h('span', { class:'roll-tag', text: 'রোল ' + st.roll })));
+          h('span', { class:'roll-tag', text: 'রোল ' + bnDigits(st.roll) })));
         row.appendChild(paraLine);
         ul.appendChild(row);
       });
@@ -850,10 +850,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var absentN = total - presentN;
       resultEl.textContent = '';
       resultEl.appendChild(h('div', { class:'counts' },
-        h('span', { class:'badge green', text:'মোট উপস্থিত ' + presentN }),
-        h('span', { class:'badge lock', text:'অন্যের ' + othersN }),
-        h('span', { class:'badge mine', text:'আমার ' + myN }),
-        h('span', { class:'badge red', text:'অনুপস্থিত ' + absentN })));
+        h('span', { class:'badge green', text:'মোট উপস্থিত ' + bnDigits(presentN) }),
+        h('span', { class:'badge lock', text:'অন্যের ' + bnDigits(othersN) }),
+        h('span', { class:'badge mine', text:'আমার ' + bnDigits(myN) }),
+        h('span', { class:'badge red', text:'অনুপস্থিত ' + bnDigits(absentN) })));
       var all = allPresent();
       if (all.length) {
         var ol = h('ol', { class:'present' });

@@ -120,7 +120,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     function renderList() {
       var all = studentsOf(T.batchId, true);
-      countEl.textContent = String(all.length);
+        countEl.textContent = bnDigits(String(all.length));
       var q = enDigits(T.q).toLowerCase().trim();
       var list = q ? all.filter(function (s) {
         return s.name.toLowerCase().indexOf(q) !== -1
@@ -171,7 +171,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (isAdmin()) acts.appendChild(h('button', { type:'button', class:'stu-action rm action-delete', title:'সরিয়ে ফেলুন', onclick: function () { removeStudent(st, renderList); } }, ico('trash')));
 
         listBox.appendChild(h('div', { class:'stu' },
-          h('div', { class:'roll', text: String(st.roll) }),
+          h('div', { class:'roll', text: bnDigits(String(st.roll)) }),
           h('div', { class:'stu-info' }, h('b', { text: st.name }), meta),
           acts));
       });

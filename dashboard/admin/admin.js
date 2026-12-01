@@ -48,7 +48,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var memCard = h('section', { class:'card' },
         h('div', { class:'section' },
           h('div', { class:'section-head' },
-            h('h2', {}, 'সদস্যগণ ', h('span', { class:'count', text: String(S.members.length) }))),
+            h('h2', {}, 'সদস্যগণ ', h('span', { class:'count', text: bnDigits(String(S.members.length)) }))),
           h('p', { class:'hint', style:'margin:0', text:'Admin সব কাজ করতে পারে, উস্তাজা সীমিত কাজ করতে পারে, আর মার্কেটিং লিডার শুধু স্টুডেন্ট তালিকা দেখতে পারে।' })));
       var memList = h('div', { class:'section' });
       S.members.forEach(function (m) {

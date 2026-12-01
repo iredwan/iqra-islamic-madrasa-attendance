@@ -42,14 +42,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var bar = h('div', { class:'bar' + (recorded ? '' : ' idle') }, h('i'));
     wrap.appendChild(h('section', { class:'panel' },
       h('div', { class:'nums' },
-        h('div', { class:'num' }, h('b', { text: String(totalActive) }), h('span', { text:'মোট স্টুডেন্ট' })),
-        h('div', { class:'num good' }, h('b', { text: String(present) }), h('span', { text:'উপস্থিত' })),
-        h('div', { class:'num bad' }, h('b', { text: String(absent) }), h('span', { text:'অনুপস্থিত' }))),
+        h('div', { class:'num' }, h('b', { text: bnDigits(String(totalActive)) }), h('span', { text:'মোট স্টুডেন্ট' })),
+        h('div', { class:'num good' }, h('b', { text: bnDigits(String(present)) }), h('span', { text:'উপস্থিত' })),
+        h('div', { class:'num bad' }, h('b', { text: bnDigits(String(absent)) }), h('span', { text:'অনুপস্থিত' }))),
       bar,
       h('div', { class:'facts' },
-        h('div', { class:'fact' }, h('b', { text: day.length + '/' + S.batches.length }), h('span', { text:'ব্যাচে ক্লাস হয়েছে' })),
-        h('div', { class:'fact' }, h('b', { text: recorded ? rate + '%' : '—' }), h('span', { text:'উপস্থিতির হার' }))),
-      notHeld && day.length ? h('p', { class:'note', text: 'যেসব ব্যাচে ক্লাস হয়নি, তাদের ' + notHeld + ' জন হিসাবের বাইরে।' }) : null));
+        h('div', { class:'fact' }, h('b', { text: bnDigits(day.length) + '/' + bnDigits(S.batches.length) }), h('span', { text:'ব্যাচে ক্লাস হয়েছে' })),
+        h('div', { class:'fact' }, h('b', { text: recorded ? bnDigits(String(rate)) + '%' : '—' }), h('span', { text:'উপস্থিতির হার' }))),
+      notHeld && day.length ? h('p', { class:'note', text: 'যেসব ব্যাচে ক্লাস হয়নি, তাদের ' + bnDigits(notHeld) + ' জন হিসাবের বাইরে।' }) : null));
     setTimeout(function () { if (bar.firstChild) bar.firstChild.style.width = (recorded ? rate : 0) + '%'; }, 30);
 
     wrap.appendChild(h('div', { class:'h2', text: isToday ? 'আজকের ক্লাস' : 'এই দিনের ক্লাস' }));
@@ -64,8 +64,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         } },
           h('div', {}, h('b', { text: batchName(s.batch_id) }), h('small', { text: 'উস্তাজা: ' + (sessionUstazaNames(s) || '—') })),
           h('div', { class:'cnt' },
-            h('span', { class:'g', text: (s.present_ids||[]).length + ' উপস্থিত' }),
-            h('span', { class:'r', text: (s.absent_ids||[]).length + ' অনুপস্থিত' }))));
+          h('span', { class:'g', text: bnDigits((s.present_ids||[]).length) + ' উপস্থিত' }),
+          h('span', { class:'r', text: bnDigits((s.absent_ids||[]).length) + ' অনুপস্থিত' }))));
       });
       var held = {}; day.forEach(function (s) { held[s.batch_id] = true; });
       var miss = S.batches.filter(function (b) { return !held[b.id]; }).map(function (b) { return b.name; });
@@ -123,10 +123,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var st = it.st;
     var hot = it.streak >= ALERT_STREAK;
     var badge = it.streak >= ALERT_STREAK
-      ? h('span', { class:'badge red', text:'টানা ' + it.streak + ' ক্লাস' })
-      : it.streak === 2 ? h('span', { class:'badge amber', text:'টানা 2 ক্লাস' }) : null;
+      ? h('span', { class:'badge red', text:'টানা ' + bnDigits(it.streak) + ' ক্লাস' })
+      : it.streak === 2 ? h('span', { class:'badge amber', text:'টানা ২ ক্লাস' }) : null;
     var meta = [
-      h('span', { text: 'রোল ' + st.roll }),
+      h('span', { text: 'রোল ' + bnDigits(st.roll) }),
       h('span', { text: batchName(st.batch_id) }),
       h('span', { text: st.phone })
     ];
