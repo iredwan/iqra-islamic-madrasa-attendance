@@ -1,52 +1,50 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
 <base href="../">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16668f">
-<meta name="application-name" content="ইক্বরা ইসলামিক মাদরাসা">
-<meta name="description" content="ইক্বরা ইসলামিক মাদরাসায় নতুন অ্যাকাউন্ট তৈরি">
-<title>রেজিস্ট্রেশন — ইক্বরা ইসলামিক মাদরাসা</title>
+<meta name="application-name" content="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾">
+<meta name="description" content="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾à¦¯à¦¼ à¦¨à¦¤à§à¦¨ à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦¤à§ˆà¦°à¦¿">
+<title>à¦°à§‡à¦œà¦¿à¦¸à§à¦Ÿà§à¦°à§‡à¦¶à¦¨ â€” à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾</title>
 <link rel="icon" type="image/png" href="assets/images/logo/Logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base/tokens.css?v=20261118e">
+<link rel="preload" href="assets/fonts/HindSiliguri-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base/tokens.css?v=20261202a">
 <link rel="stylesheet" href="css/base/reset.css?v=20261109j">
-<link rel="stylesheet" href="css/main.css?v=20261201f">
+<link rel="stylesheet" href="css/main.css?v=20261202a">
 </head>
 <body>
 <div id="app">
   <div class="auth">
     <div class="auth-card">
       <div class="auth-head">
-        <span class="logo"><img src="assets/images/logo/Logo.png" alt="ইক্বরা ইসলামিক মাদরাসা"></span>
-        <h1 id="authTitle">নতুন উস্তাজা রেজিস্ট্রেশন</h1>
-        <p id="authSubtitle">অ্যাকাউন্ট খুলে শুরু করুন</p>
+        <span class="logo"><img src="assets/images/logo/Logo.png" alt="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾"></span>
+        <h1 id="authTitle">à¦¨à¦¤à§à¦¨ à¦‰à¦¸à§à¦¤à¦¾à¦œà¦¾ à¦°à§‡à¦œà¦¿à¦¸à§à¦Ÿà§à¦°à§‡à¦¶à¦¨</h1>
+        <p id="authSubtitle">à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦–à§à¦²à§‡ à¦¶à§à¦°à§ à¦•à¦°à§à¦¨</p>
       </div>
       <div class="auth-body" id="authBody">
         <form id="registerForm" method="post" action="register/">
           <p class="form-error" id="registerError" hidden></p>
           <div class="form-field">
-            <label class="field-label" for="registerName">নাম <span class="opt">(উস্তাজা হিসেবে দেখাবে)</span></label>
-            <input class="text-input" id="registerName" name="name" type="text" maxlength="60" autocomplete="name" placeholder="আপনার পূর্ণ নাম">
+            <label class="field-label" for="registerName">à¦¨à¦¾à¦® <span class="opt">(à¦‰à¦¸à§à¦¤à¦¾à¦œà¦¾ à¦¹à¦¿à¦¸à§‡à¦¬à§‡ à¦¦à§‡à¦–à¦¾à¦¬à§‡)</span></label>
+            <input class="text-input" id="registerName" name="name" type="text" maxlength="60" autocomplete="name" placeholder="à¦†à¦ªà¦¨à¦¾à¦° à¦ªà§‚à¦°à§à¦£ à¦¨à¦¾à¦®">
           </div>
           <div class="form-field">
-            <label class="field-label" for="registerEmail">ইমেইল</label>
-            <input class="text-input" id="registerEmail" name="email" type="email" autocomplete="email" placeholder="ইমেইল" inputmode="email">
+            <label class="field-label" for="registerEmail">à¦‡à¦®à§‡à¦‡à¦²</label>
+            <input class="text-input" id="registerEmail" name="email" type="email" autocomplete="email" placeholder="à¦‡à¦®à§‡à¦‡à¦²" inputmode="email">
           </div>
           <div class="form-field">
-            <label class="field-label" for="registerPassword">পাসওয়ার্ড</label>
-            <input class="text-input" id="registerPassword" name="password" type="password" autocomplete="new-password" placeholder="পাসওয়ার্ড (৬+ অক্ষর)">
+            <label class="field-label" for="registerPassword">à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡</label>
+            <input class="text-input" id="registerPassword" name="password" type="password" autocomplete="new-password" placeholder="à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡ (à§¬+ à¦…à¦•à§à¦·à¦°)">
           </div>
           <div class="form-field">
-            <label class="field-label" for="registerPasswordConfirm">পাসওয়ার্ড নিশ্চিত</label>
-            <input class="text-input" id="registerPasswordConfirm" name="password-confirm" type="password" autocomplete="new-password" placeholder="আবার পাসওয়ার্ড">
+            <label class="field-label" for="registerPasswordConfirm">à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡ à¦¨à¦¿à¦¶à§à¦šà¦¿à¦¤</label>
+            <input class="text-input" id="registerPasswordConfirm" name="password-confirm" type="password" autocomplete="new-password" placeholder="à¦†à¦¬à¦¾à¦° à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡">
           </div>
-          <button class="btn" id="registerSubmit" type="submit">রেজিস্ট্রেশন করুন</button>
+          <button class="btn" id="registerSubmit" type="submit">à¦°à§‡à¦œà¦¿à¦¸à§à¦Ÿà§à¦°à§‡à¦¶à¦¨ à¦•à¦°à§à¦¨</button>
         </form>
-        <a class="text-link" href="login/">আগেই অ্যাকাউন্ট আছে? লগইন</a>
+        <a class="text-link" href="login/">à¦†à¦—à§‡à¦‡ à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦†à¦›à§‡? à¦²à¦—à¦‡à¦¨</a>
       </div>
     </div>
   </div>

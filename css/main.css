@@ -62,7 +62,7 @@ html,body{overscroll-behavior-y:none}
 .db-step:disabled{opacity:.35;cursor:not-allowed}
 .db-main{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.2}
 .db-week{font-size:1rem;font-weight:500;color:var(--band-soft)}
-.db-date{font-size:2rem;font-weight:700;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.db-date{font-size:2rem;font-weight:700;letter-spacing:0;font-variant-numeric:tabular-nums}
 .db-pick{margin:8px auto 0;display:flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid transparent;border-radius:999px;background:rgba(255,255,255,.12);color:var(--band-ink);font-size:.9rem;font-weight:500;transition:background-color .15s,border-color .15s}
 .db-pick:hover{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.24)}
 .db-pick:focus-visible{outline:3px solid rgba(234,249,255,.72);outline-offset:2px}

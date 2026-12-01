@@ -1,45 +1,43 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
 <base href="../">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16668f">
-<meta name="application-name" content="ইক্বরা ইসলামিক মাদরাসা">
-<meta name="description" content="ইক্বরা ইসলামিক মাদরাসায় লগইন">
-<title>লগইন — ইক্বরা ইসলামিক মাদরাসা</title>
+<meta name="application-name" content="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾">
+<meta name="description" content="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾à¦¯à¦¼ à¦²à¦—à¦‡à¦¨">
+<title>à¦²à¦—à¦‡à¦¨ â€” à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾</title>
 <link rel="icon" type="image/png" href="assets/images/logo/Logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base/tokens.css?v=20261118e">
+<link rel="preload" href="assets/fonts/HindSiliguri-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base/tokens.css?v=20261202a">
 <link rel="stylesheet" href="css/base/reset.css?v=20261109j">
-<link rel="stylesheet" href="css/main.css?v=20261201f">
+<link rel="stylesheet" href="css/main.css?v=20261202a">
 </head>
 <body>
 <div id="app">
   <div class="auth">
     <div class="auth-card">
       <div class="auth-head">
-        <span class="logo"><img src="assets/images/logo/Logo.png" alt="ইক্বরা ইসলামিক মাদরাসা"></span>
-        <h1 id="authTitle">ইক্বরা ইসলামিক মাদরাসা</h1>
-        <p id="authSubtitle">চালিয়ে যেতে লগইন করুন</p>
+        <span class="logo"><img src="assets/images/logo/Logo.png" alt="à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾"></span>
+        <h1 id="authTitle">à¦‡à¦•à§à¦¬à¦°à¦¾ à¦‡à¦¸à¦²à¦¾à¦®à¦¿à¦• à¦®à¦¾à¦¦à¦°à¦¾à¦¸à¦¾</h1>
+        <p id="authSubtitle">à¦šà¦¾à¦²à¦¿à¦¯à¦¼à§‡ à¦¯à§‡à¦¤à§‡ à¦²à¦—à¦‡à¦¨ à¦•à¦°à§à¦¨</p>
       </div>
       <div class="auth-body" id="authBody">
         <form id="loginForm" method="post" action="login/">
           <p class="form-error" id="loginError" hidden></p>
           <div class="form-field">
-            <label class="field-label" for="loginEmail">ইমেইল</label>
-            <input class="text-input" id="loginEmail" name="email" type="email" autocomplete="username" placeholder="ইমেইল" inputmode="email">
+            <label class="field-label" for="loginEmail">à¦‡à¦®à§‡à¦‡à¦²</label>
+            <input class="text-input" id="loginEmail" name="email" type="email" autocomplete="username" placeholder="à¦‡à¦®à§‡à¦‡à¦²" inputmode="email">
           </div>
           <div class="form-field">
-            <label class="field-label" for="loginPassword">পাসওয়ার্ড</label>
-            <input class="text-input" id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="পাসওয়ার্ড">
+            <label class="field-label" for="loginPassword">à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡</label>
+            <input class="text-input" id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡">
           </div>
-          <button class="btn" id="loginSubmit" type="submit">লগইন</button>
+          <button class="btn" id="loginSubmit" type="submit">à¦²à¦—à¦‡à¦¨</button>
         </form>
-        <a class="text-link" href="register/">নতুন উস্তাজা? রেজিস্ট্রেশন</a>
-        <a class="text-link muted" id="configLink" href="#" hidden>Supabase সেটিং বদলান</a>
+        <a class="text-link" href="register/">à¦¨à¦¤à§à¦¨ à¦‰à¦¸à§à¦¤à¦¾à¦œà¦¾? à¦°à§‡à¦œà¦¿à¦¸à§à¦Ÿà§à¦°à§‡à¦¶à¦¨</a>
+        <a class="text-link muted" id="configLink" href="#" hidden>Supabase à¦¸à§‡à¦Ÿà¦¿à¦‚ à¦¬à¦¦à¦²à¦¾à¦¨</a>
       </div>
     </div>
   </div>

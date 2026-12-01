@@ -2,6 +2,14 @@
    ইক্বরা ইসলামিক মাদরাসা (IIM) — Light Minimal Overrides
    (Main layout handled via Bootstrap 5)
    ========================================================= */
+@font-face {
+  font-family: "Amiri";
+  src: url("../assets/fonts/Amiri-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF;
+}
 :root{
   --deep:   #16668f;
   --deep-2: #0d4a68;
@@ -16,9 +24,9 @@
   --grad-soft:  linear-gradient(160deg, var(--tint) 0%, #ffffff 60%);
   --grad-btn:   linear-gradient(95deg, var(--deep) 0%, #1590b8 60%, var(--cyan) 130%);
 
-  --font-display: 'BDCleanBN', 'Tiro Bangla', 'Noto Serif Bengali', serif;
-  --font-body: 'BDCleanBN', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
-  --font-arabic: 'Amiri', serif;
+  --font-display: "HindSiliguri", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-body: "HindSiliguri", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-arabic: "Amiri", serif;
 }
 
 body{
@@ -149,7 +157,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   color: #effffd;
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -308,7 +316,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   color: var(--deep);
   font-size: .78rem;
   font-weight: 700;
-  letter-spacing: .04em;
+  letter-spacing: 0;
 }
 .free-class-topics {
   display: grid;
