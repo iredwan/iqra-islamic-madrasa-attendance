@@ -187,7 +187,7 @@
 .form-field .opt{color:var(--ink-soft);font-weight:400}
 .form-error{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--bad-soft);color:var(--bad);font-size:.92rem}
 
-.modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,20,26,.96)}
+.modal{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,20,26,.96)}
 .modal.open{display:flex}
 .modal-card{position:relative;isolation:isolate;width:100%;max-width:380px;padding:20px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
 .modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;background:var(--surface-2);color:var(--ink);font-size:1rem}

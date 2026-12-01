@@ -205,8 +205,25 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     async function openSheetEditor(sheet) {
       state.selected = sheet;
       var wrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
-      openSheet(sheet.name, wrap);
+      var page = h('div', { class:'sheet-page' },
+        h('div', { class:'sheet-page-head' },
+          h('button', { type:'button', class:'sheet-page-back', onclick: closeSheetPage }, ico('left'), 'ব্যাক'),
+          h('div', { class:'sheet-page-title' },
+            h('b', { text: sheet.name }),
+            h('small', { text: bnDigits(fmtDate(sheet.start_date)) + ' — ' + bnDigits(fmtDate(sheet.end_date)) }))),
+        wrap,
+        h('div', { class:'sheet-page-foot' },
+          h('button', { type:'button', class:'btn ghost block', onclick: closeSheetPage }, ico('left'), 'ব্যাক')));
+      document.body.appendChild(page);
+      document.body.classList.add('noscroll');
       await loadEditorData(sheet, wrap);
+    }
+
+    function closeSheetPage() {
+      var page = document.querySelector('.sheet-page');
+      if (page) page.remove();
+      document.body.classList.remove('noscroll');
+      renderList();
     }
 
     async function loadEditorData(sheet, wrap) {
@@ -218,7 +235,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         sheet.batch_names = Array.from(new Set(students.map(function (student) { return student.batch_id; }))).map(function (batchId) {
           return batchName(batchId);
         }).filter(Boolean);
-        var sheetTitle = document.querySelector('#sheetHost .sheet-head h3');
+        var sheetTitle = document.querySelector('.sheet-page-title b');
         if (sheetTitle) {
           sheetTitle.textContent = sheet.name + (sheet.batch_names.length ? ' — ' + sheet.batch_names.join(' · ') : '');
         }
@@ -533,6 +550,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
 
       var actions = h('div', { class:'result-actions' });
+      actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheetPage(); } }, ico('left'), ' ব্যাক'));
       if (isAdmin()) {
         actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { editSheet(sheet); } }, ico('edit'), ' সম্পাদনা'));
         actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { recalculateSheet(sheet); } }, ico('refresh'), ' রিক্যালকুলেট'));
@@ -543,7 +561,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         }
         actions.appendChild(h('button', { type:'button', class:'btn danger', onclick:function () { deleteSheet(sheet); } }, ico('trash'), ' ডিলিট'));
       } else {
-        actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheet(); } }, ' বন্ধ করুন'));
+        actions.appendChild(h('button', { type:'button', class:'btn ghost', onclick:function () { closeSheetPage(); } }, ' বন্ধ করুন'));
       }
 
       wrap.appendChild(h('div', { class:'result-status-line' },
@@ -575,7 +593,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     async function recalculateSheet(sheet) {
       if (!isAdmin()) return;
       toast('শিট ও উপস্থিতি ডেটা রিক্যালকুলেট হচ্ছে');
-      closeSheet();
+      closeSheetPage();
       await openSheetEditor(sheet);
     }
 
@@ -631,9 +649,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var request = await sb.from('result_sheets').update(updated).eq('id', sheet.id).select().single();
         if (request.error) { toastError(request.error); submit.disabled = false; return; }
         Object.assign(sheet, request.data);
-        closeSheet();
-        await loadSheets();
-        openSheetEditor(sheet);
+    closeSheetPage();
+    await loadSheets();
+    openSheetEditor(sheet);
         toast('শিটের তথ্য সংরক্ষিত হয়েছে');
       });
       openSheet('শিট সম্পাদনা', form);

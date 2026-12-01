@@ -26,7 +26,7 @@
 .result-student-count{color:var(--ink-soft)}
 .result-link-btn{min-height:36px;padding:0 6px;border:0;background:none;color:var(--brand);font-weight:600;cursor:pointer}
 .result-link-btn:disabled{opacity:.45;cursor:not-allowed}
-.result-editor{max-width:980px;margin:auto}
+.result-editor{max-width:980px;margin:auto;padding:0 10px 20px}
 .result-status-line{display:flex;align-items:center;gap:10px;margin:10px 0px;color:var(--ink-soft)}
 .result-live-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .result-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:center}
@@ -69,7 +69,8 @@
 .result-row-btn.ghost:hover{filter:brightness(.96)}
 .result-row-btn.neutral{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
 .result-row-btn.neutral:hover{filter:brightness(.98)}
-.result-actions{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:8px;margin-top:12px;padding:10px 2px;background:var(--surface);border-top:1px solid var(--line)}
+.result-actions .btn{flex:0 0 auto}
 
 /* ===== নম্বর এন্ট্রি মডাল ===== */
 .modal.result-mark-backdrop{background:#08141a}
@@ -98,7 +99,16 @@
 .result-modal-total b{font-size:1.25rem;font-variant-numeric:tabular-nums}
 .result-mark-modal .modal-actions{justify-content:flex-end;margin-top:4px}
 .result-mark-modal .modal-actions .btn{flex:0 0 auto}
-.overlay:has(.result-editor) .sheet-panel{width:min(1100px,calc(100vw - 24px));max-width:1100px;border-radius:22px;padding-bottom:0}
+/* ফুল-পেজ রেজাল্ট শিট এডিটর (মোডাল নয় — আলাদা পেজ) */
+.sheet-page{position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;padding-bottom:74px;animation:page-rise .22s ease both}
+@keyframes page-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.sheet-page-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--band);color:var(--band-ink);padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;box-shadow:0 1px 0 rgba(255,255,255,.14)}
+.sheet-page-back{display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.12);color:var(--band-ink);font-weight:600;font-size:.95rem;padding:8px 12px;border-radius:10px}
+.sheet-page-back:active{background:rgba(255,255,255,.24)}
+.sheet-page-title{min-width:0;line-height:1.25}
+.sheet-page-title b{display:block;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-page-title small{display:block;font-size:.76rem;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-page-foot{display:flex;justify-content:center;padding:10px 12px calc(16px + env(safe-area-inset-bottom,0px))}
 
 @media(max-width:760px){
   .result-mark-search-wrap{align-items:stretch;flex-direction:column;gap:6px}
