@@ -173,7 +173,7 @@
 /* Sheet / Modal */
 .overlay{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(8,20,26,.96)}
 .overlay.open{display:flex}
-.sheet-panel{position:relative;isolation:isolate;width:100%;max-width:640px;max-height:90vh;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;padding:6px 16px calc(20px + env(safe-area-inset-bottom,0px));animation:rise .22s ease;overscroll-behavior:contain}
+.sheet-panel{position:relative;isolation:isolate;width:100%;max-width:640px;max-height:90vh;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;padding:6px 16px calc(20px + env(safe-area-inset-bottom,0px));animation:rise .22s ease;overscroll-behavior-y:none}
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-6px -16px 0;padding:12px 16px 8px;position:sticky;top:0;background:var(--surface);z-index:5;box-shadow:0 1px 0 var(--line)}
 .sheet-head h3{margin:0;font-size:1.2rem}
