@@ -22,6 +22,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var state = { sheets: [], selected: null, rows: [], sessions: [], marks: {} };
     var wantedSheetId = new URLSearchParams(location.search).get('sheet');
     var body = null;
+    var listBox = null;
     if (wantedSheetId) {
       // রিলোডে সরাসরি শিট এডিটর পেজ (লিস্ট ফ্ল্যাশ ছাড়া) — লোডিং এনিমেশনসহ
       var editorWrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
@@ -594,7 +595,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       wrap.appendChild(h('div', { class:'result-status-line' },
         h('span', { class:'result-badge ' + (sheet.status === 'published' ? 'published' : 'draft'), text:sheet.status === 'published' ? 'প্রকাশিত' : 'খসড়া' }),
-        h('span', { text:bnDigits(fmtDate(sheet.start_date)) + ' — ' + bnDigits(fmtDate(sheet.end_date)) }),
         sheet.batch_names && sheet.batch_names.length
           ? h('span', { class:'result-status-batches', text:sheet.batch_names.join(' · ') })
           : null));
