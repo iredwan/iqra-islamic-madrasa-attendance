@@ -20,8 +20,34 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
   function viewResults(main, token) {
     var state = { sheets: [], selected: null, rows: [], sessions: [], marks: {} };
+    var wantedSheetId = new URLSearchParams(location.search).get('sheet');
+    var body = null;
+    if (wantedSheetId) {
+      // রিলোডে সরাসরি শিট এডিটর পেজ (লিস্ট ফ্ল্যাশ ছাড়া) — লোডিং এনিমেশনসহ
+      var editorWrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
+      var editorPage = h('div', { class:'sheet-page' },
+        h('div', { class:'sheet-page-head' },
+          h('button', { type:'button', class:'sheet-page-back', onclick: closeSheetPage }, ico('left'), 'ব্যাক'),
+          h('div', { class:'sheet-page-title' },
+            h('b', { text: 'রেজাল্ট শিট' }),
+            h('small', { text: '' }))),
+        editorWrap);
+      main.appendChild(editorPage);
+      loadSheets().then(function () {
+        var target = null;
+        state.sheets.forEach(function (sheet) { if (sheet.id === wantedSheetId) target = sheet; });
+        if (!target) { closeSheetPage(); return; }
+        editorPage.querySelector('.sheet-page-title b').textContent = target.name;
+        editorPage.querySelector('.sheet-page-title small').textContent = bnDigits(fmtDate(target.start_date)) + ' — ' + bnDigits(fmtDate(target.end_date));
+        return loadEditorData(target, editorWrap);
+      }).catch(function (error) {
+        editorWrap.textContent = '';
+        editorWrap.appendChild(errorBox(error, function () { loadSheets(); }));
+      });
+      return;
+    }
     main.appendChild(band('ফলাফল'));
-    var body = h('div', { class:'content' }, loader('রেজাল্ট শিট লোড হচ্ছে…'));
+    body = h('div', { class:'content' }, loader('রেজাল্ট শিট লোড হচ্ছে…'));
     main.appendChild(body);
 
     async function loadSheets() {
@@ -54,6 +80,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     function renderList() {
+      if (!body || !listBox) return;
       body.textContent = '';
       var toolbar = h('div', { class:'result-toolbar' },
         h('h2', { class:'result-section-title', text:'রেজাল্ট শিট' }));
