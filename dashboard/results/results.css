@@ -47,9 +47,9 @@
 .result-mark-row:hover{background:rgba(22,102,143,.04)}
 .result-mark-row:focus-within{background:rgba(22,102,143,.08)}
 .result-mark-row[hidden]{display:none}
-.result-student-cell{display:flex;min-width:0;flex-direction:column;gap:2px}
+.result-student-cell{display:flex;min-width:0;flex-direction:column;gap:2px;padding-left:8px}
 .result-student-name{display:flex;align-items:center;gap:7px;min-width:0}
-.result-student-name strong{padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-student-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .result-absent-chip{flex:none;padding:1px 8px;border-radius:999px;background:#f3e8e8;color:#8a4a42;font-size:.68rem;font-weight:700}
 .result-student-roll{color:var(--ink-soft);font-size:.8rem}
 .result-total-cell{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
