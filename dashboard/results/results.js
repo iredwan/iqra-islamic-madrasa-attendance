@@ -705,8 +705,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
       history.replaceState(null, '', '/dashboard/results/');
     }).catch(function (error) {
-      body.textContent = '';
-      body.appendChild(errorBox(error, function () { loadSheets(); }));
+      var box = body || editorWrap;
+      box.textContent = '';
+      box.appendChild(errorBox(error, function () { loadSheets(); }));
     });
   }
 
