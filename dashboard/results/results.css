@@ -49,9 +49,9 @@
 .result-mark-row[hidden]{display:none}
 .result-student-cell{display:flex;min-width:0;flex-direction:column;gap:2px;padding-left:8px}
 .result-student-name{display:flex;align-items:center;gap:7px;min-width:0}
-.result-student-name strong{text-indent:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-student-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .result-absent-chip{flex:none;padding:1px 8px;border-radius:999px;background:#f3e8e8;color:#8a4a42;font-size:.68rem;font-weight:700}
-.result-student-roll{color:var(--ink-soft);font-size:.8rem;text-indent:3px}
+.result-student-roll{color:var(--ink-soft);font-size:.8rem}
 .result-total-cell{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
 .result-live-total{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
 .result-live-total.pending{font-size:.92rem;font-weight:600;color:var(--ink-soft)}
@@ -133,4 +133,5 @@
 /* মোবাইলে নম্বর-মডালে ইনপুট/স্ক্রল করার সময় ব্রাউজারের pull-to-refresh যেন পেজ রিলোড না করে */
 html:has(.modal.result-mark-backdrop.open),
 html:has(.modal.result-mark-backdrop.open) body{overscroll-behavior:none}
-.modal.result-mark-backdrop,.modal.result-mark-backdrop .modal-card{overscroll-behavior:contain}
+.modal.result-mark-backdrop{overflow-y:auto;overscroll-behavior:contain}
+.modal.result-mark-backdrop .modal-card.result-mark-modal{margin:auto;overscroll-behavior:contain}

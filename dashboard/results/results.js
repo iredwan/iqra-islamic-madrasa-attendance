@@ -399,7 +399,20 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           }
         }
         function onKey(event) { if (event.key === 'Escape') close(); }
+        /* কাস্টম ব্রাউজার/WebView-এর নিজস্ব pull-to-refresh আটকাতে: মডালে ওপর→নিচ টানলে স্ক্রল হবে না, মডাল ভেতরে স্ক্রল করার মতো হলে শুধু সেটুকু চলবে */
+        var touchStartY = 0;
+        function onTouchStart(event) { if (event.touches.length) touchStartY = event.touches[0].clientY; }
+        function onTouchMove(event) {
+          if (!event.cancelable || !event.touches.length) return;
+          var dy = event.touches[0].clientY - touchStartY;
+          var scrollable = host.scrollHeight > host.clientHeight + 1;
+          var atTop = host.scrollTop <= 0;
+          var atBottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 1;
+          if (!scrollable || (dy > 0 && atTop) || (dy < 0 && atBottom)) event.preventDefault();
+        }
         function close() {
+          host.removeEventListener('touchstart', onTouchStart);
+          host.removeEventListener('touchmove', onTouchMove);
           document.removeEventListener('keydown', onKey);
           host.classList.remove('open', 'result-mark-backdrop');
           host.textContent = '';
@@ -492,6 +505,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('div', { class:'result-modal-total' }, h('span', { text:'মোট নম্বর' }), totalPreview),
           h('div', { class:'modal-actions' }, closeBtn, save));
         host.appendChild(card);
+        host.addEventListener('touchstart', onTouchStart, { passive:true });
+        host.addEventListener('touchmove', onTouchMove, { passive:false });
         host.classList.add('open', 'result-mark-backdrop');
         applyAbsentState();
         preview();
