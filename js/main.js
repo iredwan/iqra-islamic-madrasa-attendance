@@ -461,46 +461,6 @@
     }
   }
 
-  /* কাস্টম pull-to-refresh: পেজ বা মডালের একদম টপে ইচ্ছাকৃতভাবে টানলে (৮০px+)
-     রিফ্রেশ হয় — নেটিভ PTR বন্ধ থাকায় অ্যাপের নিজস্ব ইন্ডিকেটর ব্যবহার হয়। */
-  var pullTouchStartY = 0, PTR_THRESHOLD = 80, PTR_MAX = 160, PTR_COOLDOWN = 2000;
-  var ptrPull = 0, ptrArmed = false, ptrLast = 0;
-  var ptrInd = h('div', { class:'pull-ind' },
-    h('span', { class:'spin' }),
-    h('span', { class:'pull-ind-txt', text:'টেনে রিফ্রেশ করুন' }));
-  document.body.appendChild(ptrInd);
-
-  function ptrApply() {
-    var p = ptrPull;
-    if (p <= 6) { ptrInd.style.opacity = '0'; return; }
-    ptrInd.style.opacity = String(Math.min(1, p / PTR_THRESHOLD));
-    ptrInd.style.transform = 'translateX(-50%) translateY(' + Math.min(26, Math.round(p * 0.3)) + 'px)';
-    ptrInd.querySelector('.pull-ind-txt').textContent = p >= PTR_THRESHOLD ? 'হাত ছাড়লে রিফ্রেশ হবে' : 'টেনে রিফ্রেশ করুন';
-  }
-  document.addEventListener('touchstart', function (e) {
-    pullTouchStartY = e.touches[0].clientY;
-    ptrArmed = e.touches.length === 1 && document.scrollingElement && document.scrollingElement.scrollTop <= 0;
-    ptrPull = 0; ptrApply();
-  }, { passive: true });
-  document.addEventListener('touchmove', function (e) {
-    if (e.touches.length > 1) return;
-    if (e.touches[0].clientY <= pullTouchStartY) return;
-    var t = e.target;
-    while (t && t !== document.documentElement) {
-      if (t.scrollTop > 0) return;
-      t = t.parentElement;
-    }
-    e.preventDefault();
-    if (ptrArmed) { ptrPull = Math.max(0, Math.min(PTR_MAX, e.touches[0].clientY - pullTouchStartY)); ptrApply(); }
-  }, { passive: false });
-  document.addEventListener('touchend', function () {
-    var fire = ptrArmed && ptrPull >= PTR_THRESHOLD;
-    ptrArmed = false; ptrPull = 0; ptrApply();
-    if (!fire || Date.now() - ptrLast <= PTR_COOLDOWN) return;
-    ptrLast = Date.now();
-    location.reload();
-  }, { passive: true });
-
   /* ============ Data Layer ============ */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
