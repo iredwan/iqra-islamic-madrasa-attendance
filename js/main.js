@@ -461,6 +461,37 @@
     }
   }
 
+  /* কাস্টম রিফ্রেশ (নেটিভ PTR বন্ধ — reset.css-এ html overscroll-behavior:none):
+     শুধুমাত্র স্ক্রিনের ওপরের এক-তৃতীয়াংশে শুরু করে কমপক্ষে ১ ইঞ্চি (৯৬px) লম্বা,
+     লম্বালম্বিভাবে নিচের দিকে টানলে পেজ রিফ্রেশ হবে। ড্রয়ার/শিট/মোডাল খোলা থাকলে,
+     অন্য জায়গা থেকে শুরু করলে বা অন্য দিকে টানলে রিফ্রেশ হবে না। */
+  var PTR_MIN_PULL = 96;
+  var PTR_START_ZONE = 1 / 3;
+  var ptrStart = null;
+  function ptrOverlay(t) {
+    return !!(t && t.closest && t.closest('#siteDrawer, #sheetHost, #confirmHost'));
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1 || ptrOverlay(e.target)) { ptrStart = null; return; }
+    ptrStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (ptrStart && e.touches.length !== 1) ptrStart = null;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!ptrStart) return;
+    var start = ptrStart;
+    ptrStart = null;
+    if (document.body.classList.contains('noscroll')) return;
+    var touch = e.changedTouches && e.changedTouches[0];
+    if (!touch) return;
+    var dy = touch.clientY - start.y;
+    var dx = Math.abs(touch.clientX - start.x);
+    if (start.y > window.innerHeight * PTR_START_ZONE) return;
+    if (dy < PTR_MIN_PULL || dx >= dy) return;
+    location.reload();
+  }, { passive: true });
+
   /* ============ Data Layer ============ */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
