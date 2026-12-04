@@ -1,6 +1,5 @@
 /* ===== নম্বর এন্ট্রি পেজ — /dashboard/results/add-mark/ ===== */
 .result-row-btn:focus-visible,.result-absent-row:focus-within{outline:3px solid var(--brand);outline-offset:2px}
-.result-status-batches{padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.82rem;font-weight:600}
 .result-badge{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:700}
 .result-badge.draft{background:var(--surface-2);color:var(--ink-soft)}
 .result-badge.published{background:#dff3ec;color:#1b6b58}
@@ -48,7 +47,7 @@
 .result-row-btn.ghost:hover{filter:brightness(.96)}
 .result-row-btn.neutral{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
 .result-row-btn.neutral:hover{filter:brightness(.98)}
-.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;gap:8px;margin-top:12px;padding:10px 2px;background:var(--surface);border-top:1px solid var(--line)}
+.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;gap:8px;margin-top:12px;padding:10px 2px}
 @media(max-width:639px){
   .result-actions{gap:6px}
   .result-actions .btn{width:44px;height:44px;min-height:44px;padding:0;gap:0;font-size:0;justify-content:center}
@@ -84,16 +83,12 @@
 .result-modal-total b{font-size:1.25rem;font-variant-numeric:tabular-nums}
 .result-mark-modal .modal-actions{justify-content:flex-end;margin-top:4px}
 .result-mark-modal .modal-actions .btn{flex:0 0 auto}
-/* ফুল-পেজ রেজাল্ট শিট এডিটর (মোডাল নয় — আলাদা পেজ) */
-.sheet-page{position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;padding-bottom:74px;animation:page-rise .22s ease both}
-@keyframes page-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.sheet-page-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--band);color:var(--band-ink);padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;box-shadow:0 1px 0 rgba(255,255,255,.14)}
-.sheet-page-back{display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.12);color:var(--band-ink);font-weight:600;font-size:.95rem;padding:8px 12px;border-radius:10px}
-.sheet-page-back:active{background:rgba(255,255,255,.24)}
-.sheet-page-title{min-width:0;line-height:1.25}
-.sheet-page-title b{display:block;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sheet-page-title small{display:block;font-size:.76rem;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sheet-page-foot{display:flex;justify-content:center;padding:10px 12px calc(16px + env(safe-area-inset-bottom,0px))}
+/* মূল শেলের টপবারের নিচে শিট হেডার: বামে ব্যাক, মাঝে শিটের নাম ও তারিখ */
+.add-mark-head{position:relative;display:flex;align-items:center;gap:10px;max-width:980px;margin:0 auto;padding:12px 10px 6px}
+.add-mark-back{flex:0 0 auto}
+.add-mark-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:0;max-width:calc(100% - 150px);text-align:center;line-height:1.25}
+.add-mark-title b{display:block;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-indent:3px}
+.add-mark-title small{display:block;color:var(--ink-soft);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-indent:3px}
 
 @media(max-width:760px){
   .result-mark-search-wrap{align-items:stretch;flex-direction:column;gap:6px}

@@ -35,19 +35,18 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (!ID_RE.test(sheetId)) { exitToList('লিংকটি সঠিক নয়'); return; }
 
     var wrap = h('div', { class:'result-editor' }, loader('ফলাফল হিসাব করা হচ্ছে…'));
-    var page = h('div', { class:'sheet-page' },
-      h('div', { class:'sheet-page-head' },
-        h('button', { type:'button', class:'sheet-page-back', onclick: closeSheetPage }, ico('left'), 'ব্যাক'),
-        h('div', { class:'sheet-page-title' },
-          h('b', { text: 'রেজাল্ট শিট' }),
-          h('small', { text: '' }))),
-      wrap);
+    var head = h('div', { class:'add-mark-head' },
+      h('button', { type:'button', class:'btn ghost small add-mark-back', onclick: closeSheetPage }, ico('left'), ' ব্যাক'),
+      h('div', { class:'add-mark-title' },
+        h('b', { text: 'রেজাল্ট শিট' }),
+        h('small', { text: '' })));
     main.textContent = '';
-    main.appendChild(page);
+    main.appendChild(head);
+    main.appendChild(wrap);
 
     function setHeader(sheet) {
-      page.querySelector('.sheet-page-title b').textContent = sheet.name;
-      page.querySelector('.sheet-page-title small').textContent =
+      head.querySelector('.add-mark-title b').textContent = sheet.name;
+      head.querySelector('.add-mark-title small').textContent =
         bnDigits(fmtDate(sheet.start_date)) + ' — ' + bnDigits(fmtDate(sheet.end_date));
     }
 
@@ -85,7 +84,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         sheet.batch_names = Array.from(new Set(students.map(function (student) { return student.batch_id; }))).map(function (batchId) {
           return batchName(batchId);
         }).filter(Boolean);
-        var sheetTitle = document.querySelector('.sheet-page-title b');
+        var sheetTitle = document.querySelector('.add-mark-title b');
         if (sheetTitle) {
           sheetTitle.textContent = sheet.name + (sheet.batch_names.length ? ' — ' + sheet.batch_names.join(' · ') : '');
         }
@@ -417,10 +416,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
 
       wrap.appendChild(h('div', { class:'result-status-line' },
-        h('span', { class:'result-badge ' + (sheet.status === 'published' ? 'published' : 'draft'), text:sheet.status === 'published' ? 'প্রকাশিত' : 'খসড়া' }),
-        sheet.batch_names && sheet.batch_names.length
-          ? h('span', { class:'result-status-batches', text:sheet.batch_names.join(' · ') })
-          : null));
+        h('span', { class:'result-badge ' + (sheet.status === 'published' ? 'published' : 'draft'), text:sheet.status === 'published' ? 'প্রকাশিত' : 'খসড়া' })));
       wrap.appendChild(summary);
       wrap.appendChild(searchWrap);
       wrap.appendChild(table);
