@@ -99,20 +99,27 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         type:'button', class:'note-share-option messenger',
         onclick:function () {
           closeSheet();
-          copyText(details);
-          toast('বিস্তারিত কপি হয়েছে — Messengerে পেস্ট করুন');
-          var link = encodeURIComponent(location.href);
-          var webFallback = encodeURIComponent('https://www.messenger.com/');
           if (/Android/i.test(navigator.userAgent)) {
-            /* Android intent URL: Messenger অ্যাপ সরাসরি খোলে; ইনস্টল না থাকলে
-               Chrome নিজেই S.browser_fallback_url খোলে। */
-            location.href = 'intent://share/?link=' + link +
-              '#Intent;scheme=fb-messenger;package=com.facebook.orca;S.browser_fallback_url=' + webFallback + ';end';
-          } else {
-            openAppOrFallback('fb-messenger://share?link=' + link, function () {
-              window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
-            });
+            /* Android ACTION_SEND intent: লিংক নয় — নোটের লেখাটাই Messenger-এর
+               কম্পোজারে আগে থেকে বসে যায় (সিস্টেম শেয়ার-শিট যা করে)।
+               অ্যাপ ইনস্টল না থাকলে Chrome নিজেই fallback (messenger.com) খোলে। */
+            location.href = 'intent://send#Intent;action=android.intent.action.SEND;type=text/plain;package=com.facebook.orca;S.android.intent.extra.TEXT=' +
+              encodeURIComponent(details) +
+              ';S.browser_fallback_url=' + encodeURIComponent('https://www.messenger.com/') + ';end';
+            return;
           }
+          if (navigator.share) {
+            navigator.share({ text: details }).catch(function (e) {
+              if (e && e.name === 'AbortError') return;
+              copyText(details);
+              window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
+              toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
+            });
+            return;
+          }
+          copyText(details);
+          window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
+          toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
         }
       },
         h('span', { class:'note-share-icon' },
