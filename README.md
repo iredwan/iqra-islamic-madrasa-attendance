@@ -26,7 +26,11 @@ students, attendance entry, reports, result sheets, and member administration.
 │   ├── attendance/index.html
 │   ├── reports/index.html
 │   ├── students/index.html
-│   ├── results/index.html
+│   ├── results/
+│   │   ├── index.html
+│   │   ├── add-mark/          # Mark-entry sub-page (shell + js/css)
+│   │   ├── results.js
+│   │   └── results.css
 │   ├── admin/index.html
 │   └── <feature>/
 │       ├── index.html
@@ -80,6 +84,8 @@ such as the VS Code Live Server extension is also suitable. The landing page
 uses external CDN/font hosts and Google Apps Script. The dashboard is at
 `/dashboard/`; features have direct paths such as `/dashboard/attendance/`,
 `/dashboard/reports/`, `/dashboard/students/`, and `/dashboard/results/`.
+Mark entry opens as a sub-page at
+`/dashboard/results/add-mark/?sheet=<id>`.
 The public result page is at `/results/`; use `?exam=<slug>` to open a specific
 published exam. View navigation does not use hashes. Login and registration
 pages live at `/login/` and `/register/`. Successful login opens the dashboard.
@@ -92,7 +98,8 @@ pages live at `/login/` and `/register/`. Successful login opens the dashboard.
    যাবে।
 2. Admin `/dashboard/results/` থেকে পরীক্ষার নাম, তারিখ সীমা, আচরণের পূর্ণমান
    ও অংশগ্রহণকারী ব্যাচ/শিক্ষার্থী বেছে শিট তৈরি করেন।
-3. Admin বা উস্তাজা শিট খুলে প্রত্যেক শিক্ষার্থীর আচরণ ও মৌখিক নম্বর সেভ করেন।
+3. শিট কার্ডে ক্লিক করলে নম্বর এন্ট্রি পেজ (`/dashboard/results/add-mark/?sheet=<id>`)
+   খোলে; Admin বা উস্তাজা সেখানে প্রত্যেক শিক্ষার্থীর আচরণ ও মৌখিক নম্বর সেভ করেন।
    যাদের উভয় নম্বর নেই তারা `অপেক্ষমাণ` থাকে এবং র‍্যাঙ্ক পায় না।
 4. Admin রিক্যালকুলেট করে সব নম্বর যাচাই করে তারপর `প্রকাশ করো` চাপেন।
    পাবলিক পাতাটি `/results/` বা নির্দিষ্ট পরীক্ষার `/results/?exam=<slug>`।

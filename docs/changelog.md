@@ -5,6 +5,39 @@ history.
 
 ## [Unreleased]
 
+### Mark entry sub-page and shell behavior
+
+- Moved oral/behavior mark entry out of the results view into a dedicated
+  sub-page at `/dashboard/results/add-mark/?sheet=<id>` with its own shell,
+  `add-mark.js`, and `add-mark.css`; `/dashboard/results/` remains the sheet
+  list and creation page, and legacy `?sheet=` links there redirect to the
+  sub-page.
+- Routed the sub-page as a child of the results tab: the drawer keeps the
+  ফলাফল tab highlighted, `VIEW_ASSETS` registers it with `js/result-calc.js`
+  as a dependency, and its back button returns through browser history when
+  the sheet was opened from the list (tracked via `history.state`), while
+  direct links and reloads replace the route back to the list.
+- On the mark-entry page ustazas see a single small "পিছনে" back button at
+  the bottom; admins keep the full back/edit/recalculate/publish/delete
+  action row.
+- Added the role-limited external quick links (Haraf Slider, recording-class
+  admin) to the sidebar drawer under "কুইক অ্যাকসেস", sourced from the same
+  shared `externalLinksList()` helper the dashboard cards use.
+- Replaced pull-to-refresh with fixed rules: a touch starting in the top
+  third of the screen and pulling at least one inch straight down refreshes
+  the page; pulls started anywhere else, sideways drags, or gestures inside
+  the drawer, sheet, or modal overlays never refresh, and native browser
+  pull-to-refresh is disabled via `overscroll-behavior:none` on the root
+  element.
+- Fixed sidebar drawer scrolling: explicit `100dvh` height,
+  `overscroll-behavior:contain`, momentum scrolling, a sticky menu header,
+  and safe-area top padding that removes the dead space above the menu row.
+- Removed the leftover 84px body bottom padding from the retired bottom tab
+  bar and gave auth screens `100dvh` height so login/register fit the
+  viewport without a trailing scroll gap.
+- Raised the sheet overlay z-index above the results editor page so the
+  sheet edit form opens in front of it instead of behind.
+
 ### Exam result system
 
 - Added `/dashboard/results/` for admin sheet creation/edit/delete,

@@ -19,6 +19,7 @@ specific requirement justifies a new file or a migration.
 | `index.html` | Public course landing page, navigation, course information, and registration/admission/hadiya forms; also the static-hosting root entry point. |
 | `dashboard/index.html` | Dashboard landing route at `/dashboard/`. |
 | `dashboard/{overview,attendance,reports,students,results,notes,admin}/index.html` | Static shells for direct feature routes. Each loads the shared app script and sets a base URL for root-level assets. |
+| `dashboard/results/add-mark/` | Mark-entry sub-page of the results feature: static shell plus `add-mark.js` and `add-mark.css`, served at `/dashboard/results/add-mark/?sheet=<id>`. |
 | `login/index.html` | Login page and its login form markup at `/login/`. |
 | `register/index.html` | Ustaza registration page and its form markup at `/register/`. |
 | `js/landing.js` | Landing-page tab navigation, reveal effects, and Google Apps Script form integrations. |
@@ -60,7 +61,10 @@ current app. Do not create them simply to match a generic scaffold.
    `dashboard/<feature>/<feature>.css` and `<feature>.js` (plus
    `js/result-calc.js` as a results dependency), loads a view's assets on
    demand the first time that view renders, and registers them into the shared
-   view registry before the view renders. A missing view script shows a
+   view registry before the view renders. Nested sub-pages such as
+   `dashboard/results/add-mark/` are registered the same way (with
+   `js/result-calc.js` as a dependency) and route as sub-tabs of their parent
+   feature. A missing view script shows a
    visible error with a refresh action instead of a silent blank view.
 3. `login/index.html` and `register/index.html` contain their own form markup.
    `js/auth.js` validates and submits those forms; `js/main.js` manages app
@@ -69,21 +73,37 @@ current app. Do not create them simply to match a generic scaffold.
    Unauthenticated visits redirect to `/login/`; successful login opens
    `/dashboard/`; `/login/` and `/register/` resolve directly to their
    directory-index pages on static hosting. The app shells provide the shared
-   overlay, confirmation, and toast containers.
+   overlay, confirmation, and toast containers. The sidebar drawer lists the
+   role-filtered views followed by the role-limited external quick links from
+   the shared `externalLinksList()` helper, and scrolls within its own fixed
+   container with a sticky header. Custom pull-to-refresh reloads the page
+   only when a touch starts in the top third of the viewport and pulls at
+   least one inch straight down; gestures started anywhere else, sideways
+   pulls, or touches inside the drawer, sheet, or modal overlays never
+   refresh, and native browser pull-to-refresh is disabled via
+   `overscroll-behavior:none` on the root element.
 4. The app uses Supabase authentication and accesses madrasa, membership,
    batch, student, attendance-session, and attendance-link data. Some
    operations use Supabase RPC functions defined in the schema.
-   `/dashboard/results/` uses additive result-sheet tables and the shared
-    `js/result-calc.js` calculation helpers. Admins create/edit/recalculate/
-    publish sheets; admins and ustazas enter oral and behavior marks. Marks
-    above a student's oral/behavior পূর্ণমান are rejected in the editor, by the
-    `upsert_result_mark` RPC, and by the `result_marks_limits_trg` trigger on
-    `result_marks`. Students marked absent for the oral exam (`oral_absent`)
-    carry no oral mark — their total shows attendance + reading + behavior —
-    are excluded from ranking, and display "অনুপস্থিত" instead of a rank. A
-    published sheet stores a JSONB snapshot
-    and is shown publicly through `get_published_result`; `/results/` never
-    reads private student or attendance tables anonymously.
+   The result system uses additive result-sheet tables and the shared
+   `js/result-calc.js` calculation helpers. `/dashboard/results/` is the
+   sheet list where admins create sheets; opening a sheet navigates to the
+   mark-entry sub-page `/dashboard/results/add-mark/?sheet=<id>`. Its back
+   button returns through browser history when the sheet was opened from the
+   list (tracked via `history.state`), otherwise it replaces the route back
+   to the list, and legacy `/dashboard/results/?sheet=<id>` links redirect
+   to the sub-page. On that page admins and ustazas enter oral and behavior
+   marks with live totals, search, and per-student mark dialogs; admins also
+   edit, recalculate, publish/unpublish, and delete the sheet, while ustazas
+   see only the back button. Marks
+   above a student's oral/behavior পূর্ণমান are rejected in the editor, by the
+   `upsert_result_mark` RPC, and by the `result_marks_limits_trg` trigger on
+   `result_marks`. Students marked absent for the oral exam (`oral_absent`)
+   carry no oral mark — their total shows attendance + reading + behavior —
+   are excluded from ranking, and display "অনুপস্থিত" instead of a rank. A
+   published sheet stores a JSONB snapshot
+   and is shown publicly through `get_published_result`; `/results/` never
+   reads private student or attendance tables anonymously.
 5. `/dashboard/overview/` and `/dashboard/reports/` are available to admins
    and ustazas. `/dashboard/students/` lists students by selected batch for
    admins, ustazas, and marketing leaders. Marketing leaders can only access

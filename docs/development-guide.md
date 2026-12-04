@@ -15,7 +15,12 @@
   `dashboard/<feature>/index.html`, `<feature>.js`, and `<feature>.css`
   (for example `dashboard/results/results.js`); top-level route folders
   follow the same rule (`results/results.js`). Update every shell reference
-  whenever a feature is created or renamed.
+  whenever a feature is created or renamed. A nested sub-page follows the
+  same rule inside its parent feature (for example
+  `dashboard/results/add-mark/`) and must be registered in the
+  `VIEW_ASSETS` registry and routed in `js/main.js` (`canAccessView`,
+  `viewPath`, `viewFromPath`) so direct paths work and the drawer keeps the
+  parent tab highlighted.
 - **JavaScript:** `js/main.js` and `js/auth.js` are classic scripts wrapped in
   IIFEs. Login and registration markup belongs in `login/index.html` and
   `register/index.html`; their validation/submit handlers belong in
@@ -79,6 +84,10 @@ behavior changes, exercise the affected path in a browser and check:
   read-only access to the Students route.
 - For role-navigation changes, verify ustaza access to Overview and Reports,
   while marketing leaders remain restricted to the Students route.
+- For shell/touch changes, verify sidebar drawer scrolling and the
+  pull-to-refresh rules: refresh only from a touch that starts in the top
+  third of the screen with at least a one-inch straight-down pull, and never
+  inside the drawer, sheet, or modal overlays.
 - Data loading and saves against a permitted non-production Supabase
   environment when backend behavior changed.
 - Small/mobile and wider viewport layouts, keyboard operation, and focus states.
