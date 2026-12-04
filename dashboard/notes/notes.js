@@ -61,77 +61,23 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       openSheet(note ? 'নোট সম্পাদনা' : 'নতুন নোট', form);
     }
 
-    function openNoteShare(note) {
+    /* ফোনে Web Share API: শেয়ার বাটনে চাপ দিলে সিস্টেম শেয়ার-শিট খুলবে —
+       ইনস্টল করা সব অ্যাপ (WhatsApp, Messenger, SMS ইত্যাদি) সাজেস্ট করবে।
+       যে অ্যাপ বেছে ইনবক্স/গ্রুপে পাঠানো হোক, শেয়ার হবে শুধু নোটের বিস্তারিত —
+       টাইটেল বা লিংক যাবে না। Web Share API না থাকলে বিস্তারিত কপি হবে। */
+    function shareNote(note) {
       var details = String(note.details || '');
-      if (!details) return;
-
-      /* অ্যাপ-স্কিম (whatsapp://, fb-messenger://) দিয়ে সরাসরি অ্যাপে যাওয়া।
-         ১.২ সেকেন্ডে অ্যাপ না খুললে (ইনস্টল নেই/ডেস্কটপ) ওয়েব ফলব্যাক চলে। */
-      function openAppOrFallback(schemeUrl, fallback) {
-        var opened = false;
-        function markOpened() { opened = true; }
-        document.addEventListener('visibilitychange', markOpened, { once: true });
-        window.addEventListener('pagehide', markOpened, { once: true });
-        location.href = schemeUrl;
-        setTimeout(function () {
-          document.removeEventListener('visibilitychange', markOpened);
-          window.removeEventListener('pagehide', markOpened);
-          if (!opened && !document.hidden) fallback();
-        }, 1200);
-      }
-
-      var whatsappBtn = h('button', {
-        type:'button', class:'note-share-option whatsapp',
-        onclick:function () {
-          closeSheet();
-          openAppOrFallback('whatsapp://send?text=' + encodeURIComponent(details), function () {
-            window.open('https://wa.me/?text=' + encodeURIComponent(details), '_blank', 'noopener,noreferrer');
-          });
-        }
-      },
-        h('span', { class:'note-share-icon' },
-          h('img', { src:'assets/icons/whatsapp.png', alt:'', 'aria-hidden':'true' })),
-        h('span', {},
-          h('strong', { text:'WhatsApp' }),
-          h('small', { text:'সরাসরি WhatsApp অ্যাপ খুলবে' })));
-
-      var messengerBtn = h('button', {
-        type:'button', class:'note-share-option messenger',
-        onclick:function () {
-          closeSheet();
-          if (/Android/i.test(navigator.userAgent)) {
-            /* Android ACTION_SEND intent: লিংক নয় — নোটের লেখাটাই Messenger-এর
-               কম্পোজারে আগে থেকে বসে যায় (সিস্টেম শেয়ার-শিট যা করে)।
-               অ্যাপ ইনস্টল না থাকলে Chrome নিজেই fallback (messenger.com) খোলে। */
-            location.href = 'intent://send#Intent;action=android.intent.action.SEND;type=text/plain;package=com.facebook.orca;S.android.intent.extra.TEXT=' +
-              encodeURIComponent(details) +
-              ';S.browser_fallback_url=' + encodeURIComponent('https://www.messenger.com/') + ';end';
-            return;
-          }
-          if (navigator.share) {
-            navigator.share({ text: details }).catch(function (e) {
-              if (e && e.name === 'AbortError') return;
-              copyText(details);
-              window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
-              toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
-            });
-            return;
-          }
+      if (!details) { toast('শেয়ার করার মতো কিছু নেই', true); return; }
+      if (navigator.share) {
+        navigator.share({ text: details }).catch(function (e) {
+          if (e && e.name === 'AbortError') return;
           copyText(details);
-          window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
-          toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
-        }
-      },
-        h('span', { class:'note-share-icon' },
-          h('img', { src:'assets/icons/messenger-logo.png', alt:'', 'aria-hidden':'true' })),
-        h('span', {},
-          h('strong', { text:'Messenger' }),
-          h('small', { text:'সরাসরি Messenger অ্যাপ খুলবে' })));
-
-      openSheet('নোট শেয়ার করুন', h('div', { class:'note-share-options' },
-        h('p', { class:'note-share-hint', text:'শুধু নোটের বিস্তারিত পাঠানো হবে; টাইটেল যাবে না।' }),
-        whatsappBtn,
-        messengerBtn));
+          toast('কপি হয়েছে — চ্যাটে পেস্ট করে পাঠান');
+        });
+        return;
+      }
+      copyText(details);
+      toast('কপি হয়েছে — চ্যাটে পেস্ট করে পাঠান');
     }
 
     function openNoteView(note, authorName) {
@@ -176,7 +122,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           type:'button', class:'btn small ghost note-share',
           title:'নোট শেয়ার করুন',
           'aria-label':'নোট শেয়ার করুন',
-          onclick:function () { openNoteShare(note); }
+          onclick:function () { shareNote(note); }
         }, ico('share'), 'শেয়ার'));
         actions.appendChild(h('button', {
           type:'button', class:'btn small ghost note-copy',
