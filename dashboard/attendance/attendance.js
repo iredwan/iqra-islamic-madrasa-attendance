@@ -16,6 +16,22 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   function waShareHref(url) {
     return 'https://wa.me/?text=' + encodeURIComponent(linkShareText(url));
   }
+  function linkShareIntro() {
+    return 'আজকের ক্লাসের হাজিরা দিতে এই লিংকে ঢুকে নিজের রোল নম্বর ও গোপন পিন (ফোনের শেষ ৪ ডিজিট) লিখে সাবমিট করুন:';
+  }
+  /* ফোনে Web Share API: সিস্টেম শেয়ার-শিট থেকে WhatsApp/Messenger-এ সরাসরি অ্যাপে যায়।
+     না থাকলে (ডেস্কটপ/পুরনো ব্রাউজার) wa.me নতুন ট্যাবে খোলে — আগের মতোই। */
+  async function shareAttendanceLink(url) {
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: linkShareIntro(), url: url });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+    window.open(waShareHref(url), '_blank', 'noopener,noreferrer');
+  }
   function normalizeRoll(v) {
     return enDigits(v).replace(/[^0-9]/g, '');
   }
@@ -125,7 +141,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             h('span', { class: 'sub-name', text: batchName(r.batch_id) }),
             h('span', { class: 'sub-time', text: 'আরও ' + bnDigits(String(m)) + ' মি ' + bnDigits((s < 10 ? '0' : '') + s) + ' সে' })),
           h('button', { type: 'button', class: 'sub-rm copy', title: 'মেসেজসহ কপি', 'aria-label': 'মেসেজসহ কপি', onclick: function () { copyText(linkShareText(url)); } }, ico('copy')),
-          h('a', { class: 'sub-rm wa', href: waShareHref(url), target: '_blank', rel: 'noopener', title: 'WhatsApp এ শেয়ার', 'aria-label': 'WhatsApp এ শেয়ার' }, ico('chat'))));
+          h('button', { type: 'button', class: 'sub-rm wa', title: 'শেয়ার করুন', 'aria-label': 'শেয়ার করুন', onclick: function () { shareAttendanceLink(url); } }, ico('share'))));
       });
     }
     function activeInfoOf(r) {
@@ -204,7 +220,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       onclick: function () { try { urlIn.select(); } catch (e) {} }
     });
     var copyBtn = h('button', { type: 'button', class: 'btn', onclick: function () { copyText(linkShareText(url)); } }, ico('copy'), 'মেসেজসহ কপি');
-    var waBtn = h('a', { class: 'btn ghost', href: waShareHref(url), target: '_blank', rel: 'noopener' }, ico('chat'), 'WhatsApp');
+    var shareBtn = h('button', { type: 'button', class: 'btn ghost', onclick: function () { shareAttendanceLink(url); } }, ico('share'), ' শেয়ার করুন');
     var subCount = h('b', { text: '0' });
     var subBox = h('div');
     var pinListBox = h('div', { hidden: '' });
@@ -218,7 +234,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       h('p', { class: 'hint', style: 'margin:0 0 8px', text: 'ব্যাচ: ' + (info.batch_name || batchName(info.batch_id)) + ' · ' + bnDigits(fmtDate(info.session_date || S.today)) }),
       h('div', { style: 'text-align:center' }, chip),
       h('div', { class: 'link-url' }, urlIn),
-      h('div', { class: 'link-actions' }, copyBtn, waBtn),
+      h('div', { class: 'link-actions' }, copyBtn, shareBtn),
       h('div', { class: 'link-sub-count' }, h('span', { text: 'লিংকে জমা হয়েছে:' }), h('span', {}, subCount, ' জন')),
       subBox,
       h('button', { type: 'button', class: 'btn ghost block', style: 'margin-top:12px', onclick: function () { togglePins(); } }, ico('key'), 'স্টুডেন্টদের পিন তালিকা'),

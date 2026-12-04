@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261207g';
+  var ASSET_VERSION = '20261207i';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];

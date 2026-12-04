@@ -65,10 +65,25 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var details = String(note.details || '');
       if (!details) return;
 
-      var whatsappBtn = h('button', {
+      /* ফোনে Web Share API: সিস্টেম শেয়ার-শিট থেকে WhatsApp/Messenger-এ সরাসরি অ্যাপে যায়।
+       ফেরত false মানে ফলব্যাক (wa.me / কপি+messenger.com) চালাতে হবে। */
+    async function shareNoteViaSystem(text) {
+      if (navigator.share) {
+        try {
+          await navigator.share({ text: text });
+          return true;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return true;
+        }
+      }
+      return false;
+    }
+
+    var whatsappBtn = h('button', {
         type:'button', class:'note-share-option whatsapp',
-        onclick:function () {
+        onclick:async function () {
           closeSheet();
+          if (await shareNoteViaSystem(details)) return;
           window.open('https://wa.me/?text=' + encodeURIComponent(details), '_blank', 'noopener,noreferrer');
         }
       },
@@ -82,14 +97,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         type:'button', class:'note-share-option messenger',
         onclick:async function () {
           closeSheet();
-          if (navigator.share) {
-            try {
-              await navigator.share({ text:details });
-              return;
-            } catch (e) {
-              if (e && e.name === 'AbortError') return;
-            }
-          }
+          if (await shareNoteViaSystem(details)) return;
           window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
           copyText(details);
           toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
