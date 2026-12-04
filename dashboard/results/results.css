@@ -4,14 +4,13 @@
 .result-sheet-card{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:76px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;box-shadow:var(--shadow);cursor:pointer;transition:border-color .15s,transform .1s}
 .result-sheet-card:hover{border-color:var(--brand)}
 .result-sheet-card:active{transform:scale(.99)}
-.result-sheet-card:focus-visible,.result-row-btn:focus-visible,.result-absent-row:focus-within{outline:3px solid var(--brand);outline-offset:2px}
+.result-sheet-card:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .result-sheet-card::after{content:'›';font-size:1.5rem;line-height:1;color:var(--ink-soft)}
 .result-sheet-card .result-badge{margin-left:auto}
 .result-sheet-copy{display:flex;flex-direction:column;gap:3px}
 .result-sheet-copy small{color:var(--ink-soft)}
 .result-sheet-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 .result-sheet-batches{display:inline-flex;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.78rem;font-weight:600}
-.result-status-batches{padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.82rem;font-weight:600}
 .result-badge{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:700}
 .result-badge.draft{background:var(--surface-2);color:var(--ink-soft)}
 .result-badge.published{background:#dff3ec;color:#1b6b58}
@@ -26,128 +25,4 @@
 .result-student-count{color:var(--ink-soft)}
 .result-link-btn{min-height:36px;padding:0 6px;border:0;background:none;color:var(--brand);font-weight:600;cursor:pointer}
 .result-link-btn:disabled{opacity:.45;cursor:not-allowed}
-.result-editor{max-width:980px;margin:auto;padding:0 10px 20px}
-.result-status-line{display:flex;align-items:center;gap:10px;margin:10px 0px;color:var(--ink-soft)}
-.result-live-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
-.result-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:center}
-.result-stat b{font-size:1.35rem;color:var(--brand)}
-.result-stat span{font-size:.78rem;color:var(--ink-soft)}
-.result-live-summary .result-stat:last-child b{color:#9a6f00}
-.result-mark-search-wrap{display:flex;align-items:center;gap:10px;margin:12px 0}
-.result-mark-search{flex:1}
-.result-mark-search-count{flex:none;color:var(--ink-soft);font-size:.82rem}
-
-/* ===== শিক্ষার্থী লিস্ট: নাম+রোল | মোট | নম্বর এন্ট্রি ===== */
-.result-mark-table{display:grid;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
-.result-mark-head,.result-mark-row{display:grid;grid-template-columns:minmax(0,1fr) 96px 190px;align-items:center;gap:10px}
-.result-mark-head{min-height:44px;padding:10px 14px;background:var(--surface-2);font-size:.78rem;text-align:center}
-.result-mark-head b:first-child{text-align:left}
-.result-mark-head b:last-child{text-align:center}
-.result-mark-row{min-height:72px;padding:12px 14px;border-top:1px solid var(--line);transition:background .15s}
-.result-mark-row:hover{background:rgba(22,102,143,.04)}
-.result-mark-row:focus-within{background:rgba(22,102,143,.08)}
-.result-mark-row[hidden]{display:none}
-.result-student-cell{display:flex;min-width:0;flex-direction:column;gap:2px;padding-left:8px}
-.result-student-name{display:flex;align-items:center;gap:7px;min-width:0}
-.result-student-name strong{text-indent:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.result-absent-chip{flex:none;padding:1px 8px;border-radius:999px;background:#f3e8e8;color:#8a4a42;font-size:.68rem;font-weight:700}
-.result-student-roll{color:var(--ink-soft);font-size:.8rem;text-indent:3px}
-.result-total-cell{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
-.result-live-total{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
-.result-live-total.pending{font-size:.92rem;font-weight:600;color:var(--ink-soft)}
-.result-rank-sub{font-size:.72rem;font-weight:600;color:var(--ink-soft)}
-.result-rank-sub.absent{color:#8a4a42}
-.result-mark-row[data-rank="1"] .result-rank-sub{color:#9a6f00}
-.result-mark-row[data-rank="2"] .result-rank-sub{color:#566874}
-.result-mark-row[data-rank="3"] .result-rank-sub{color:#865020}
-.result-action-cell{display:flex;justify-content:center}
-.result-row-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 14px;border:1.5px solid var(--brand);border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap;transition:filter .15s,background-color .15s}
-.result-row-btn .ico{display:inline-flex;flex:none}
-.result-row-btn .ico svg{width:18px;height:18px}
-.result-row-btn:hover{filter:brightness(1.05)}
-.result-row-btn.ghost{background:var(--brand-soft);color:var(--brand);border-color:var(--brand-soft)}
-.result-row-btn.ghost:hover{filter:brightness(.96)}
-.result-row-btn.neutral{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
-.result-row-btn.neutral:hover{filter:brightness(.98)}
-.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;gap:8px;margin-top:12px;padding:10px 2px;background:var(--surface);border-top:1px solid var(--line)}
-@media(max-width:639px){
-  .result-actions{gap:6px}
-  .result-actions .btn{width:44px;height:44px;min-height:44px;padding:0;gap:0;font-size:0;justify-content:center}
-  .result-actions .btn .ico svg{width:20px;height:20px}
-}
-.result-actions .btn{flex:0 0 auto}
-.result-actions .btn.result-back-btn{flex:0 0 auto;width:auto;min-width:0;height:auto;min-height:40px;padding:0 14px;gap:8px;font-size:.95rem}
-
-/* ===== নম্বর এন্ট্রি মডাল ===== */
-.modal.result-mark-backdrop{background:#08141a}
-.modal-card.result-mark-modal{max-width:460px;padding:22px 20px 20px}
-.result-mark-modal-title{margin:0;font-size:1.18rem;line-height:1.3;padding-right:36px;text-indent:3px}
-.result-mark-modal-sub{margin:2px 0 14px;color:var(--ink-soft);font-size:.85rem;text-indent:3px}
-.result-modal-stats{margin-bottom:16px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.result-modal-stat{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px}
-.result-modal-stat+.result-modal-stat{border-top:1px solid var(--line)}
-.result-modal-stat span{color:var(--ink-soft);font-size:.9rem}
-.result-modal-stat b{font-variant-numeric:tabular-nums}
-.result-modal-field{display:block;margin-bottom:12px}
-.result-modal-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;color:var(--ink);font-size:.86rem;font-weight:600}
-.result-modal-label small{color:var(--ink-soft);font-weight:500}
-.result-mark-input{width:100%;height:48px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink);font-size:1.02rem;text-align:left;-moz-appearance:textfield;appearance:textfield}
-.result-mark-input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
-.result-mark-input:disabled{opacity:.45;cursor:not-allowed}
-.result-mark-input.invalid{border-color:#c0392b;box-shadow:0 0 0 3px rgba(192,57,43,.14)}
-.result-mark-input::-webkit-outer-spin-button,.result-mark-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.result-absent-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface-2);cursor:pointer}
-.result-absent-row input{width:18px;height:18px;accent-color:var(--brand);flex:none}
-.result-absent-row>span{font-size:.92rem;font-weight:600}
-.result-absent-row:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
-.result-modal-total{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding:12px 14px;border-radius:12px;background:var(--brand-soft);color:var(--brand)}
-.result-modal-total span{font-size:.88rem;font-weight:600}
-.result-modal-total b{font-size:1.25rem;font-variant-numeric:tabular-nums}
-.result-mark-modal .modal-actions{justify-content:flex-end;margin-top:4px}
-.result-mark-modal .modal-actions .btn{flex:0 0 auto}
-/* ফুল-পেজ রেজাল্ট শিট এডিটর (মোডাল নয় — আলাদা পেজ) */
-.sheet-page{position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;padding-bottom:74px;animation:page-rise .22s ease both}
-@keyframes page-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.sheet-page-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--band);color:var(--band-ink);padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;box-shadow:0 1px 0 rgba(255,255,255,.14)}
-.sheet-page-back{display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.12);color:var(--band-ink);font-weight:600;font-size:.95rem;padding:8px 12px;border-radius:10px}
-.sheet-page-back:active{background:rgba(255,255,255,.24)}
-.sheet-page-title{min-width:0;line-height:1.25}
-.sheet-page-title b{display:block;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sheet-page-title small{display:block;font-size:.76rem;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sheet-page-foot{display:flex;justify-content:center;padding:10px 12px calc(16px + env(safe-area-inset-bottom,0px))}
-
-@media(max-width:760px){
-  .result-mark-search-wrap{align-items:stretch;flex-direction:column;gap:6px}
-  .result-mark-search-count{text-align:right}
-  .result-live-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .result-mark-head{display:none}
-  .result-mark-row{grid-template-columns:minmax(0,1fr) auto;row-gap:10px;padding:12px}
-  .result-total-cell{align-items:flex-end}
-  .result-action-cell{grid-column:1/-1;justify-content:flex-end}
-  .result-actions .btn{flex:1 1 calc(50% - 8px)}
-}
-/* ছোট স্ক্রিনেও নাম্বার-বাটনগুলো ডেস্কটপের মতোই টেক্সট+আইকনসহ থাকবে (main.css-এর icon-only মোবাইল রুল ওভাররাইড) */
-@media(max-width:639px){
-  .result-mark-row .result-row-btn,
-  .result-mark-modal .result-row-btn{
-    position:static!important;
-    width:auto!important;
-    height:auto!important;
-    min-height:42px!important;
-    padding:0 14px!important;
-    font-size:.9rem!important;
-  }
-  .result-mark-row .result-row-btn .ico,
-  .result-mark-modal .result-row-btn .ico{
-    position:static!important;
-    width:18px!important;
-    height:18px!important;
-  }
-}
-@media(prefers-reduced-motion:reduce){.result-sheet-card,.result-mark-row{transition:none}}
-
-/* মোবাইলে নম্বর-মডালে ইনপুট/স্ক্রল করার সময় ব্রাউজারের pull-to-refresh যেন পেজ রিলোড না করে */
-html:has(.modal.result-mark-backdrop.open),
-html:has(.modal.result-mark-backdrop.open) body{overscroll-behavior:none}
-.modal.result-mark-backdrop{overflow-y:auto;overscroll-behavior:contain}
-.modal.result-mark-backdrop .modal-card.result-mark-modal{margin:auto;overscroll-behavior:contain}
+@media(prefers-reduced-motion:reduce){.result-sheet-card{transition:none}}

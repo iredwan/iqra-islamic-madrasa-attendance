@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261203g';
+  var ASSET_VERSION = '20261204a';
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
@@ -734,6 +734,7 @@
     return TABS.filter(function (tab) { return allowed.indexOf(tab.id) !== -1; });
   }
   function canAccessView(view) {
+    if (view === 'add-mark') view = 'results';   /* নম্বর এন্ট্রি পেজ 'ফলাফল' ট্যাবের সাব-পেজ */
     return visibleTabs().some(function (tab) { return tab.id === view; });
   }
   function externalLinksList() {
@@ -766,6 +767,7 @@
     reports:{ style:'dashboard/reports/reports.css', script:'dashboard/reports/reports.js' },
     students:{ style:'dashboard/students/students.css', script:'dashboard/students/students.js' },
     results:{ style:'dashboard/results/results.css', script:'dashboard/results/results.js', deps:['js/result-calc.js'] },
+    'add-mark':{ style:'dashboard/results/add-mark/add-mark.css', script:'dashboard/results/add-mark/add-mark.js', deps:['js/result-calc.js'] },
     notes:{ style:'dashboard/notes/notes.css', script:'dashboard/notes/notes.js' },
     admin:{ style:'dashboard/admin/admin.css', script:'dashboard/admin/admin.js' }
   };
@@ -934,7 +936,7 @@
   function updateNav() {
     var items = document.querySelectorAll('.drawer-item');
     for (var i = 0; i < items.length; i++) {
-      var on = items[i].getAttribute('data-tab') === S.view;
+      var on = items[i].getAttribute('data-tab') === (S.view === 'add-mark' ? 'results' : S.view);
       items[i].classList.toggle('on', on);
       if (on) items[i].setAttribute('aria-current','page');
       else items[i].removeAttribute('aria-current');
@@ -942,6 +944,7 @@
   }
 
   function viewPath(view) {
+    if (view === 'add-mark') return new URL('dashboard/results/add-mark/', document.baseURI).pathname;
     return new URL('dashboard/' + (view === 'dashboard' ? '' : view + '/'), document.baseURI).pathname;
   }
   function viewFromPath() {
@@ -953,6 +956,7 @@
       return '';
     }
     var candidate = parts[dashboardIndex + 1] || 'dashboard';
+    if (candidate === 'results' && parts[dashboardIndex + 2] === 'add-mark') return 'add-mark';
     if (candidate === 'dashboard' || VIEW_ASSETS[candidate] || VIEWS[candidate]) return candidate;
     return 'dashboard';
   }
@@ -962,7 +966,7 @@
     LS.set('att.view', S.view);
     var path = viewPath(S.view) + location.search;
     if (location.pathname !== path || location.search) {
-      if (replaceRoute) history.replaceState(null, '', path);
+      if (replaceRoute) history.replaceState(history.state, '', path);
       else history.pushState(null, '', path);
     }
     S.rid++;
