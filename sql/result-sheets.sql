@@ -262,7 +262,12 @@ begin
   select count(*)::integer into reading_total
   from public.sessions s
   where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
-    and s.session_date between sh.start_date and sh.end_date;
+    and s.session_date between sh.start_date and sh.end_date
+    and exists (
+      select 1
+      from jsonb_each_text(coalesce(s.para_marks, '{}'::jsonb)) pm(sid, mark)
+      where coalesce(btrim(pm.mark), '') <> ''
+    );
 
   oral_max := 100 - attendance_total - reading_total - sh.behavior_max;
   if oral_max < 0 then raise exception 'উপস্থিতি, পড়া আদায় ও আচরণের যোগফল ১০০ ছাড়িয়েছে'; end if;
@@ -305,6 +310,7 @@ declare
   sh public.result_sheets;
   st public.students;
   session_total integer;
+  reading_total integer;
   oral_max numeric;
 begin
   select * into sh from public.result_sheets where id = new.sheet_id;
@@ -325,7 +331,16 @@ begin
     from public.sessions s
     where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
       and s.session_date between sh.start_date and sh.end_date;
-    oral_max := 100 - session_total - session_total - sh.behavior_max;
+    select count(*)::integer into reading_total
+    from public.sessions s
+    where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
+      and s.session_date between sh.start_date and sh.end_date
+      and exists (
+        select 1
+        from jsonb_each_text(coalesce(s.para_marks, '{}'::jsonb)) pm(sid, mark)
+        where coalesce(btrim(pm.mark), '') <> ''
+      );
+    oral_max := 100 - session_total - reading_total - sh.behavior_max;
     if new.oral < 0 or new.oral > oral_max then
       raise exception 'মৌখিক নম্বর ০ থেকে %s-এর মধ্যে হতে হবে', trim(to_char(oral_max,'FM999999990.99'));
     end if;

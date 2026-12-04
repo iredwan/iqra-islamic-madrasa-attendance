@@ -5,6 +5,29 @@ history.
 
 ## [Unreleased]
 
+### Reading-mark save safeguards
+
+- Stopped silently dropping পড়া (reading) marks at attendance save: marks
+  entered for a student without a presence tick are now reported by name in a
+  warning toast instead of vanishing, and entries belonging to students outside
+  the active list (inactive/removed) are preserved when a session is re-saved
+  so historical reading marks are not erased. This prevents classes from
+  silently losing their reading marks and then under-counting in result sheets.
+
+### Result mark scheme (total 100)
+
+- Rebased the result mark scheme on a fixed 100 total: attendance full marks
+  stay at one mark per held class, reading (পড়া আদায়) full marks now equal
+  the number of classes in which reading numbers were actually given (instead
+  of all held classes), and a student's reading score is the plain sum of the
+  numbers they received (the previous one-mark-per-class cap is gone).
+- The oral (মৌখিক) full marks remain the remainder:
+  100 − attendance full − reading full − behavior full; negative remainders
+  are still rejected. Updated `js/result-calc.js` and the database-side
+  `upsert_result_mark` RPC plus the `result_marks_limits_trg` trigger in
+  `sql/result-sheets.sql` to use the same formula; run the updated SQL file in
+  Supabase to apply it. Already-published sheets keep their stored snapshot.
+
 ### Mark entry sub-page and shell behavior
 
 - Moved oral/behavior mark entry out of the results view into a dedicated

@@ -64,10 +64,26 @@
     return '';
   }
 
-  function readingValue(session, studentId) {
+  function readingMarks(session) {
     var marks = session.para_marks;
-    if (!marks || typeof marks !== 'object') return 0;
-    return numberValue(marks[studentId], 0) || 0;
+    return marks && typeof marks === 'object' ? marks : null;
+  }
+
+  function readingEntry(session, studentId) {
+    var marks = readingMarks(session);
+    if (!marks) return null;
+    var raw = marks[studentId];
+    if (raw == null || String(raw).trim() === '') return null;
+    return numberValue(raw, 0) || 0;
+  }
+
+  function sessionHasReading(session) {
+    var marks = readingMarks(session);
+    if (!marks) return false;
+    return Object.keys(marks).some(function (key) {
+      var raw = marks[key];
+      return raw != null && String(raw).trim() !== '';
+    });
   }
 
   function calculateRow(options) {
@@ -87,12 +103,13 @@
       return Array.isArray(session.present_ids) && session.present_ids.indexOf(student.id) !== -1;
     }).length;
 
-    var readingTotal = studentSessions.length;
-    var readingGot = studentSessions.reduce(function (sum, session) {
-      var value = readingValue(session, student.id);
-      if (value < 0) return sum;
-      return sum + Math.min(value, 1);
-    }, 0);
+    var readingTotal = 0;
+    var readingGot = 0;
+    studentSessions.forEach(function (session) {
+      if (sessionHasReading(session)) readingTotal += 1;
+      var value = readingEntry(session, student.id);
+      if (value != null) readingGot += value > 0 ? value : 0;
+    });
 
     var behaviorMax = numberValue(sheet.behavior_max, 5);
     var oralMax = 100 - attendanceTotal - readingTotal - behaviorMax;

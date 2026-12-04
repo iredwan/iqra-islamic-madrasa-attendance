@@ -926,10 +926,17 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         return sb.from('sessions').insert(p).select().single();
       }
       try {
+        var activeIds = {};
+        students.forEach(function (s) { activeIds[s.id] = true; });
         var paraMarks = {};
-        students.forEach(function (s) {
-          var v = cleanText(A.para[s.id]);
-          if (v && marks[s.id]) paraMarks[s.id] = v;
+        var droppedPara = [];
+        Object.keys(A.para).forEach(function (sid) {
+          var v = cleanText(A.para[sid]);
+          if (!v) return;
+          /* তালিকার বাইরের (নিষ্ক্রিয়/সরানো) শিক্ষার্থীর পুরনো এন্ট্রি অটুট থাকুক — নইলে আবার সেভে ইতিহাস মুছে যায় */
+          if (!activeIds[sid] || marks[sid]) { paraMarks[sid] = v; return; }
+          var st = S.stuMap[sid];
+          droppedPara.push(st ? st.name : sid);
         });
         var row = {
           batch_id: A.batchId, madrasa_id: S.madrasa.id,
@@ -972,6 +979,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         LS.set('att.ustaza', ustaza);
         if (!paraSkipped) LS.del(draftKey(A.batchId, A.date));
         if (paraSkipped) toast('টিক জমা হয়েছে, তবে পড়া আদায় মার্ক সেভ হয়নি। Supabase SQL Editor-এ আপডেটেড স্কিমা চালান।', true);
+        else if (droppedPara.length) toast('টিক জমা হয়েছে ✓ — তবে উপস্থিতি টিক না থাকায় পড়া মার্ক সেভ হয়নি: ' + droppedPara.join(', ') + '। টিক দিয়ে পড়ার মার্ক আবার লিখে জমা দিন।', true);
         else toast('আপনার টিক যোগ হয়েছে ✓');
       } catch (e) {
         toastError(e);
