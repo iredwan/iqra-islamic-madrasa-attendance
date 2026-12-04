@@ -65,49 +65,61 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var details = String(note.details || '');
       if (!details) return;
 
-      /* ফোনে Web Share API: সিস্টেম শেয়ার-শিট থেকে WhatsApp/Messenger-এ সরাসরি অ্যাপে যায়।
-       ফেরত false মানে ফলব্যাক (wa.me / কপি+messenger.com) চালাতে হবে। */
-    async function shareNoteViaSystem(text) {
-      if (navigator.share) {
-        try {
-          await navigator.share({ text: text });
-          return true;
-        } catch (e) {
-          if (e && e.name === 'AbortError') return true;
-        }
+      /* অ্যাপ-স্কিম (whatsapp://, fb-messenger://) দিয়ে সরাসরি অ্যাপে যাওয়া।
+         ১.২ সেকেন্ডে অ্যাপ না খুললে (ইনস্টল নেই/ডেস্কটপ) ওয়েব ফলব্যাক চলে। */
+      function openAppOrFallback(schemeUrl, fallback) {
+        var opened = false;
+        function markOpened() { opened = true; }
+        document.addEventListener('visibilitychange', markOpened, { once: true });
+        window.addEventListener('pagehide', markOpened, { once: true });
+        location.href = schemeUrl;
+        setTimeout(function () {
+          document.removeEventListener('visibilitychange', markOpened);
+          window.removeEventListener('pagehide', markOpened);
+          if (!opened && !document.hidden) fallback();
+        }, 1200);
       }
-      return false;
-    }
 
-    var whatsappBtn = h('button', {
+      var whatsappBtn = h('button', {
         type:'button', class:'note-share-option whatsapp',
-        onclick:async function () {
+        onclick:function () {
           closeSheet();
-          if (await shareNoteViaSystem(details)) return;
-          window.open('https://wa.me/?text=' + encodeURIComponent(details), '_blank', 'noopener,noreferrer');
+          openAppOrFallback('whatsapp://send?text=' + encodeURIComponent(details), function () {
+            window.open('https://wa.me/?text=' + encodeURIComponent(details), '_blank', 'noopener,noreferrer');
+          });
         }
       },
         h('span', { class:'note-share-icon' },
           h('img', { src:'assets/icons/whatsapp.png', alt:'', 'aria-hidden':'true' })),
         h('span', {},
           h('strong', { text:'WhatsApp' }),
-          h('small', { text:'চ্যাট লিস্ট থেকে কোথায় পাঠাবেন বেছে নিন' })));
+          h('small', { text:'সরাসরি WhatsApp অ্যাপ খুলবে' })));
 
       var messengerBtn = h('button', {
         type:'button', class:'note-share-option messenger',
-        onclick:async function () {
+        onclick:function () {
           closeSheet();
-          if (await shareNoteViaSystem(details)) return;
-          window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
           copyText(details);
-          toast('Messengerে বিস্তারিত পাঠাতে পেস্ট করুন');
+          toast('বিস্তারিত কপি হয়েছে — Messengerে পেস্ট করুন');
+          var link = encodeURIComponent(location.href);
+          var webFallback = encodeURIComponent('https://www.messenger.com/');
+          if (/Android/i.test(navigator.userAgent)) {
+            /* Android intent URL: Messenger অ্যাপ সরাসরি খোলে; ইনস্টল না থাকলে
+               Chrome নিজেই S.browser_fallback_url খোলে। */
+            location.href = 'intent://share/?link=' + link +
+              '#Intent;scheme=fb-messenger;package=com.facebook.orca;S.browser_fallback_url=' + webFallback + ';end';
+          } else {
+            openAppOrFallback('fb-messenger://share?link=' + link, function () {
+              window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
+            });
+          }
         }
       },
         h('span', { class:'note-share-icon' },
           h('img', { src:'assets/icons/messenger-logo.png', alt:'', 'aria-hidden':'true' })),
         h('span', {},
           h('strong', { text:'Messenger' }),
-          h('small', { text:'সিস্টেমের অ্যাপ ও চ্যাট লিস্ট খুলবে' })));
+          h('small', { text:'সরাসরি Messenger অ্যাপ খুলবে' })));
 
       openSheet('নোট শেয়ার করুন', h('div', { class:'note-share-options' },
         h('p', { class:'note-share-hint', text:'শুধু নোটের বিস্তারিত পাঠানো হবে; টাইটেল যাবে না।' }),
