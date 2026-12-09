@@ -9,7 +9,7 @@
     url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
     key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
   };
-  var ASSET_VERSION = '20261210e';
+  var ASSET_VERSION = '20261210f';
 
   /* ============ App-open intro ============ */
   /* প্রতিটি পেজে প্রথমবার প্রবেশে .stage প্রিমিয়াম লোগো ইন্ট্রো একবার চলে
@@ -229,6 +229,20 @@
       drop.forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) {}
     studentInflight = {};
+  }
+  /* Supabase signOut() নেটওয়ার্ক কল ব্যর্থ হলে (অফলাইন/দুর্বল নেট/সার্ভার এরর)
+     লোকাল সেশন localStorage-এ থেকে যায় — ফলে লগইন পেজ ও ল্যান্ডিং সেটা দেখে
+     আবার ড্যাশবোর্ডে পাঠায় এবং লগআউট কাজ করে না বলে মনে হয়। তাই লগআউটে
+     সেশন কীগুলো নিজে থেকেই মুছে ফেলা হয়। */
+  function purgeAuthTokens() {
+    try {
+      var drop = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) drop.push(k);
+      }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
   }
   function replaceStudentBatch(batchId, rows) {
     S.students = S.students.filter(function (s) { return s.batch_id !== batchId; }).concat(rows || []);
@@ -1256,6 +1270,7 @@
   async function logout() {
     S.user = null;
     try { await sb.auth.signOut(); } catch (e) {}
+    purgeAuthTokens();
     S.memberships = [];
     S.members = [];
     S.madrasa = null;

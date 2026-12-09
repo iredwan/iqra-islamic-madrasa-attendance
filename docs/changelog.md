@@ -5,6 +5,17 @@ history.
 
 ## [Unreleased]
 
+### Reliable logout
+
+- Logout now force-clears the Supabase session keys (`sb-…-auth-token*`) from
+  `localStorage` (`purgeAuthTokens` in `js/main.js`) right after
+  `auth.signOut()`. The pinned supabase-js 2.45.4 only removes the local
+  session when its `/logout` network call succeeds (or 401/404s) — offline or
+  flaky-network sign-outs kept the stored session, so the login page's
+  `getSession()` and the landing page's signed-in redirect bounced the user
+  straight back into the dashboard and logout appeared broken. `main.js`
+  asset version bumped to `20261210f` across all app and auth pages.
+
 ### App-open logo intro
 
 - Each browser session opens once with a cinematic premium logo intro
