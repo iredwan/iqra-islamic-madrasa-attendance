@@ -91,7 +91,7 @@ body{margin:0;color:var(--public-text);background:var(--public-bg);font-family:A
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media print{
-  .brand-link,.toolbar-actions,.result-modal-backdrop,.site-footer,.search-box{display:none!important}
+  .stage,.splash,.brand-link,.toolbar-actions,.result-modal-backdrop,.site-footer,.search-box{display:none!important}
   .site-header{padding:10px 0 20px;background:#16668f!important;color:#fff}
   .main-wrap{margin-top:0}
   .public-stats{break-inside:avoid}.podium-section{break-inside:avoid}

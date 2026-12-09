@@ -15,14 +15,10 @@
 .result-badge.draft{background:var(--surface-2);color:var(--ink-soft)}
 .result-badge.published{background:#dff3ec;color:#1b6b58}
 .result-form{display:grid;gap:12px}
-.result-batch-checks,.result-student-checks{display:grid;gap:7px;max-height:240px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px}
+.result-batch-checks{display:grid;gap:7px;max-height:240px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px}
 .result-check-row{display:flex;align-items:center;gap:9px;min-height:44px;padding:7px 9px;border-radius:9px;background:var(--surface-2);cursor:pointer}
 .result-check-row input{width:18px;height:18px;accent-color:var(--brand)}
 .result-check-row span{flex:1}
 .result-check-row small{color:var(--ink-soft)}
-.result-student-head{display:flex;align-items:center;gap:10px}
-.result-student-head .field-label{margin-right:auto}
-.result-student-count{color:var(--ink-soft)}
-.result-link-btn{min-height:36px;padding:0 6px;border:0;background:none;color:var(--brand);font-weight:600;cursor:pointer}
-.result-link-btn:disabled{opacity:.45;cursor:not-allowed}
+.result-batch-note{margin:0;color:var(--ink-soft);font-size:.85rem}
 @media(prefers-reduced-motion:reduce){.result-sheet-card{transition:none}}

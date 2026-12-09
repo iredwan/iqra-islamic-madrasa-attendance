@@ -79,15 +79,18 @@ behavior changes, exercise the affected path in a browser and check:
 
 - The browser console and network panel for errors or failed required assets.
 - Login/setup, relevant roles, and the changed attendance/report/student flow.
+- For auth/landing changes, verify that a signed-in visit to `/login/`,
+  `/register/`, or the landing root lands directly on `/dashboard/` with no
+  login-page flash, and that a signed-out visit still reveals the login form
+  (and keeps share/referral links working).
 - For student-list changes, verify batch filtering and contact links, ustaza
   add access, admin-only batch editing/student edit-remove, and marketing-leader
   read-only access to the Students route.
 - For role-navigation changes, verify ustaza access to Overview and Reports,
   while marketing leaders remain restricted to the Students route.
-- For shell/touch changes, verify sidebar drawer scrolling and the
-  pull-to-refresh rules: refresh only from a touch that starts in the top
-  third of the screen with at least a one-inch straight-down pull, and never
-  inside the drawer, sheet, or modal overlays.
+- For shell/touch changes, verify sidebar drawer scrolling and that page
+  refresh uses the browser's default pull-to-refresh with no custom reload
+  gesture anywhere in the app.
 - Data loading and saves against a permitted non-production Supabase
   environment when backend behavior changed.
 - Small/mobile and wider viewport layouts, keyboard operation, and focus states.

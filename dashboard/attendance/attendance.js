@@ -587,7 +587,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (A.date > S.today) A.date = S.today;
     var ctxToken = 0;
 
-    main.appendChild(band('হাজিরা নিন',
+    var scroller = h('div', { class:'att-scroll' });
+    scroller.appendChild(band('হাজিরা নিন',
       h('label', { class:'field-label', text:'ব্যাচ' }),
       batchSelect(A.batchId, function (v) { A.batchId = v; LS.set('att.batch', v); go(); }),
       h('button', { type:'button', class:'btn ghost small', style:'margin-top:10px', onclick: function () { openLinkAttendanceSheet(); } }, ico('link'), 'লিংক দিয়ে হাজিরা'),
@@ -661,6 +662,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       h('span', { text: 'আপনি কি পড়ার মার্ক যুক্ত করতে চান?' }));
     var totalCountEl = h('span', { class:'count', text:'0' });
     var resultEl = h('div');
+    var actionBarRow = h('div', { class:'btn-row end' });
+    var actionBar = h('div', { class:'att-actions', hidden:'' }, actionBarRow);
 
     var card = h('section', { class:'card', style:'margin-top:16px' },
       h('div', { class:'section' },
@@ -680,16 +683,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         h('div', { class:'attendance-search' },
           h('label', { class:'field-label', text:'স্টুডেন্ট খুঁজুন' }),
           attendanceSearchInput),
-        listEl,
-        h('button', { type:'button', class:'btn ghost block', style:'margin-top:6px', onclick: function () {
-          ensureViewAssets('students').then(function () {
-            openStudentForm(A.batchId, null, function () { fillList(); fillResult(); });
-          }).catch(function (e) { toastError(e); });
-        } }, ico('plus'), 'নতুন স্টুডেন্ট যুক্ত করুন')),
+        listEl),
       h('div', { class:'section' },
         h('div', { class:'section-head' }, h('h2', { text:'মিলিত উপস্থিত তালিকা' })),
         resultEl));
-    main.appendChild(h('div', { class:'content' }, card));
+    scroller.appendChild(h('div', { class:'content' }, card));
+    main.appendChild(scroller);
+    main.appendChild(actionBar);
+    document.body.classList.add('att-locked');
 
     function activeStudents() { return studentsOf(A.batchId, true); }
     function myCount() { return activeStudents().filter(function (s) { return A.myMarks[s.id]; }).length; }
@@ -745,7 +746,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (A.dirty) { cls='dirty'; text='আপনার টিক / পড়া মার্ক এখনো জমা হয়নি। নিচের "জমা দিন" বোতামে চাপলে সেভ হবে — অন্যের টিক অটুট থাকবে।'; }
       else if (A.existing) { cls='ok'; text='এই তারিখের রিপোর্ট আছে (শেষ আপডেট ' + bnDigits(fmtTime(A.existing.updated_at || A.existing.created_at)) + ')'; }
       else { cls='new'; text='এই তারিখের রিপোর্ট এখনো তৈরি হয়নি।'; }
-      statusEl.appendChild(h('div', { class:'status ' + cls, text: text }));
+      statusEl.appendChild(h('div', { class:'status ' + cls }, h('span', { class:'status-text', text: text })));
     }
 
     function fillSummary() {
@@ -890,7 +891,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           });
         copyText(buildCopyText(A.date, currentUstazaName(), batchName(A.batchId), myNames));
       } }, ico('copy'), 'কপি করুন');
-      resultEl.appendChild(h('div', { class:'btn-row end' }, submitBtn, copyBtn));
+      actionBar.hidden = false;
+      actionBarRow.textContent = '';
+      actionBarRow.appendChild(submitBtn);
+      actionBarRow.appendChild(copyBtn);
     }
 
     async function submit() {

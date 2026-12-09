@@ -4,7 +4,7 @@
 .result-badge.draft{background:var(--surface-2);color:var(--ink-soft)}
 .result-badge.published{background:#dff3ec;color:#1b6b58}
 .result-form{display:grid;gap:12px}
-.result-editor{max-width:980px;margin:auto;padding:0 10px 20px}
+.result-editor{max-width:980px;margin:auto;padding:0 10px calc(84px + env(safe-area-inset-bottom,0px))}
 .result-status-line{display:flex;align-items:center;gap:10px;margin:10px 0px;color:var(--ink-soft)}
 .result-live-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .result-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:72px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:center}
@@ -47,7 +47,10 @@
 .result-row-btn.ghost:hover{filter:brightness(.96)}
 .result-row-btn.neutral{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
 .result-row-btn.neutral:hover{filter:brightness(.98)}
-.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;gap:8px;margin-top:12px;padding:10px 2px}
+/* অ্যাকশন বাটনগুলো স্ক্রল হোক বা না হোক — স্ক্রিনের একদম নিচে ফিক্সড থাকবে */
+.result-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0 auto;background:var(--bg);padding:10px max(10px,calc((100% - 640px)/2 + 10px)) calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);box-shadow:0 -8px 16px rgba(12,39,51,.06)}
+/* বাটনগুলো ডানে সারিবদ্ধ থাকবে; বেশি হলে বারের ভেতরে আড়াআড়ি স্ক্রল করা যাবে */
+.result-actions>:first-child{margin-inline-start:auto}
 @media(max-width:639px){
   .result-actions{gap:6px}
   .result-actions .btn{width:44px;height:44px;min-height:44px;padding:0;gap:0;font-size:0;justify-content:center}
@@ -120,8 +123,5 @@
 }
 @media(prefers-reduced-motion:reduce){.result-mark-row{transition:none}}
 
-/* মোবাইলে নম্বর-মডালে ইনপুট/স্ক্রল করার সময় ব্রাউজারের pull-to-refresh যেন পেজ রিলোড না করে */
-html:has(.modal.result-mark-backdrop.open),
-html:has(.modal.result-mark-backdrop.open) body{overscroll-behavior:none}
-.modal.result-mark-backdrop{overflow-y:auto;overscroll-behavior:contain}
-.modal.result-mark-backdrop .modal-card.result-mark-modal{margin:auto;overscroll-behavior:contain}
+.modal.result-mark-backdrop{overflow-y:auto}
+.modal.result-mark-backdrop .modal-card.result-mark-modal{margin:auto}

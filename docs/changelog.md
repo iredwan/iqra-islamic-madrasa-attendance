@@ -5,6 +5,68 @@ history.
 
 ## [Unreleased]
 
+### App-open logo intro
+
+- Each browser session opens once with a cinematic premium logo intro
+  (`css/base/intro.css` + `js/intro.js`): particles drift and burst on a
+  canvas, the logo circle is drawn in, shockwaves ring the logo, a gradient
+  ring spins with the logo floating in a pointer-driven 3D tilt, a shine
+  sweeps across it, a progress bar   fills (~3.4s entrance), and the tagline
+  "অনলাইনে কুরআন শেখার বিশ্বস্ত প্ল্যাটফর্ম" rises in large type below the
+  logo. Dashboard and auth pages keep the intro's ambient
+  loop until content is ready and then fade the stage out over the rendered
+  content; the landing and public results pages dismiss it automatically
+  after the entrance. A `sessionStorage` marker (`iim.intro`) — written by
+  the intro engine the moment the premium intro starts (and by the app/auth
+  shells' inline head scripts at parse time), read by the inline head script
+  before first paint, so a stale cached `main.js` cannot replay it — makes
+  every later load in the same
+  tab show the plain light loading splash instead — logo pulse plus spinner,
+  as before — and the landing/public-results pages skip the overlay
+  entirely. The landing redirect itself never touches the marker, so the
+  intro plays exactly once per session, on whichever page the session first
+  renders it. `prefers-reduced-motion` users get a near-instant
+  reveal. Splash styles live in the new shared `css/base/intro.css`
+  (removed from `css/main.css`), and the results print stylesheet hides
+  both overlays.
+
+### Direct entry for signed-in users
+
+- Signed-in visits no longer flash the login page: `/login/` and
+  `/register/` keep their form hidden behind the splash until the session
+  check completes, then go straight to `/dashboard/`; logged-out visits
+  reveal the form (an inline shell timeout reveals it as a safety net).
+- The public landing root now sends signed-in visitors straight to
+  `/dashboard/` via an inline `localStorage` session peek — no Supabase
+  bundle on the landing page, and share/referral links (`?link=`, `#link=`,
+  `?ref=`) are excluded.
+- Cache versions for `js/main.js` and `css/base/reset.css` bumped across all
+  route shells.
+
+### Default pull-to-refresh
+
+- Removed the custom pull-to-refresh system: `js/main.js` no longer reloads
+  the page on a top-third pull-down, the root `overscroll-behavior:none`
+  ban is gone so the browser's native pull-to-refresh works as the default,
+  and the results mark-entry modal no longer intercepts touches to block
+  the gesture. The mark-entry modal keeps its scrollable backdrop layout.
+
+### Batch-based result sheets
+
+- Result sheets are now created by picking batches only; the individual
+  student picker is gone and every active student of the picked batches is
+  added automatically. The picked batch ids are stored in the new
+  `result_sheets.batch_ids` column, and a new `sync_result_sheet_students`
+  RPC (run by `sql/result-sheets.sql`, callable by admins and ustazas)
+  re-adds newly enrolled active students of those batches every time a
+  sheet opens, so mid-exam additions join draft sheets on their own.
+  Old sheets backfill their batch ids from their existing students.
+- Students already in a sheet keep their rows and marks even if they leave
+  the batch. A student added after publishing does not appear in the
+  published result — the stored snapshot is untouched; unpublish the sheet,
+  enter the student's marks, and publish again to include them. The editor
+  still shows such students as pending on published sheets.
+
 ### Reading-mark save safeguards
 
 - Stopped silently dropping পড়া (reading) marks at attendance save: marks

@@ -13,7 +13,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       .slice(0, 70);
     return base || ('exam-' + Date.now().toString(36));
   }
-  function bn(value) { return calc.bnDigits(value); }
   function viewResults(main, token) {
     var state = { sheets: [] };
     var body = null;
@@ -106,54 +105,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var end = h('input', { type:'date', class:'text-input' });
       var behavior = h('input', { type:'number', class:'text-input', min:'0', max:'100', step:'0.5', value:'5' });
       var batchChecks = h('div', { class:'result-batch-checks' });
-      var studentWrap = h('div', { class:'result-student-checks' });
-      var studentCount = h('small', { class:'result-student-count', 'aria-live':'polite' });
-      var toggleAll = h('button', { type:'button', class:'result-link-btn' });
-      function studentBoxes() { return Array.from(studentWrap.querySelectorAll('input[type="checkbox"]')); }
-      function syncStudents() {
-        var boxes = studentBoxes();
-        var on = boxes.filter(function (x) { return x.checked; }).length;
-        studentCount.textContent = bn(on) + '/' + bn(boxes.length) + ' জন বাছাই';
-        toggleAll.textContent = boxes.length && on === boxes.length ? 'সব বাদ দিন' : 'সব বাছুন';
-        toggleAll.disabled = !boxes.length;
-      }
-      studentWrap.addEventListener('change', syncStudents);
-      toggleAll.addEventListener('click', function () {
-        var boxes = studentBoxes();
-        var all = boxes.every(function (x) { return x.checked; });
-        boxes.forEach(function (x) { x.checked = !all; });
-        syncStudents();
-      });
-
-      function renderStudents() {
-        studentWrap.textContent = '';
-        var selectedBatches = Array.from(batchChecks.querySelectorAll('input:checked')).map(function (x) { return x.value; });
-        var students = S.students.filter(function (s) {
-          return s.is_active && selectedBatches.indexOf(s.batch_id) !== -1;
-        }).sort(function (a, b) {
-          var batchCompare = batchName(a.batch_id).localeCompare(batchName(b.batch_id), 'bn');
-          return batchCompare || calc.naturalRoll(a.roll, b.roll) || String(a.name).localeCompare(String(b.name), 'bn');
-        });
-        if (!students.length) {
-          studentWrap.appendChild(h('div', { class:'muted-box', text:'শিক্ষার্থী পাওয়া যায়নি।' }));
-          syncStudents();
-          return;
-        }
-        students.forEach(function (student) {
-          var check = h('input', { type:'checkbox', value:student.id, checked:true });
-          studentWrap.appendChild(h('label', { class:'result-check-row' },
-            check, h('span', { text:student.name + ' · রোল ' + bn(student.roll) }),
-            h('small', { text:batchName(student.batch_id) })));
-        });
-        syncStudents();
-      }
 
       S.batches.forEach(function (batch) {
         var check = h('input', { type:'checkbox', value:batch.id, checked:true });
-        check.addEventListener('change', renderStudents);
         batchChecks.appendChild(h('label', { class:'result-check-row' }, check, h('span', { text:batch.name })));
       });
-      renderStudents();
 
       var form = h('form', { class:'result-form' },
         h('label', { class:'field-label', text:'পরীক্ষার নাম' }, name),
@@ -163,8 +119,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         h('label', { class:'field-label', text:'আচরণের পূর্ণমান' }, behavior),
         h('div', { class:'field-label', text:'শিক্ষার্থী ব্যাচ' }),
         batchChecks,
-        h('div', { class:'result-student-head' }, h('span', { class:'field-label', text:'অংশগ্রহণকারী শিক্ষার্থী' }), studentCount, toggleAll),
-        studentWrap,
+        h('p', { class:'result-batch-note', text:'নির্বাচিত ব্যাচের সব সক্রিয় শিক্ষার্থী শিটে যুক্ত হবে; পরে ব্যাচে নতুন শিক্ষার্থী যোগ হলে সে-ও এই শিটে যুক্ত হয়ে যাবে।' }),
         h('button', { type:'submit', class:'btn', text:'শিট তৈরি করো' }));
 
       form.addEventListener('submit', async function (event) {
@@ -175,8 +130,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var error = calc.validateSheet(sheet);
         if (!examName) error = 'পরীক্ষার নাম দিন';
         if (error) { toast(error, true); return; }
-        var studentIds = Array.from(studentWrap.querySelectorAll('input:checked')).map(function (x) { return x.value; });
-        if (!studentIds.length) { toast('কমপক্ষে একজন শিক্ষার্থী বাছুন', true); return; }
+        var selectedBatches = Array.from(batchChecks.querySelectorAll('input:checked')).map(function (x) { return x.value; });
+        if (!selectedBatches.length) { toast('কমপক্ষে একটি ব্যাচ বাছুন', true); return; }
+        var batchSet = {};
+        selectedBatches.forEach(function (id) { batchSet[id] = true; });
+        var studentIds = S.students.filter(function (s) {
+          return s.is_active && batchSet[s.batch_id];
+        }).map(function (s) { return s.id; });
         var submit = form.querySelector('button[type="submit"]');
         submit.disabled = true;
         try {
@@ -184,6 +144,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           var insert = await sb.from('result_sheets').insert({
             madrasa_id:S.madrasa.id, name:examName, slug:slug,
             start_date:start.value, end_date:end.value, behavior_max:behaviorMax,
+            batch_ids:selectedBatches,
             status:'draft', created_by:S.user.id
           }).select().single();
           if (insert.error) {
@@ -191,14 +152,17 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
               insert = await sb.from('result_sheets').insert({
                 madrasa_id:S.madrasa.id, name:examName, slug:slug + '-' + Date.now().toString(36),
                 start_date:start.value, end_date:end.value, behavior_max:behaviorMax,
+                batch_ids:selectedBatches,
                 status:'draft', created_by:S.user.id
               }).select().single();
             }
           }
           if (insert.error) throw insert.error;
-          var joins = studentIds.map(function (studentId) { return { sheet_id:insert.data.id, student_id:studentId }; });
-          var joinRequest = await sb.from('result_sheet_students').insert(joins);
-          if (joinRequest.error) throw joinRequest.error;
+          if (studentIds.length) {
+            var joins = studentIds.map(function (studentId) { return { sheet_id:insert.data.id, student_id:studentId }; });
+            var joinRequest = await sb.from('result_sheet_students').insert(joins);
+            if (joinRequest.error) throw joinRequest.error;
+          }
           closeSheet();
           toast('রেজাল্ট শিট তৈরি হয়েছে');
           openSheetPage(insert.data);

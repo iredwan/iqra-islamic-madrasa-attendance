@@ -62,7 +62,8 @@ create table if not exists public.result_sheets (
 alter table public.result_sheets
   add column if not exists snapshot jsonb,
   add column if not exists published_at timestamptz,
-  add column if not exists updated_at timestamptz not null default now();
+  add column if not exists updated_at timestamptz not null default now(),
+  add column if not exists batch_ids uuid[] not null default '{}';
 
 create table if not exists public.result_sheet_students (
   sheet_id    uuid not null references public.result_sheets(id) on delete cascade,
@@ -353,6 +354,49 @@ drop trigger if exists result_marks_limits_trg on public.result_marks;
 create trigger result_marks_limits_trg
   before insert or update on public.result_marks
   for each row execute function public.validate_result_mark_limits();
+
+-- শিটের ব্যাচগুলোর সক্রিয় শিক্ষার্থী যারা এখনো শিটে নেই তাদের যোগ করে।
+-- প্রকাশিত শিটের স্ন্যাপশট এতে বদলায় না — নতুন শিক্ষার্থী দেখাতে হলে
+-- শিট আনপাবলিশ করে নম্বর দিয়ে আবার প্রকাশ করতে হয়।
+create or replace function public.sync_result_sheet_students(p_sheet_id uuid)
+returns integer language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  sh public.result_sheets;
+  added integer := 0;
+begin
+  select * into sh from public.result_sheets where id = p_sheet_id;
+  if sh.id is null then raise exception 'রেজাল্ট শিট পাওয়া যায়নি'; end if;
+  if not public.is_staff(sh.madrasa_id) then raise exception 'রেজাল্ট শিট আপডেট করার অনুমতি নেই'; end if;
+
+  -- পুরনো শিটে batch_ids খালি থাকলে বর্তমান শিক্ষার্থীদের ব্যাচ থেকে সেট হয়
+  if sh.batch_ids is null or coalesce(array_length(sh.batch_ids, 1), 0) = 0 then
+    update public.result_sheets s2
+      set batch_ids = sub.batches
+    from (
+      select array_agg(distinct st.batch_id) as batches
+      from public.result_sheet_students rs
+      join public.students st on st.id = rs.student_id
+      where rs.sheet_id = sh.id
+    ) sub
+    where s2.id = sh.id and sub.batches is not null;
+    select * into sh from public.result_sheets where id = p_sheet_id;
+  end if;
+
+  insert into public.result_sheet_students (sheet_id, student_id)
+  select sh.id, s.id
+  from public.students s
+  where s.madrasa_id = sh.madrasa_id
+    and s.is_active
+    and s.batch_id = any(sh.batch_ids)
+  on conflict (sheet_id, student_id) do nothing;
+
+  get diagnostics added = row_count;
+  return added;
+end $$;
+
+grant execute on function public.sync_result_sheet_students(uuid) to authenticated;
 
 create or replace function public.publish_result_sheet(
   p_sheet_id uuid,

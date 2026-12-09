@@ -25,7 +25,8 @@
 .mark-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;margin-left:8px;padding:4px 10px 5px;border-radius:999px;background:linear-gradient(135deg,var(--lock),#0a886d);color:#fff;font-size:.72rem;font-weight:700;letter-spacing:0;white-space:nowrap;vertical-align:2px;box-shadow:0 4px 12px rgba(15,122,99,.18);line-height:1.2;border:1px solid rgba(255,255,255,.18)}
 .mark-badge svg{width:11px;height:11px;flex:0 0 auto}
 .attendance-search{margin-top:10px;margin-bottom:14px}
-.status{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border-radius:12px;font-size:.92rem;font-weight:500}
+.status{display:flex;align-items:center;gap:8px;min-height:67px;margin:0 0 14px;padding:10px 12px;border-radius:12px;font-size:.92rem;font-weight:500;overflow-wrap:anywhere}
+.status-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .status.ok{background:var(--good-soft);color:var(--good)}
 .status.dirty{background:var(--warn-soft);color:var(--warn)}
 .status.new{background:var(--surface-2);color:var(--ink-soft)}
@@ -67,3 +68,17 @@
 .link-ok .ok-circle svg{width:38px;height:38px}
 .link-status-line{font-size:.95rem;color:var(--ink);margin:0 0 6px}
 .link-status-line b{color:var(--ink)}
+
+/* হাজিরা ভিউ: পেজ স্ক্রল বন্ধ — লিস্ট নিজের এলাকায় স্ক্রল করে,
+   কার্ড ও নিচের বাটন-বার একই প্যানেলের মতো জোড়া থাকে */
+body.att-locked{overflow:hidden}
+body.att-locked #app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+body.att-locked .topbar{flex:0 0 auto}
+body.att-locked #app > main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.att-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.att-scroll::-webkit-scrollbar{display:none}
+.att-scroll > .content{min-height:100%;display:flex;flex-direction:column}
+.att-scroll .card{flex:1 1 auto;margin-bottom:0;display:flex;flex-direction:column;border-bottom:0;border-radius:18px 18px 0 0}
+.att-scroll .card > .section{min-width:0}
+.att-actions{flex:0 0 auto;margin:0 12px calc(12px + env(safe-area-inset-bottom,0px));padding:10px 16px;background:var(--surface);border:1px solid var(--line);border-radius:0 0 18px 18px;box-shadow:0 6px 20px rgba(12,39,51,.12)}
+.att-actions .btn-row{margin-top:0}

@@ -52,10 +52,22 @@ current app. Do not create them simply to match a generic scaffold.
 
 1. `index.html` loads Bootstrap assets and `js/landing.js` for the public
    course landing page. Legacy attendance-share hashes are converted to
-   `/dashboard/attendance/?link=...`.
+   `/dashboard/attendance/?link=...`. An inline head script peeks the
+   Supabase session marker in `localStorage` (without loading Supabase) and
+   sends signed-in visitors straight to `/dashboard/`; share and referral
+   links (`?link=`, `#link=`, `?ref=`) are excluded from that redirect.
 2. The dashboard and feature route shells and the auth route pages load the
    Supabase JavaScript UMD bundle from jsDelivr, then `js/auth.js`, then
-   `js/main.js`. The auth script defines its factory before `main.js` creates
+   `js/main.js`. Every page (including the landing and public results pages)
+   also loads `css/base/intro.css` and `js/intro.js`. An inline head script
+   reads the `sessionStorage` intro marker: the first load of a session
+   opens with the cinematic `.stage` logo intro (canvas particles, drawn
+   circle, spinning ring, pointer 3D tilt — engine `js/intro.js`) that
+   `main.js` holds until content is ready and then fades out, while static
+   pages dismiss it after the entrance; every later load in the same tab
+   renders the plain light loading splash (`.splash`, `intro-seen` variant)
+   or no overlay at all on static pages. The auth script defines its factory
+   before `main.js` creates
    it with app dependencies. Feature scripts are no longer loaded by the
    shells: `main.js` keeps a `VIEW_ASSETS` registry of each view's
    `dashboard/<feature>/<feature>.css` and `<feature>.js` (plus
@@ -72,22 +84,29 @@ current app. Do not create them simply to match a generic scaffold.
    `/dashboard/`; navigation updates browser history without hash routes.
    Unauthenticated visits redirect to `/login/`; successful login opens
    `/dashboard/`; `/login/` and `/register/` resolve directly to their
-   directory-index pages on static hosting. The app shells provide the shared
+   directory-index pages on static hosting. On the auth pages the form stays
+   hidden behind the splash until the session check completes: signed-in
+   visits go straight to `/dashboard/` with no login flash, and logged-out
+   visits reveal the form (an inline timeout in each shell reveals it as a
+   safety net if scripts stall). The app shells provide the shared
    overlay, confirmation, and toast containers. The sidebar drawer lists the
-   role-filtered views followed by the role-limited external quick links from
-   the shared `externalLinksList()` helper, and scrolls within its own fixed
-   container with a sticky header. Custom pull-to-refresh reloads the page
-   only when a touch starts in the top third of the viewport and pulls at
-   least one inch straight down; gestures started anywhere else, sideways
-   pulls, or touches inside the drawer, sheet, or modal overlays never
-   refresh, and native browser pull-to-refresh is disabled via
-   `overscroll-behavior:none` on the root element.
+    role-filtered views followed by the role-limited external quick links from
+    the shared `externalLinksList()` helper, and scrolls within its own fixed
+    container with a sticky header. Page refresh uses the browser's default
+    pull-to-refresh; the app adds no custom reload gesture and does not
+    disable the native one.
 4. The app uses Supabase authentication and accesses madrasa, membership,
    batch, student, attendance-session, and attendance-link data. Some
    operations use Supabase RPC functions defined in the schema.
    The result system uses additive result-sheet tables and the shared
    `js/result-calc.js` calculation helpers. `/dashboard/results/` is the
-   sheet list where admins create sheets; opening a sheet navigates to the
+   sheet list where admins create sheets by picking batches only; every
+   active student of the picked batches joins the sheet, the picked batch
+   ids are stored on `result_sheets.batch_ids`, and the
+   `sync_result_sheet_students` RPC re-adds newly enrolled active students
+   of those batches each time the sheet opens. Students removed from a
+   batch keep their stored sheet rows and marks. Opening a sheet navigates
+   to the
    mark-entry sub-page `/dashboard/results/add-mark/?sheet=<id>`. Its back
    button returns through browser history when the sheet was opened from the
    list (tracked via `history.state`), otherwise it replaces the route back
