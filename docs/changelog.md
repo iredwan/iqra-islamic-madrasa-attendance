@@ -5,6 +5,13 @@ history.
 
 ## [Unreleased]
 
+### Intro animation covers the mobile bottom buttons
+
+- `css/base/intro.css`: `.stage` z-index raised from 400 to 3000 so the
+  fullscreen intro appears above the mobile bottom nav (`.mobile-bottom-nav`,
+  z-index 1030 — its two buttons হাদিয়া / ফ্রি কোর্স) and any other fixed
+  header/floating element. Intro CSS version bumped to `20261222b` in all shells.
+
 ### Notification system: event-based recipients and exact-page navigation
 
 - `sql/notifications.sql`: `notifications.user_ids uuid[]` added for targeted

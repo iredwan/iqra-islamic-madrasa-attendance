@@ -26,7 +26,7 @@
 /* ---------- প্রিমিয়াম ইন্ট্রো স্টেজ (.stage — সেশনে প্রথমবার) ---------- */
 /* ডিফল্টে লুকানো — js/intro.js চিহ্ন না থাকলে .on যোগ করে দেখায় ও ইঞ্জিন চালায় */
 .stage{--s1:#10dfff;--s2:#fff;--t:#dff8ff;--st:radial-gradient(ellipse at 50% 50%,#04182c 0%,#020b16 50%,#000 100%);--vig:rgba(0,0,0,.7);--gl:rgba(16,223,255,.4);--gl2:rgba(16,223,255,.07);--sh:rgba(120,235,255,.8);--grain:.07;--bar:rgba(255,255,255,.07);
-  position:fixed;inset:0;z-index:400;display:none;place-items:center;align-content:center;row-gap:22px;overflow:hidden;background:var(--st);perspective:900px;animation:intro-safety-exit .5s ease 9s forwards}
+  position:fixed;inset:0;z-index:3000;display:none;place-items:center;align-content:center;row-gap:22px;overflow:hidden;background:var(--st);perspective:900px;animation:intro-safety-exit .5s ease 9s forwards}
 .stage.on{display:grid}
 html.intro-arm .stage{display:grid}
 @media(prefers-color-scheme:light){.stage{--s1:#0aa6d6;--s2:#0b5d8a;--t:#06364f;--st:radial-gradient(ellipse at 50% 45%,#fff 0%,#eef9ff 55%,#d3ecf9 100%);--vig:rgba(110,165,195,.28);--gl:rgba(16,190,235,.38);--gl2:rgba(16,190,235,.07);--sh:rgba(16,150,200,.7);--grain:.035;--bar:rgba(10,80,120,.12)}}
