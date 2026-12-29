@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="bn" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>মার্কেটিং মেম্বার রেজিস্ট্রেশন | ইক্বরা ইসলামিক মাদরাসা (IIM)</title>
+  <meta name="description" content="ইক্বরা ইসলামিক মাদরাসার মার্কেটিং মেম্বার হিসেবে রেজিস্ট্রেশন করুন">
+  <meta name="theme-color" content="#07151d">
+  <meta name="color-scheme" content="only dark">
+  <meta name="darkreader-lock">
+  <link rel="icon" type="image/png" href="../assets/images/logo/Logo.png">
+  <link rel="preload" href="../assets/fonts/HindSiliguri-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/HindSiliguri-300-Latin.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- প্রজেক্টের রিইউজেবল অ্যাসেট ও ফর্ম-ফিল্ড স্টাইল (Bootstrap + landing.css) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/css/intlTelInput.min.css">
+  <link rel="stylesheet" href="../css/base/tokens.css?v=20261222k">
+  <link rel="stylesheet" href="../css/landing.css?v=20261222f">
+  <link rel="stylesheet" href="marketing-register.css?v=20261223a">
+  <!-- Cloudflare Turnstile CAPTCHA (same widget as the landing registration form) -->
+  <script>window.iimTurnstileOk = window.iimTurnstileOk || function () {}; window.iimTurnstileReset = window.iimTurnstileReset || function () {};</script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body class="mr-page">
+  <header class="mr-header">
+    <div class="container d-flex align-items-center justify-content-between gap-2">
+      <a class="mr-brand" href="../">
+        <img src="../assets/images/logo/Logo.png" width="42" height="42" alt="ইক্বরা ইসলামিক মাদরাসা লোগো">
+        <span>
+          <b>ইক্বরা ইসলামিক মাদরাসা</b>
+          <small>মার্কেটিং মেম্বার রেজিস্ট্রেশন</small>
+        </span>
+      </a>
+      <a class="mr-home" href="../">মূল ওয়েবসাইট</a>
+    </div>
+  </header>
+
+  <main class="container mr-layout">
+    <section class="mr-intro">
+      <span class="mr-tag">মার্কেটিং</span>
+      <h1>মার্কেটিং মেম্বার হতে আবেদন করুন</h1>
+      <p>দুই ধাপে রেজিস্ট্রেশন সম্পন্ন করুন। প্রথমে ইমেইল যাচাই, তারপর তথ্য পূরণ।</p>
+      <div class="mr-need">
+        <h2>যা যা হাতের কাছে রাখবেন</h2>
+        <ul>
+          <li><i class="bi bi-envelope" aria-hidden="true"></i> সচল ইমেইল ঠিকানা</li>
+          <li><i class="bi bi-phone" aria-hidden="true"></i> মোবাইল নাম্বার</li>
+          <li><i class="bi bi-wallet2" aria-hidden="true"></i> টাকা গ্রহণের অ্যাকাউন্ট নাম্বার</li>
+          <li><i class="bi bi-geo-alt" aria-hidden="true"></i> জেলা ও উপজেলা</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="card mr-card p-4 p-md-5">
+      <!-- ধাপ নির্দেশক -->
+      <ol class="mr-steps" id="mrSteps" aria-label="রেজিস্ট্রেশনের ধাপ">
+        <li class="mr-step active" id="mrStepTab1"><span>১</span> ইমেইল যাচাই</li>
+        <li class="mr-step" id="mrStepTab2"><span>২</span> তথ্য পূরণ</li>
+      </ol>
+
+      <div class="alert alert-danger rounded-3 small mb-3" id="mrFormError" role="alert" hidden></div>
+
+      <form id="mrForm" novalidate autocomplete="on">
+        <!-- ==== ধাপ ১: ইমেইল যাচাই (ইমেইলে পাঠানো কোড দিয়ে) ==== -->
+        <div id="mrStep1">
+          <div class="mb-3">
+            <label for="mmEmail" class="form-label fw-bold small">ইমেইল ঠিকানা <span class="text-danger">*</span></label>
+            <input type="email" class="form-control rounded-3 p-3 bg-tint" id="mmEmail" name="email" maxlength="200" placeholder="example@email.com" autocomplete="email" inputmode="email">
+            <span class="error-msg text-danger small mt-1 d-block" id="err-mmEmail"></span>
+          </div>
+
+          <!-- কোড পাঠানোর পর দেখানো অংশ -->
+          <div id="mrCodeBlock" hidden>
+            <div class="alert alert-success rounded-3 small mb-3" id="mrCodeSentNote"></div>
+            <div class="mb-3">
+              <label for="mmCode" class="form-label fw-bold small">ইমেইলে পাঠানো যাচাইকরণ কোড <span class="text-danger">*</span></label>
+              <input type="text" class="form-control rounded-3 p-3 bg-tint mr-code-input" id="mmCode" inputmode="numeric" maxlength="10" autocomplete="one-time-code" placeholder="123456" aria-describedby="err-mmCode">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmCode"></span>
+            </div>
+            <button type="button" class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm mb-2" id="mrVerifyBtn">
+              <span class="btn-label">কোড যাচাই করুন</span>
+              <span class="spinner-border spinner-border-sm btn-spinner ms-2 d-none" aria-hidden="true"></span>
+            </button>
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="mrResendBtn">আবার কোড পাঠান</button>
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="mrEditEmailBtn">ইমেইল পরিবর্তন</button>
+            </div>
+          </div>
+
+          <!-- Cloudflare Turnstile CAPTCHA (ধাপ ১) + ডান পাশে ছোট "যাচাইকরণ কোড পাঠান" বাটন -->
+          <div class="cf-turnstile-wrap mr-send-row" id="mrStep1Captcha">
+            <div class="cf-turnstile" data-sitekey="0x4AAAAAAHIaunTZga-ALw9f" data-callback="iimTurnstileOk" data-expired-callback="iimTurnstileReset" data-error-callback="iimTurnstileReset" data-theme="auto"></div>
+            <button type="submit" class="btn btn-gradient-primary mr-send-btn fw-bold text-white shadow-sm" id="mrNextBtn">
+              <span class="btn-label">যাচাইকরণ কোড পাঠান</span>
+              <span class="spinner-border spinner-border-sm btn-spinner ms-2 d-none" aria-hidden="true"></span>
+            </button>
+            <span class="cf-turnstile-err" role="alert" hidden></span>
+          </div>
+          <p class="text-muted small mt-2 mb-0" id="mrStep1Hint">আপনার ইমেইলে একটি যাচাইকরণ কোড পাঠানো হবে। কোডটি দিয়ে ইমেইল যাচাই শেষে পরের ধাপে যাবেন।</p>
+        </div>
+
+        <!-- ==== ধাপ ২: সম্পূর্ণ ফর্ম ==== -->
+        <div id="mrStep2" hidden>
+          <div class="mr-verified d-flex align-items-center justify-content-between gap-2 mb-4">
+            <div class="min-w-0">
+              <small class="d-block text-muted fw-bold">যাচাইকৃত ইমেইল</small>
+              <b class="d-block text-break" id="mrVerifiedEmail"></b>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="mrChangeEmail">পরিবর্তন</button>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="mmName" class="form-label fw-bold small">পূর্ণ নাম <span class="text-danger">*</span></label>
+              <input type="text" class="form-control rounded-3 p-3 bg-tint" id="mmName" maxlength="120" placeholder="আপনার পূর্ণ নাম" autocomplete="name">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmName"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmPhone" class="form-label fw-bold small">মোবাইল নাম্বার <span class="text-danger">*</span></label>
+              <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="mmPhone" maxlength="20" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmPhone"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmWhatsapp" class="form-label fw-bold small">WhatsApp নাম্বার <span class="text-muted fw-normal">(ঐচ্ছিক)</span></label>
+              <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="mmWhatsapp" maxlength="20" placeholder="01XXXXXXXXX" inputmode="numeric">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmWhatsapp"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmSocial" class="form-label fw-bold small">সোশ্যাল মিডিয়া প্রোফাইল নাম <span class="text-muted fw-normal">(ঐচ্ছিক)</span></label>
+              <input type="text" class="form-control rounded-3 p-3 bg-tint" id="mmSocial" maxlength="200" placeholder="যেমন: আপনার ফেসবুক প্রোফাইলের নাম">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmSocial"></span>
+            </div>
+            <div class="col-12">
+              <label for="mmFacebook" class="form-label fw-bold small">Facebook আইডি লিংক <span class="text-muted fw-normal">(ঐচ্ছিক)</span></label>
+              <input type="text" class="form-control rounded-3 p-3 bg-tint" id="mmFacebook" maxlength="300" placeholder="https://www.facebook.com/username" inputmode="url">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmFacebook"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmOperator" class="form-label fw-bold small">টাকা গ্রহণের অপারেটর <span class="text-danger">*</span></label>
+              <select class="form-select rounded-3 p-3 bg-tint" id="mmOperator" aria-label="পেমেন্ট অপারেটর">
+                <option value="">অপারেটর নির্বাচন করুন</option>
+                <option value="bkash">বিকাশ (bKash)</option>
+                <option value="nagad">নগদ (Nagad)</option>
+                <option value="rocket">রকেট (Rocket)</option>
+                <option value="upay">উপায় (Upay)</option>
+              </select>
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmOperator"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmPayoutNumber" class="form-label fw-bold small">অপারেটরের নাম্বার <span class="text-danger">*</span></label>
+              <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="mmPayoutNumber" maxlength="20" placeholder="01XXXXXXXXX" inputmode="numeric">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmPayoutNumber"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmDistrictInput" class="form-label fw-bold small">জেলা <span class="text-danger">*</span></label>
+              <!-- শেয়ার্ড BDGeo.searchPair (সার্চ-সহ নির্বাচক) — js/bd-geo.js এখানে কম্পোনেন্ট বসায় -->
+              <div id="mmDistrictSlot"></div>
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmDistrict"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmUpazilaInput" class="form-label fw-bold small">উপজেলা <span class="text-danger">*</span></label>
+              <div id="mmUpazilaSlot"></div>
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmUpazila"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmPassword" class="form-label fw-bold small">পাসওয়ার্ড <span class="text-danger">*</span></label>
+              <input type="password" class="form-control rounded-3 p-3 bg-tint" id="mmPassword" maxlength="72" placeholder="কমপক্ষে ৮ অক্ষর" autocomplete="new-password">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmPassword"></span>
+            </div>
+            <div class="col-md-6">
+              <label for="mmPasswordConfirm" class="form-label fw-bold small">পাসওয়ার্ড নিশ্চিত করুন <span class="text-danger">*</span></label>
+              <input type="password" class="form-control rounded-3 p-3 bg-tint" id="mmPasswordConfirm" maxlength="72" placeholder="আবার লিখুন" autocomplete="new-password">
+              <span class="error-msg text-danger small mt-1 d-block" id="err-mmPasswordConfirm"></span>
+            </div>
+          </div>
+
+          <!-- Cloudflare Turnstile CAPTCHA (ধাপ ২) -->
+          <div class="cf-turnstile-wrap mr-submit-captcha">
+            <div class="cf-turnstile" data-sitekey="0x4AAAAAAHIaunTZga-ALw9f" data-callback="iimTurnstileOk" data-expired-callback="iimTurnstileReset" data-error-callback="iimTurnstileReset" data-theme="auto"></div>
+            <span class="cf-turnstile-err" role="alert" hidden></span>
+          </div>
+
+          <button type="submit" class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm mt-4" id="mrSubmit">
+            <span class="btn-label">রেজিস্ট্রেশন জমা দিন</span>
+            <span class="spinner-border spinner-border-sm btn-spinner ms-2 d-none" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <p class="form-footnote text-center text-muted small mt-3 mb-0">জমা দেওয়ার মাধ্যমে আপনি নিশ্চিত করছেন যে উপরের তথ্যগুলো সঠিক ও সত্য।</p>
+      </form>
+
+      <div class="text-center py-3" id="mrSuccess" hidden>
+        <div class="success-anim mx-auto mb-3" role="img" aria-label="রেজিস্ট্রেশন সফল হয়েছে">
+          <span class="sa-ring" aria-hidden="true"></span>
+          <span class="sa-ring sa-ring-2" aria-hidden="true"></span>
+          <span class="sa-badge" aria-hidden="true">
+            <svg viewBox="0 0 52 52" focusable="false">
+              <circle class="sa-circ" cx="26" cy="26" r="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+              <path class="sa-tick" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M15.5 27.2l7.3 7.3L37 19.5"/>
+            </svg>
+          </span>
+        </div>
+        <h2 class="h4 fw-bold mb-2">রেজিস্ট্রেশন সফল হয়েছে</h2>
+        <p class="text-muted" id="mrSuccessText">মার্কেটিং মেম্বার রেজিস্ট্রেশন সফলভাবে জমা হয়েছে। অ্যাডমিন যাচাই করে আপনার সাথে যোগাযোগ করবেন।</p>
+        <button type="button" class="btn btn-outline-secondary w-100 rounded-pill py-2 fw-bold text-decoration-none" id="mrAgain">আরেকটি আবেদন করুন</button>
+        <!-- রেজিস্ট্রেশনের পর অটো-লগইন নয় — নিচের ‘লগইন’ বাটনে চাপ দিয়ে নিজের পাসওয়ার্ড দিয়ে লগইন -->
+        <a class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm mt-2" id="mrGoLogin" href="../login/">লগইন</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="mr-footer">
+    <div class="container">© <span id="mrYear"></span> ইক্বরা ইসলামিক মাদরাসা (IIM)</div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/js/intlTelInput.min.js"></script>
+  <script src="../js/config.js?v=20261221a"></script>
+<script src="../js/phone-input.js?v=20261222b"></script>
+  <script src="../js/bd-geo.js?v=20261228a"></script>
+  <script src="marketing-register.js?v=20261223a"></script>
+</body>
+</html>

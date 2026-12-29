@@ -1,0 +1,844 @@
+window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
+  /* ============================================================
+     VIEW — হিসাব ও খরচ (শুধু admin)
+     ভর্তি হাদিয়া (payment_status = 'received') ও মাসিক হাদিয়া
+     (status = 'verified') থেকে আসা টাকার বণ্টন, admin-নিয়ন্ত্রিত
+     শতাংশ এবং অন্যান্য খাতের খরচ (sql/expenses.sql)।
+     ============================================================ */
+  function viewExpenses(main, token) {
+    if (!isAdmin()) { go('dashboard'); return; }
+
+    var T = S.exp || (S.exp = { tab: '' });
+    var VALID_TABS = ['admission', 'monthly', 'spends'];
+    var savedTab = LS.get('exp.lastTab') || '';
+    var savedBatch = LS.get('exp.lastBatch') || '';
+    var savedMonth = LS.get('exp.lastMonth') || '';
+    var EXP_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+    if (VALID_TABS.indexOf(T.tab) === -1) {
+      T.tab = VALID_TABS.indexOf(savedTab) !== -1 ? savedTab : 'admission';
+    }
+    if (T.batch === undefined || (T.batch && !batchById(T.batch))) {
+      T.batch = (savedBatch && batchById(savedBatch)) ? savedBatch : '';
+    }
+    if (T.q === undefined) T.q = '';
+    if (T.month === undefined || (T.month && EXP_MONTHS.indexOf(T.month) === -1)) {
+      T.month = EXP_MONTHS.indexOf(savedMonth) !== -1 ? savedMonth : '';
+    }
+
+    function setBatch(v) {
+      T.batch = v;
+      LS.set('exp.lastBatch', v);
+      [batchFieldWrap, monthlyBatchFieldWrap].forEach(function (w) {
+        if (w && w.__select && w.__select.searchSelect) w.__select.searchSelect.setValue(v);
+      });
+      renderActive();
+    }
+    function makeBatchField() {
+      var selEl = S.batches.length
+        ? batchSelect(T.batch, function (v) { setBatch(v); }, true)
+        : h('div', { class:'select-wrap', style:'color:var(--ink-soft)', text:'কোনো ব্যাচ নেই' });
+      var wrap = h('div', { class:'exp-accounts-batch' },
+        h('label', { class:'field-label', text:'ব্যাচ' }),
+        selEl);
+      wrap.__select = selEl;
+      return wrap;
+    }
+    var batchFieldWrap = makeBatchField();
+    var monthlyBatchFieldWrap = makeBatchField();
+    main.appendChild(band('হিসাব ও খরচ',
+      h('p', { style:'margin:0;color:var(--band-soft)', text:'ভর্তি হাদিয়া ও মাসিক হাদিয়ার বণ্টন, শতাংশ ও অন্যান্য খাতের খরচ দেখুন।' })));
+
+    var content = h('div', { class:'content exp-page' });
+    main.appendChild(content);
+
+    var tabAdmissionBtn = h('button', {
+      type:'button', class:'exp-tab', 'aria-pressed':'false', text:'ভর্তি হাদিয়া',
+      onclick: function () { setTab('admission'); }
+    });
+    var tabMonthlyBtn = h('button', {
+      type:'button', class:'exp-tab', 'aria-pressed':'false', text:'মাসিক হাদিয়া',
+      onclick: function () { setTab('monthly'); }
+    });
+    var tabSpendsBtn = h('button', {
+      type:'button', class:'exp-tab', 'aria-pressed':'false', text:'খরচ',
+      onclick: function () { setTab('spends'); }
+    });
+    var tabsBar = h('div', { class:'exp-tabbar', role:'tablist', 'aria-label':'হিসাব ও খরচ' },
+      tabAdmissionBtn, tabMonthlyBtn, tabSpendsBtn);
+    var tabPanel = h('div', { class:'exp-tab-panel', role:'tabpanel' });
+    var admissionRoot = h('div');
+    var monthlyRoot = h('div');
+    var spendsRoot = h('div');
+
+    function makeMonthSelect(id) {
+      var sel = h('select', { class:'sel', id:id });
+      sel.appendChild(h('option', { value:'', text:'সব মাস' }));
+      EXP_MONTHS.forEach(function (m) {
+        sel.appendChild(h('option', { value:m, text:m }));
+      });
+      sel.value = T.month || '';
+      sel.addEventListener('change', function () {
+        T.month = sel.value || '';
+        LS.set('exp.lastMonth', T.month);
+        if (accountsMonthSel) accountsMonthSel.value = T.month;
+        if (spendsMonthSel) spendsMonthSel.value = T.month;
+        renderActive();
+      });
+      return sel;
+    }
+    var accountsMonthSel = makeMonthSelect('expAccountMonthFilter');
+    var spendsMonthSel = makeMonthSelect('expSpendMonthFilter');
+    var searchTimer = null;
+    var search = searchInput({
+      placeholder:'খরচের বিবরণ দিয়ে খুঁজুন',
+      value:T.q,
+      onInput: function (v) {
+        T.q = v;
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { searchTimer = null; renderActive(); }, 350);
+      }
+    });
+    var admissionView = h('div', {}, batchFieldWrap, admissionRoot);
+    var monthlyView = h('div', {}, monthlyBatchFieldWrap, monthlyRoot);
+    var spendsView = h('div', {},
+      h('div', { class:'exp-list-filters' },
+        h('div', { class:'exp-month-filter' },
+          h('label', { class:'field-label', for:'expSpendMonthFilter', text:'মাস অনুযায়ী দেখুন' }),
+          h('div', { class:'select-wrap' }, spendsMonthSel)),
+        h('div', { class:'exp-search-field' }, search)),
+      spendsRoot);
+    tabPanel.appendChild(admissionView);
+    tabPanel.appendChild(monthlyView);
+    tabPanel.appendChild(spendsView);
+    content.appendChild(h('div', { class:'exp-toolbar' },
+      h('button', { type:'button', class:'btn small', onclick: openSettingsModal }, ico('gear'), ' শতাংশ পরিবর্তন'),
+      h('span', { class:'hint', style:'margin:0', text:'শতাংশ বদলালে সব হিসাব সাথে সাথে নতুন নিয়মে হবে।' })));
+    content.appendChild(tabsBar);
+    content.appendChild(tabPanel);
+
+    var data = null;
+    var SETTING_KEYS = [
+      'admission_it_percent',
+      'admission_primary_percent', 'admission_assistant_percent',
+      'hadiya_primary_percent', 'hadiya_assistant_percent', 'hadiya_it_percent'
+    ];
+    var SETTING_DEFAULTS = {
+      admission_it_percent: 10,
+      admission_primary_percent: 15, admission_assistant_percent: 15,
+      hadiya_primary_percent: 20, hadiya_assistant_percent: 40, hadiya_it_percent: 25
+    };
+
+    /* বাংলাদেশ সময় (UTC+6) অনুযায়ী আজকের তারিখ — ব্রাউজারের টাইমজোন
+       ভিন্ন হলেও আজকের তারিখ 'ভবিষ্যতের' হিসেবে আটকাবে না */
+    function bdTodayYmd() {
+      return new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    }
+    function money(v) {
+      var n = Math.round((Number(v) || 0) * 100) / 100;
+      var neg = n < 0;
+      n = Math.abs(n);
+      var s = n % 1 === 0 ? String(n) : n.toFixed(2);
+      return (neg ? '-৳ ' : '৳ ') + bnDigits(s);
+    }
+    function pctText(v) {
+      var n = Math.round((Number(v) || 0) * 100) / 100;
+      var s = n % 1 === 0 ? String(n) : String(n);
+      return bnDigits(s) + '%';
+    }
+    function remainPercent(list) {
+      var totalCents = 0;
+      list.forEach(function (v) { totalCents += Math.round((Number(v) || 0) * 100); });
+      return Math.max(0, Math.round(10000 - totalCents) / 100);
+    }
+    function statCard(label, value, cls) {
+      return h('div', { class:'exp-stat' + (cls ? ' ' + cls : '') },
+        h('b', { text: value }), h('span', { text: label }));
+    }
+    function headRow(label, percent, amount, extra) {
+      return h('div', { class:'exp-head-row' },
+        h('div', { class:'exp-head-main' },
+          h('b', { text: label }),
+          percent != null ? h('span', { class:'exp-pct', text: pctText(percent) }) : null,
+          extra ? h('small', { text: extra }) : null),
+        h('span', { class:'exp-amount', text: money(amount) }));
+    }
+
+    /* ব্যাচ/ট্যাবভিত্তিক ক্যাশ — হাদিয়া পেজের মতোই: যে ট্যাব একবার লোড হয়েছে
+       তা ক্যাশ থেকে দেখানো হয়, মিউটেশনের পর ক্যাশ বাতিল হয় */
+    var EXP_CACHE_TTL = 5 * 60 * 1000;
+    var reportCache = {};
+    var reportLoading = {};
+    var reportError = {};
+    var cacheEpoch = 0;
+
+    function paintTab() {
+      var tabs = [
+        { key:'admission', btn:tabAdmissionBtn, label:'ভর্তি হাদিয়া' },
+        { key:'monthly', btn:tabMonthlyBtn, label:'মাসিক হাদিয়া' },
+        { key:'spends', btn:tabSpendsBtn, label:'খরচ' }
+      ];
+      tabs.forEach(function (t) {
+        var on = T.tab === t.key;
+        t.btn.classList.toggle('on', on);
+        t.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (on) tabPanel.setAttribute('aria-label', t.label);
+      });
+      admissionView.hidden = T.tab !== 'admission';
+      monthlyView.hidden = T.tab !== 'monthly';
+      spendsView.hidden = T.tab !== 'spends';
+    }
+    function setTab(tab) {
+      T.tab = (tab === 'monthly' || tab === 'spends') ? tab : 'admission';
+      LS.set('exp.lastTab', T.tab);
+      paintTab();
+      renderActive();
+    }
+
+    /* খরচের ট্যাব ব্যাচভিত্তিক নয় — সবসময় সব ব্যাচের খরচই দেখা যায় */
+    function effectiveBatch(tab) {
+      return tab === 'spends' ? '' : (T.batch || '');
+    }
+    function cacheKey(tab, batchId, month, q) {
+      return tab + '|' + (batchId || '') + '|' + (month || '') + '|' + String(q || '').toLowerCase();
+    }
+    function effectiveMonth(tab) {
+      return (tab === 'monthly' || tab === 'spends') ? (T.month || '') : '';
+    }
+    function tabSearchQuery(tab) {
+      return tab === 'spends' ? enDigits(String(T.q || '')).trim() : '';
+    }
+    function currentCacheKey(tab) {
+      return cacheKey(tab, effectiveBatch(tab), effectiveMonth(tab), tabSearchQuery(tab));
+    }
+
+    function ensureLoaded(tab) {
+      var batchId = effectiveBatch(tab);
+      var month = effectiveMonth(tab);
+      var q = tab === 'spends' ? cleanText(T.q || '') : '';
+      var key = cacheKey(tab, batchId, month, q);
+      var cached = reportCache[key];
+      if (cached && (Date.now() - cached.at) < EXP_CACHE_TTL) return;
+      if (reportLoading[key]) return;
+      var viewToken = token;
+      var epoch = cacheEpoch;
+      reportError[key] = null;
+      reportLoading[key] = true;
+      (async function () {
+        try {
+          var res = await sb.rpc('admin_expense_report', {
+            p_batch_id: (tab === 'spends') ? null : (batchId || null),
+            p_month: month,
+            p_search: q
+          });
+          if (res.error) throw res.error;
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          reportCache[key] = { data: res.data || {}, at: Date.now() };
+          data = reportCache[key].data;
+        } catch (e) {
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          reportError[key] = e;
+        } finally {
+          delete reportLoading[key];
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          if (T.tab === tab) renderActive();
+        }
+      })();
+    }
+
+    /* সামারি বক্স সবসময় সব ব্যাচের ডাটা দেখায় — ব্যাচ নির্বাচনে বদলায় না */
+    var summaryReportCache = {};
+    var summaryReportLoading = {};
+    var summaryReportError = {};
+    function summaryReportKey(month) { return month || ''; }
+    function ensureSummaryLoaded(month) {
+      var key = summaryReportKey(month);
+      var cached = summaryReportCache[key];
+      if (cached && (Date.now() - cached.at) < EXP_CACHE_TTL) return;
+      if (summaryReportLoading[key]) return;
+      var viewToken = token;
+      var epoch = cacheEpoch;
+      summaryReportError[key] = null;
+      summaryReportLoading[key] = true;
+      (async function () {
+        try {
+          var res = await sb.rpc('admin_expense_report', {
+            p_batch_id: null,
+            p_month: month || '',
+            p_search: ''
+          });
+          if (res.error) throw res.error;
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          summaryReportCache[key] = { data: res.data || {}, at: Date.now() };
+        } catch (e) {
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          summaryReportError[key] = e;
+        } finally {
+          delete summaryReportLoading[key];
+          if (viewToken !== S.rid || epoch !== cacheEpoch) return;
+          if (T.tab === 'admission' || T.tab === 'monthly') renderActive();
+        }
+      })();
+    }
+
+    function invalidateData() {
+      cacheEpoch++;
+      reportCache = {};
+      reportError = {};
+      summaryReportCache = {};
+      summaryReportError = {};
+      data = null;
+      renderActive();
+    }
+    function load() { invalidateData(); }
+
+    function renderActive() {
+      if (T.tab === 'spends') renderSpendsTab();
+      else if (T.tab === 'monthly') renderMonthlyTab();
+      else renderAdmissionTab();
+    }
+
+    /* ট্যাবের সামারি — নির্বাচিত ব্যাচ/মাস অনুযায়ী; শুধু 'অন্যান্য খাতের অবশিষ্ট'
+       সব ব্যাচ ও সব মাসের জন্য একই থাকে */
+    function appendTabSummary(root, data) {
+      var sumEntry = summaryReportCache[''];
+      var sum = sumEntry ? sumEntry.data : null;
+      if (!sum) ensureSummaryLoaded('');
+      var sumOf = (sum && sum.other_fund) || {};
+      var categoryTotal = T.tab === 'monthly'
+        ? ((data.hadiya || {}).total)
+        : ((data.admission || {}).total);
+      root.appendChild(h('div', { class:'exp-stats' },
+        statCard('মোট আয়', money(categoryTotal), 'brand'),
+        statCard('অন্যান্য খাতের অবশিষ্ট', sum ? money(sumOf.balance) : '…', sum && Number(sumOf.balance) < 0 ? 'bad' : 'ok')));
+    }
+
+    function renderAdmissionTab() {
+      admissionRoot.textContent = '';
+      var key = currentCacheKey(T.tab);
+      if (reportError[key]) {
+        admissionRoot.appendChild(errorBox(reportError[key], function () { renderActive(); }));
+        return;
+      }
+      var cached = reportCache[key];
+      if (!cached) {
+        admissionRoot.appendChild(loader('ভর্তি হাদিয়ার হিসাব লোড হচ্ছে…'));
+        ensureLoaded(T.tab);
+        return;
+      }
+      var data = cached.data;
+      var st = data.settings || {};
+      var adm = data.admission || {};
+      var ab = adm.breakdown || {};
+      var batches = Array.isArray(data.batches) ? data.batches : [];
+      var cfg = {};
+      SETTING_KEYS.forEach(function (k) {
+        cfg[k] = (st[k] != null) ? Number(st[k]) : SETTING_DEFAULTS[k];
+      });
+
+      appendTabSummary(admissionRoot, data);
+
+      admissionRoot.appendChild(h('section', { class:'card' },
+        h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'ভর্তি হাদিয়ার বণ্টন ', h('span', { class:'count', text: money(adm.total) })),
+            h('span', { class:'hint', text: bnDigits(String(adm.count || 0)) + 'টি ভর্তি (পেমেন্ট পাওয়া গেছে)' })),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'শুধু পেমেন্ট Received হওয়া ভর্তির টাকা হিসাবে ধরা হয়। রেফারেলের মার্কেটিং প্রোফাইলে নির্ধারিত শতাংশ রেফারার পান; বাকি টাকা অন্যান্য খাতে যায়।' }),
+          h('div', { class:'exp-breakdown' },
+            headRow('মার্কেটিং (রেফারেল)', null, ab.marketing, 'রেফারেলের মার্কেটিং প্রোফাইলের শতাংশ অনুযায়ী'),
+            headRow('আই টি', cfg.admission_it_percent, ab.it),
+            headRow('প্রধান উস্তাজা', cfg.admission_primary_percent, ab.primary_ustaza, 'প্রতি ব্যাচে একজন'),
+            headRow('সহ-উস্তাজা', cfg.admission_assistant_percent, ab.assistant_ustaza, 'ব্যাচের সব সহ-উস্তাজায় সমান ভাগ'),
+            headRow('অন্যান্য খাত', null, ab.other, 'মার্কেটিং কমিশন ও বাকি সব')))));
+
+      if (batches.length) {
+        var tbl = h('table', { class:'exp-table' },
+          h('thead', {}, h('tr', {},
+            ['ব্যাচ', 'ভর্তি হাদিয়া', 'মার্কেটিং', 'প্রধান উস্তাজা', 'সহ-উস্তাজা', 'আই টি', 'অন্যান্য খাত']
+              .map(function (t) { return h('th', { text: t }); }))));
+        var tb = h('tbody');
+        batches.forEach(function (b) {
+          var meta = (b.principal_name ? 'প্রধান: ' + b.principal_name : 'প্রধান উস্তাজা নেই')
+            + ' · সহ-উস্তাজা: ' + bnDigits(String(b.assistant_count || 0));
+          tb.appendChild(h('tr', {},
+            h('td', {}, h('b', { text: b.name || 'ব্যাচ নেই' }), h('small', { class:'exp-td-sub', text: meta })),
+            h('td', { text: money(b.admission_total) }),
+            h('td', { text: money(b.admission_marketing) }),
+            h('td', { text: money(b.admission_primary_ustaza) }),
+            h('td', { text: money(b.admission_assistant_ustaza) }),
+            h('td', { text: money(b.admission_it) }),
+            h('td', { text: money(b.admission_other) })));
+        });
+        tbl.appendChild(tb);
+        admissionRoot.appendChild(h('section', { class:'card' },
+          h('div', { class:'section' },
+            h('div', { class:'section-head' },
+              h('h2', {}, 'ব্যাচ অনুযায়ী ভর্তি হাদিয়ার হিসাব ', h('span', { class:'count', text: bnDigits(String(batches.length)) }))),
+            h('p', { class:'hint', style:'margin:0 0 8px', text:'প্রতিটি ব্যাচের ভর্তি হাদিয়া থেকে খাতভিত্তিক বণ্টন।' }),
+            h('div', { class:'exp-table-wrap' }, tbl))));
+      } else {
+        admissionRoot.appendChild(h('section', { class:'card' }, h('div', { class:'section' },
+          h('h2', { text:'ব্যাচ অনুযায়ী ভর্তি হাদিয়ার হিসাব' }),
+          emptyState('এখনো কোনো আয়ের হিসাব নেই।', { muted:true, style:'margin-top:8px' }))));
+      }
+    }
+
+    function renderMonthlyTab() {
+      monthlyRoot.textContent = '';
+      var key = currentCacheKey(T.tab);
+      if (reportError[key]) {
+        monthlyRoot.appendChild(errorBox(reportError[key], function () { renderActive(); }));
+        return;
+      }
+      var cached = reportCache[key];
+      if (!cached) {
+        monthlyRoot.appendChild(loader('মাসিক হাদিয়ার হিসাব লোড হচ্ছে…'));
+        ensureLoaded(T.tab);
+        return;
+      }
+      var data = cached.data;
+      var st = data.settings || {};
+      var had = data.hadiya || {};
+      var hb = had.breakdown || {};
+      var cfg = {};
+      SETTING_KEYS.forEach(function (k) {
+        cfg[k] = (st[k] != null) ? Number(st[k]) : SETTING_DEFAULTS[k];
+      });
+
+      appendTabSummary(monthlyRoot, data);
+
+      monthlyRoot.appendChild(h('div', { class:'exp-list-filters exp-accounts-month' },
+        h('div', { class:'exp-month-filter' },
+          h('label', { class:'field-label', for:'expAccountMonthFilter', text:'মাস অনুযায়ী দেখুন' }),
+          h('div', { class:'select-wrap' }, accountsMonthSel))));
+
+      var hadOtherPct = remainPercent([
+        cfg.hadiya_primary_percent, cfg.hadiya_assistant_percent, cfg.hadiya_it_percent
+      ]);
+
+      monthlyRoot.appendChild(h('section', { class:'card' },
+        h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'মাসিক হাদিয়ার বণ্টন ', h('span', { class:'count', text: money(had.total) })),
+            h('span', { class:'hint', text: bnDigits(String(had.count || 0)) + 'টি হাদিয়া (যাচাইকৃত)' })),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'শুধু যাচাইকৃত মাসিক হাদিয়ার টাকা হিসাবে ধরা হয়।' }),
+          h('div', { class:'exp-breakdown' },
+            headRow('প্রধান উস্তাজা', cfg.hadiya_primary_percent, hb.primary_ustaza, 'প্রতি ব্যাচে একজন'),
+            headRow('সহ-উস্তাজা', cfg.hadiya_assistant_percent, hb.assistant_ustaza, 'ব্যাচের সব সহ-উস্তাজায় সমান ভাগ'),
+            headRow('আই টি', cfg.hadiya_it_percent, hb.it),
+            headRow('অন্যান্য খাত', hadOtherPct, hb.other, 'বাকি টাকা')))));
+
+      var batches = Array.isArray(data.batches) ? data.batches : [];
+      if (batches.length) {
+        var tbl = h('table', { class:'exp-table' },
+          h('thead', {}, h('tr', {},
+            ['ব্যাচ', 'মাসিক হাদিয়া', 'প্রধান উস্তাজা', 'সহ-উস্তাজা', 'আই টি', 'অন্যান্য খাত']
+              .map(function (t) { return h('th', { text: t }); }))));
+        var tb = h('tbody');
+        batches.forEach(function (b) {
+          var meta = (b.principal_name ? 'প্রধান: ' + b.principal_name : 'প্রধান উস্তাজা নেই')
+            + ' · সহ-উস্তাজা: ' + bnDigits(String(b.assistant_count || 0));
+          tb.appendChild(h('tr', {},
+            h('td', {}, h('b', { text: b.name || 'ব্যাচ নেই' }), h('small', { class:'exp-td-sub', text: meta })),
+            h('td', { text: money(b.hadiya_total) }),
+            h('td', { text: money(b.hadiya_primary_ustaza) }),
+            h('td', { text: money(b.hadiya_assistant_ustaza) }),
+            h('td', { text: money(b.hadiya_it) }),
+            h('td', { text: money(b.hadiya_other) })));
+        });
+        tbl.appendChild(tb);
+        monthlyRoot.appendChild(h('section', { class:'card' },
+          h('div', { class:'section' },
+            h('div', { class:'section-head' },
+              h('h2', {}, 'ব্যাচ অনুযায়ী মাসিক হাদিয়ার হিসাব ', h('span', { class:'count', text: bnDigits(String(batches.length)) }))),
+            h('p', { class:'hint', style:'margin:0 0 8px', text:'প্রতিটি ব্যাচের মাসিক হাদিয়া থেকে খাতভিত্তিক বণ্টন।' }),
+            h('div', { class:'exp-table-wrap' }, tbl))));
+      } else {
+        monthlyRoot.appendChild(h('section', { class:'card' }, h('div', { class:'section' },
+          h('h2', { text:'ব্যাচ অনুযায়ী মাসিক হাদিয়ার হিসাব' }),
+          emptyState('এখনো কোনো মাসিক হাদিয়ার হিসাব নেই।', { muted:true, style:'margin-top:8px' }))));
+      }
+    }
+
+    function renderSpendsTab() {
+      spendsRoot.textContent = '';
+      var key = currentCacheKey(T.tab);
+      if (reportError[key]) {
+        spendsRoot.appendChild(errorBox(reportError[key], function () { renderActive(); }));
+        return;
+      }
+      var cached = reportCache[key];
+      if (!cached) {
+        spendsRoot.appendChild(loader('খরচের হিসাব লোড হচ্ছে…'));
+        ensureLoaded(T.tab);
+        return;
+      }
+      var data = cached.data;
+      var of = data.other_fund || {};
+      var spends = Array.isArray(data.spends) ? data.spends : [];
+      var balance = Number(of.balance) || 0;
+      var spendList = h('div', { class:'exp-spend-list' });
+      if (!spends.length) {
+        spendList.appendChild(h('p', { class:'hint', style:'margin:0', text:(T.q || T.month)
+          ? 'এই ফিল্টারে কোনো খরচ পাওয়া যায়নি।'
+          : 'এখনো কোনো খরচ যোগ করা হয়নি।' }));
+      } else {
+        spends.forEach(function (sp) {
+          spendList.appendChild(h('div', { class:'exp-spend-row' },
+            h('div', { class:'exp-spend-info' },
+              h('div', { class:'exp-spend-line' },
+                h('b', { text: money(sp.amount) }),
+                h('span', { class:'exp-spend-desc', title: sp.description || '', text: sp.description || '' })),
+              h('small', { class:'hint', text:'তারিখ: ' + bnDigits(fmtDate(String(sp.spent_on || ''))) })),
+            h('div', { class:'stu-acts' },
+              h('button', {
+                type:'button', class:'stu-action action-eye', title:'খরচের বিস্তারিত দেখুন',
+                'aria-label':'খরচের বিস্তারিত দেখুন', onclick: function () { openSpendView(sp); }
+              }, ico('eye')),
+              h('button', {
+                type:'button', class:'stu-action action-edit', title:'খরচের এন্ট্রি সম্পাদনা',
+                'aria-label':'খরচের এন্ট্রি সম্পাদনা', onclick: function () { openSpendEditModal(sp); }
+              }, ico('edit')),
+              h('button', {
+                type:'button', class:'stu-action action-delete', title:'খরচের এন্ট্রি মুছুন',
+                'aria-label':'খরচের এন্ট্রি মুছুন', onclick: function () { deleteSpend(sp); }
+              }, ico('trash')))));
+        });
+      }
+      spendsRoot.appendChild(h('section', { class:'card' },
+        h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'অন্যান্য খাতের খরচ ', h('span', { class:'count', text: money(balance) })),
+            h('button', {
+              type:'button', class:'btn small', disabled: balance <= 0,
+              title: balance <= 0 ? 'অন্যান্য খাতে টাকা নেই' : 'খরচ যোগ করুন',
+              onclick: openSpendModal
+            }, ico('plus'), ' খরচ যোগ করুন')),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'অন্যান্য খাতের বরাদ্দ: ' + money(of.allocated)
+            + ' · খরচ হয়েছে: ' + money(of.spent) + ' · অবশিষ্ট: ' + money(of.balance) }),
+          spendList)));
+    }
+
+    /* ---------- শতাংশ পরিবর্তনের মডাল (শেয়ার্ড registration-modal) ---------- */
+    function openSettingsModal() {
+      if (!data) return;
+      var st = data.settings || {};
+      var feedback = formFeedback();
+      var inputs = {};
+      var admHint = h('p', { class:'exp-modal-hint' });
+      var hadHint = h('p', { class:'exp-modal-hint' });
+
+      function toCents(inp) {
+        var raw = enDigits(String(inp.value == null ? '' : inp.value)).trim();
+        if (raw === '') return NaN;
+        var n = Number(raw);
+        if (isNaN(n)) return NaN;
+        return Math.round(n * 100);
+      }
+      function sumCents(keys) {
+        var bad = false;
+        var sum = 0;
+        keys.forEach(function (k) {
+          var c = toCents(inputs[k]);
+          if (isNaN(c)) bad = true;
+          else sum += c;
+        });
+        return { sum: sum, bad: bad };
+      }
+      function centsText(c) {
+        return bnDigits(String(Math.round(c) / 100));
+      }
+      function syncSums() {
+        var a = sumCents(['admission_it_percent',
+          'admission_primary_percent', 'admission_assistant_percent']);
+        var hd = sumCents(['hadiya_primary_percent', 'hadiya_assistant_percent', 'hadiya_it_percent']);
+        var aOther = Math.max(0, 10000 - a.sum);
+        var hOther = Math.max(0, 10000 - hd.sum);
+        admHint.textContent = 'যোগফল: ' + centsText(a.sum) + '% · বাকি (মার্কেটিং কমিশনের পর) অন্যান্য খাতে: ' + centsText(aOther) + '%';
+        hadHint.textContent = 'যোগফল: ' + centsText(hd.sum) + '% · অন্যান্য খাত: ' + centsText(hOther) + '%';
+        admHint.classList.toggle('over', a.sum > 10000);
+        hadHint.classList.toggle('over', hd.sum > 10000);
+      }
+      function makePct(key) {
+        var val = (st[key] != null) ? st[key] : SETTING_DEFAULTS[key];
+        var inp = h('input', {
+          class:'text-input', type:'text', inputmode:'decimal', maxlength:'6', autocomplete:'off',
+          value: String(Number(val) || 0)
+        });
+        inp.addEventListener('input', function () {
+          inp.value = enDigits(inp.value).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+          syncSums();
+        });
+        inputs[key] = inp;
+        return inp;
+      }
+
+      var saveBtn = h('button', { type:'submit', class:'btn small', text:'সংরক্ষণ করুন' });
+      var saveState = buttonState(saveBtn);
+      var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
+
+      var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
+        h('div', { class:'registration-modal-body' },
+          feedback.el,
+          h('h4', { class:'exp-modal-sub', text:'ভর্তি হাদিয়া (পেমেন্ট পাওয়া গেছে)' }),
+          h('p', { class:'exp-modal-hint', style:'margin:0 0 8px', text:'মার্কেটিং কমিশন রেফারেলের মার্কেটিং প্রোফাইল অনুযায়ী আলাদা হয় — এখানে সেট করতে হয় না।' }),
+          formField('আই টি (%)', makePct('admission_it_percent')),
+          formField('প্রধান উস্তাজা (%)', makePct('admission_primary_percent')),
+          formField('সহ-উস্তাজা (%)', makePct('admission_assistant_percent')),
+          admHint,
+          h('h4', { class:'exp-modal-sub', text:'মাসিক হাদিয়া (যাচাইকৃত)' }),
+          formField('প্রধান উস্তাজা (%)', makePct('hadiya_primary_percent')),
+          formField('সহ-উস্তাজা (%)', makePct('hadiya_assistant_percent')),
+          formField('আই টি (%)', makePct('hadiya_it_percent')),
+          hadHint,
+          h('p', { class:'exp-modal-hint', text:'সহ-উস্তাজারা ব্যাচের সব সহ-উস্তাজার মধ্যে সমান ভাগ পান। যোগফল ১০০-এর কম হলে বাকি সব (মার্কেটিং কমিশনের পর) অন্যান্য খাতে যায়; ১০০-এর বেশি দেওয়া যাবে না।' })),
+        h('div', { class:'modal-actions' }, closeBtn, saveBtn));
+
+      syncSums();
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.clear();
+        var vals = {};
+        for (var i = 0; i < SETTING_KEYS.length; i++) {
+          var key = SETTING_KEYS[i];
+          var c = toCents(inputs[key]);
+          var label = {
+            admission_it_percent:'ভর্তি হাদিয়া — আই টি',
+            admission_primary_percent:'ভর্তি হাদিয়া — প্রধান উস্তাজা',
+            admission_assistant_percent:'ভর্তি হাদিয়া — সহ-উস্তাজা',
+            hadiya_primary_percent:'মাসিক হাদিয়া — প্রধান উস্তাজা',
+            hadiya_assistant_percent:'মাসিক হাদিয়া — সহ-উস্তাজা',
+            hadiya_it_percent:'মাসিক হাদিয়া — আই টি'
+          }[key];
+          if (isNaN(c) || c < 0 || c > 10000) {
+            return feedback.show(label + '-এর শতাংশ ০ থেকে ১০০-এর মধ্যে লিখুন।', inputs[key]);
+          }
+          vals[key] = c / 100;
+        }
+        var aSum = sumCents(['admission_it_percent',
+          'admission_primary_percent', 'admission_assistant_percent']).sum;
+        var hSum = sumCents(['hadiya_primary_percent', 'hadiya_assistant_percent', 'hadiya_it_percent']).sum;
+        if (aSum > 10000) {
+          return feedback.show('ভর্তি হাদিয়ার শতাংশের যোগফল ১০০-এর বেশি হতে পারবে না (বর্তমান ' + centsText(aSum) + '%)।', inputs.admission_it_percent);
+        }
+        if (hSum > 10000) {
+          return feedback.show('মাসিক হাদিয়ার শতাংশের যোগফল ১০০-এর বেশি হতে পারবে না (বর্তমান ' + centsText(hSum) + '%)।', inputs.hadiya_primary_percent);
+        }
+
+        saveState.busy('সংরক্ষণ হচ্ছে…');
+        try {
+          var res = await sb.rpc('admin_save_expense_settings', {
+            p_admission_it: vals.admission_it_percent,
+            p_admission_primary: vals.admission_primary_percent,
+            p_admission_assistant: vals.admission_assistant_percent,
+            p_hadiya_primary: vals.hadiya_primary_percent,
+            p_hadiya_assistant: vals.hadiya_assistant_percent,
+            p_hadiya_it: vals.hadiya_it_percent
+          });
+          if (res.error) throw res.error;
+          modal.close();
+          toast('শতাংশ সংরক্ষণ হয়েছে ✓');
+          load();
+        } catch (err) {
+          feedback.show(errText(err, 'শতাংশ সংরক্ষণ করা যায়নি'));
+          saveState.idle();
+        }
+      });
+
+      var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+        h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: function () { modal.close(); } }),
+        h('h3', { text:'বণ্টনের শতাংশ' }),
+        form);
+      var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+      closeBtn.onclick = modal.close;
+      var first = modal.host.querySelector('input');
+      if (first) { try { first.focus(); } catch (e) {} }
+    }
+
+    /* ---------- অন্যান্য খাতের খরচ যোগ করার মডাল ---------- */
+    function openSpendModal() {
+      if (!data) return;
+      var balance = Number((data.other_fund || {}).balance) || 0;
+      if (balance <= 0) { toast('অন্যান্য খাতে টাকা নেই'); return; }
+      var feedback = formFeedback();
+      var amountIn = h('input', {
+        class:'text-input', type:'text', inputmode:'decimal', maxlength:'12', autocomplete:'off',
+        placeholder:'সর্বোচ্চ ' + money(balance)
+      });
+      amountIn.addEventListener('input', function () {
+        amountIn.value = enDigits(amountIn.value).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+      });
+      var descIn = h('input', {
+        class:'text-input', type:'text', maxlength:'300', autocomplete:'off',
+        placeholder:'যেমন: অফিস খরচ, যাতায়াত'
+      });
+      var todayBd = bdTodayYmd();
+      var dateF = dateField({ value: todayBd, allowClear:false, ariaLabel:'খরচের তারিখ' });
+
+      var submitBtn = h('button', { type:'submit', class:'btn small', text:'খরচ যোগ করুন' });
+      var submitState = buttonState(submitBtn);
+      var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
+
+      var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
+        h('div', { class:'registration-modal-body' },
+          feedback.el,
+          h('p', { class:'hint', style:'margin:0 0 12px', text:'অন্যান্য খাতের বর্তমান অবশিষ্ট: ' + money(balance) + ' — এর বেশি খরচ যোগ করা যাবে না।' }),
+          formField('পরিমাণ (টাকা)', amountIn),
+          formField('বিবরণ', descIn),
+          formField('খরচের তারিখ', dateF.el)),
+        h('div', { class:'modal-actions' }, closeBtn, submitBtn));
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.clear();
+        var amount = Number(enDigits(String(amountIn.value || '')).trim());
+        var desc = cleanText(descIn.value);
+        var spentOn = dateF.get() || bdTodayYmd();
+        if (!amount || amount <= 0 || isNaN(amount)) return feedback.show('সঠিক খরচের পরিমাণ লিখুন।', amountIn);
+        if (amount > balance) return feedback.show('অন্যান্য খাতে এত টাকা নেই (বর্তমান অবশিষ্ট ' + money(balance) + ')।', amountIn);
+        if (!desc) return feedback.show('খরচের বিবরণ লিখুন।', descIn);
+        if (desc.length > 300) return feedback.show('খরচের বিবরণ ৩০০ অক্ষরের বেশি হতে পারবে না।', descIn);
+
+        submitState.busy('জমা হচ্ছে…');
+        try {
+          var res = await sb.rpc('admin_add_expense_other_spend', {
+            p_amount: Math.round(amount * 100) / 100,
+            p_description: desc,
+            p_spent_on: spentOn
+          });
+          if (res.error) throw res.error;
+          modal.close();
+          toast('খরচ যোগ হয়েছে ✓');
+          load();
+        } catch (err) {
+          feedback.show(errText(err, 'খরচ যোগ করা যায়নি'));
+          submitState.idle();
+        }
+      });
+
+      var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+        h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: function () { modal.close(); } }),
+        h('h3', { text:'অন্যান্য খাতের খরচ' }),
+        form);
+      var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+      closeBtn.onclick = modal.close;
+      var first = modal.host.querySelector('input');
+      if (first) { try { first.focus(); } catch (e) {} }
+    }
+
+    /* খরচের এন্ট্রি দেখা */
+    function openSpendView(sp) {
+      function row(label, value) {
+        return h('div', { class:'record-view-row' },
+          h('span', { text: label }),
+          h('span', { class:'record-view-val' }, h('b', { text: value })));
+      }
+      var details = h('div', { class:'record-view-list' },
+        row('পরিমাণ', money(sp.amount)),
+        row('বিবরণ', sp.description || '—'),
+        row('তারিখ', bnDigits(fmtDate(String(sp.spent_on || '')))),
+        row('যোগ করার সময়', bnDigits(fmtTime(sp.created_at))));
+      var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
+      var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+        h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: function () { modal.close(); } }),
+        h('h3', { text:'খরচের বিস্তারিত' }),
+        h('div', { class:'registration-modal-body' }, details),
+        h('div', { class:'modal-actions' }, closeBtn));
+      var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+      closeBtn.onclick = modal.close;
+    }
+
+    /* খরচের এন্ট্রি সম্পাদনা */
+    function openSpendEditModal(sp) {
+      if (!isAdmin()) return;
+      var balance = Number((data && data.other_fund ? data.other_fund.balance : 0)) || 0;
+      var available = balance + Number(sp.amount || 0);
+      var feedback = formFeedback();
+      var amountIn = h('input', {
+        class:'text-input', type:'text', inputmode:'decimal', maxlength:'12', autocomplete:'off',
+        placeholder:'সর্বোচ্চ ' + money(available),
+        value: String(Math.round(Number(sp.amount) || 0))
+      });
+      amountIn.addEventListener('input', function () {
+        amountIn.value = enDigits(amountIn.value).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+      });
+      var descIn = h('input', {
+        class:'text-input', type:'text', maxlength:'300', autocomplete:'off',
+        placeholder:'যেমন: অফিস খরচ, যাতায়াত',
+        value: sp.description || ''
+      });
+      var dateF = dateField({
+        value: String(sp.spent_on || bdTodayYmd()),
+        allowClear:false, ariaLabel:'খরচের তারিখ'
+      });
+
+      var submitBtn = h('button', { type:'submit', class:'btn small', text:'সংরক্ষণ করুন' });
+      var submitState = buttonState(submitBtn);
+      var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
+
+      var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
+        h('div', { class:'registration-modal-body' },
+          feedback.el,
+          h('p', { class:'hint', style:'margin:0 0 12px', text:'সর্বোচ্চ ব্যবহারযোগ্য: ' + money(available) }),
+          formField('পরিমাণ (টাকা)', amountIn),
+          formField('বিবরণ', descIn),
+          formField('খরচের তারিখ', dateF.el)),
+        h('div', { class:'modal-actions' }, closeBtn, submitBtn));
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.clear();
+        var amount = Number(enDigits(String(amountIn.value || '')).trim());
+        var desc = cleanText(descIn.value);
+        var spentOn = dateF.get() || bdTodayYmd();
+        if (!amount || amount <= 0 || isNaN(amount)) return feedback.show('সঠিক খরচের পরিমাণ লিখুন।', amountIn);
+        if (amount > available) return feedback.show('অন্যান্য খাতে এত টাকা নেই (সর্বোচ্চ ' + money(available) + ')।', amountIn);
+        if (!desc) return feedback.show('খরচের বিবরণ লিখুন।', descIn);
+        if (desc.length > 300) return feedback.show('খরচের বিবরণ ৩০০ অক্ষরের বেশি হতে পারবে না।', descIn);
+
+        submitState.busy('সংরক্ষণ হচ্ছে…');
+        try {
+          var res = await sb.rpc('admin_update_expense_other_spend', {
+            p_id: sp.id,
+            p_amount: Math.round(amount * 100) / 100,
+            p_description: desc,
+            p_spent_on: spentOn
+          });
+          if (res.error) throw res.error;
+          modal.close();
+          toast('খরচ আপডেট হয়েছে ✓');
+          load();
+        } catch (err) {
+          feedback.show(errText(err, 'খরচ সম্পাদনা করা যায়নি'));
+          submitState.idle('সংরক্ষণ করুন');
+        }
+      });
+
+      var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+        h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: function () { modal.close(); } }),
+        h('h3', { text:'খরচ সম্পাদনা' }),
+        form);
+      var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+      var first = modal.host.querySelector('input');
+      if (first) { try { first.focus(); } catch (e) {} }
+      closeBtn.onclick = modal.close;
+    }
+
+    function deleteSpend(sp) {
+      if (!isAdmin()) return;
+      confirmBox('"' + money(sp.amount) + '" টাকার খরচের এন্ট্রিটি (' + (sp.description || '') + ') মুছে ফেলবেন?',
+        'হ্যাঁ, মুছুন', async function () {
+          try {
+            var res = await sb.rpc('admin_delete_expense_other_spend', { p_id: sp.id });
+            if (res.error) throw res.error;
+            toast('খরচের এন্ট্রি মুছে ফেলা হয়েছে');
+            load();
+          } catch (e) { toastError(e); }
+        });
+    }
+
+    paintTab();
+    renderActive();
+  }
+
+window.AttendanceFeatureViews.expenses = viewExpenses;

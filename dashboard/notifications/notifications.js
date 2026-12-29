@@ -1,0 +1,92 @@
+window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
+  /* ============================================================
+     VIEW — নোটিফিকেশন (সকল নোটিফিকেশন দেখার পেজ)
+     notifications টেবিল থেকে my_notifications RPC দিয়ে তালিকা আনে;
+     অপঠিত রো হাইলাইট করে, পেজ খুললেই সব পঠিত হিসেবে চিহ্নিত হয়
+     (বেল আইকনের unread সংখ্যা শূন্য হয়ে যায়)।
+     ============================================================ */
+  function viewNotifications(main, token) {
+    main.appendChild(band('নোটিফিকেশন',
+      h('p', { style:'margin:0;color:var(--band-soft)', text:'নতুন রেজিস্ট্রেশন, ভর্তি, হাদিয়া ও ফলাফল প্রকাশের সকল আপডেট।' })));
+
+    var content = h('div', { class:'content' });
+    main.appendChild(content);
+
+    var countEl = h('span', { class:'count', text:'…' });
+    var listBox = h('div');
+    content.appendChild(countHeading('সকল নোটিফিকেশন', countEl));
+    content.appendChild(listBox);
+    listBox.appendChild(loader('নোটিফিকেশন লোড হচ্ছে…'));
+
+    function notifTimeBn(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      var diff = Math.max(0, (Date.now() - d.getTime()) / 1000);
+      if (diff < 60) return 'এইমাত্র';
+      if (diff < 3600) return bnDigits(String(Math.floor(diff / 60))) + ' মিনিট আগে';
+      if (diff < 86400) return bnDigits(String(Math.floor(diff / 3600))) + ' ঘণ্টা আগে';
+      if (diff < 172800) return 'গতকাল';
+      return bnDigits(fmtDate(String(iso).slice(0, 10)));
+    }
+
+    function eventIcon(ev) {
+      if (ev === 'registration.created') return 'clipboard';
+      if (ev === 'admission.created') return 'admission';
+      if (ev === 'hadiya.created') return 'gift';
+      if (ev === 'result.published') return 'trophy';
+      return 'bell';
+    }
+
+    function render(rows) {
+      countEl.textContent = bnDigits(String(rows.length));
+      listBox.textContent = '';
+      if (!rows.length) {
+        listBox.appendChild(emptyState('এখনো কোনো নোটিফিকেশন নেই।'));
+        return;
+      }
+      var list = h('div', { class:'notif-list' });
+      rows.forEach(function (n) {
+        var unread = !n.is_read;
+        var row = h('button', {
+          type:'button',
+          class:'notif-row' + (unread ? ' unread' : ''),
+          onclick: function () { openRow(n); }
+        },
+          h('span', { class:'notif-icon' }, ico(eventIcon(n.event))),
+          h('span', { class:'notif-copy' },
+            h('span', { class:'notif-title', text: n.title || 'নোটিফিকেশন' }),
+            n.body ? h('span', { class:'notif-body', text: n.body }) : null,
+            h('span', { class:'notif-time', text: notifTimeBn(n.created_at) })),
+          unread ? h('span', { class:'notif-dot', 'aria-label':'অপঠিত' }) : null);
+        list.appendChild(row);
+      });
+      listBox.appendChild(list);
+    }
+
+    function openRow(n) {
+      if (window.IIMNotify && !n.is_read) {
+        try { window.IIMNotify.markRead([n.id]); } catch (e) {}
+      }
+      if (n.route && canAccessView(n.route)) go(n.route);
+    }
+
+    (async function () {
+      try {
+        if (!window.IIMNotify) throw new Error('নোটিফিকেশন সিস্টেম লোড হয়নি');
+        var rows = await window.IIMNotify.list(100);
+        if (token !== S.rid) return;
+        render(rows);
+        /* পেজ খুললেই অপঠিতগুলো পঠিত হিসেবে চিহ্নিত — বেলের সংখ্যা মুছে যায় */
+        if (rows.some(function (r) { return !r.is_read; })) {
+          try { await window.IIMNotify.markAllRead(); } catch (e) {}
+        }
+      } catch (e) {
+        if (token !== S.rid) return;
+        listBox.textContent = '';
+        listBox.appendChild(errorBox(e, function () { go(); }));
+      }
+    })();
+  }
+
+window.AttendanceFeatureViews.notifications = viewNotifications;

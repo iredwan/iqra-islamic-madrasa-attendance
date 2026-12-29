@@ -1,0 +1,52 @@
+/* মার্কেটিং — নিজের আয়, পেন্ডিং, উত্তোলন ও রেফারেল লিংক */
+.mkt-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
+.mkt-profile-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mkt-title{margin:6px 0 0;font-size:1.05rem}
+.mkt-role-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.74rem;font-weight:700;white-space:nowrap}
+.mkt-role-badge.leader{background:var(--brand-soft);color:var(--brand)}
+.mkt-role-badge.member{background:var(--good-soft);color:var(--good)}
+.mkt-role-badge.pending{background:var(--warn-soft);color:var(--warn)}
+.mkt-role-badge.muted{background:var(--surface-2);color:var(--ink-soft)}
+.mkt-percent{font-weight:700;font-size:.95rem;color:var(--brand);background:var(--brand-soft);padding:4px 12px;border-radius:999px;white-space:nowrap}
+.mkt-muted{display:block;font-size:.8rem;color:var(--ink-soft);margin-top:2px;line-height:1.45}
+.mkt-hint{font-size:.8rem;color:var(--ink-soft);margin:8px 0 0;line-height:1.5}
+.mkt-link-box{margin-top:12px}
+.mkt-link-label{display:block;font-size:.78rem;font-weight:700;color:var(--ink-soft);margin-bottom:5px}
+.mkt-link-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mkt-link-input{flex:1 1 200px;min-width:0;min-height:42px;font-size:.82rem}
+.mkt-batch-pick{display:flex;flex-direction:column;align-items:stretch;gap:5px;margin:0 0 10px}
+.mkt-batch-pick > :last-child{width:100%;min-width:0}
+.mkt-stats{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.mkt-stat{flex:1 1 130px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;gap:2px}
+.mkt-stat b{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.mkt-stat span{font-size:.78rem;color:var(--ink-soft)}
+.mkt-stat.good b{color:var(--good)}
+.mkt-stat.brand b{color:var(--brand)}
+.mkt-stat.warn b{color:var(--warn)}
+.mkt-withdraw-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mkt-withdraw-info{flex:1 1 220px;min-width:0}
+.mkt-withdraw-info b{display:block;font-size:.98rem}
+.mkt-tabs-card{padding:0;overflow:hidden}
+.mkt-tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);background:var(--surface-2);overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mkt-tab{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--ink-soft);font-size:.88rem;font-weight:700;white-space:nowrap}
+.mkt-tab.on{background:var(--surface);color:var(--brand);box-shadow:var(--shadow)}
+.mkt-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--surface-2);color:var(--ink-soft);font-size:.72rem;font-weight:700}
+.mkt-tab.on .mkt-tab-count{background:var(--brand-soft);color:var(--brand)}
+.mkt-tab-panel{padding:14px}
+.mkt-subtitle{font-size:.92rem;margin:0 0 8px}
+.mkt-subtitle-gap{margin-top:16px}
+.mkt-subtitle + .mkt-list{margin-bottom:16px}
+.mkt-list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.mkt-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line)}
+.mkt-row:last-child{border-bottom:0}
+.mkt-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.mkt-row-main > b{font-size:.92rem;overflow-wrap:anywhere}
+.mkt-row-side{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.mkt-amount{flex:0 0 auto;font-weight:700;font-size:.92rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mkt-amount.good{color:var(--good)}
+.mkt-amount.bad{color:var(--bad)}
+.mkt-amount.warn{color:var(--warn)}
+.mkt-actions-row{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}
+.mkt-admin-row{align-items:center;flex-wrap:wrap}
+.mkt-admin-actions{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+@media(max-width:480px){.mkt-row{flex-wrap:wrap}.mkt-amount{margin-left:auto}.mkt-admin-actions{width:100%;justify-content:flex-end}}

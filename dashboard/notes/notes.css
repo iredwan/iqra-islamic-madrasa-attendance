@@ -25,7 +25,7 @@
 .note-visibility-badge.private{background:var(--surface-2);color:var(--ink-soft)}
 .note-visibility-badge.everyone{background:var(--brand-soft);color:var(--brand)}
 .note-updated{color:var(--ink-soft);font-size:.78rem;line-height:1.35}
-.note-author{margin:0;color:var(--ink-soft);font-size:.82rem;font-weight:600;line-height:1.35}
+.note-author{margin:0;color:var(--ink-soft);font-size:.82rem;font-weight:700;line-height:1.35}
 .note-card-footer{display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end}
 .note-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
 .note-actions .btn{width:auto;min-width:42px;height:42px;padding:0 12px;font-size:.86rem}
@@ -34,7 +34,7 @@
 
 /* Read-only note view (অন্যের নোট) */
 .note-view-title{margin:0 0 6px;font-size:1.15rem;line-height:1.35;word-break:break-word}
-.note-view-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;color:var(--ink-soft);font-size:.82rem;font-weight:600}
+.note-view-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;color:var(--ink-soft);font-size:.82rem;font-weight:700}
 .note-view-details{max-height:52vh;overflow:auto;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);font-size:.98rem;line-height:1.65;white-space:pre-wrap;word-break:break-word}
 
 .note-empty{display:grid;justify-items:center;gap:6px;padding:34px 16px}

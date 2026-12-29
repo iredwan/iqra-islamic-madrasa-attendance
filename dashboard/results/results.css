@@ -10,7 +10,7 @@
 .result-sheet-copy{display:flex;flex-direction:column;gap:3px}
 .result-sheet-copy small{color:var(--ink-soft)}
 .result-sheet-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
-.result-sheet-batches{display:inline-flex;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.78rem;font-weight:600}
+.result-sheet-batches{display:inline-flex;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.78rem;font-weight:700}
 .result-badge{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:700}
 .result-badge.draft{background:var(--surface-2);color:var(--ink-soft)}
 .result-badge.published{background:#dff3ec;color:#1b6b58}

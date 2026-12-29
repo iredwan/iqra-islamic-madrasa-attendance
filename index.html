@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="bn" class="landing">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,7 +11,8 @@
   <meta name="keywords" content="অনলাইনে কুরআন শিক্ষা, নারী কুরআন মাদ্রাসা, সহীহ তিলাওয়াত কোর্স, মাখরাজ ও তাজবীদ, ইক্বরা ইসলামিক মাদরাসা, IIM, কুরআন শেখার কোর্স, ঘরে বসে কুরআন শিক্ষা, নারীদের জন্য কুরআন কোর্স, অনলাইনে ইসলামিক শিক্ষা, বেস্ট কুরআন কোর্স, কুরআন রিডিং অনলাইনে, কুরআন শিক্ষা প্ল্যাটফর্ম, কুরআন শেখার সহজ উপায়, নারীদের জন্য ইসলামিক কোর্স, কুরআন শিক্ষার জন্য ফ্রি ক্লাস, ইক্বরা মাদরাসা কোর্স, বাংলাদেশে নারীদের জন্য বেস্ট কুরআন কোর্স">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="theme-color" content="#16668f">
+  <meta name="theme-color" content="#16668f" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#071720" media="(prefers-color-scheme: dark)">
   <meta name="author" content="ইক্বরা ইসলামিক মাদরাসা (IIM)">
 
   <!-- Open Graph / Facebook / WhatsApp Meta Tags -->
@@ -81,14 +82,17 @@
   <link rel="apple-touch-icon" href="assets/logo/logo.png">
 
   <!-- Fonts & Stylesheets -->
-  <link rel="preload" href="assets/fonts/Kalpurush.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/fonts/Amiri-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/HindSiliguri-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/HindSiliguri-300-Latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/css/intlTelInput.min.css">
-  <link rel="stylesheet" href="css/base/tokens.css?v=20261202b">
-  <link rel="stylesheet" href="css/landing.css?v=20261202b">
-  <link rel="stylesheet" href="css/base/intro.css?v=20261209d">
+  <link rel="stylesheet" href="css/base/tokens.css?v=20261222k">
+  <link rel="stylesheet" href="css/landing.css?v=20261228j">
+  <link rel="stylesheet" href="css/base/intro.css?v=20261222a">
+  <!-- Cloudflare Turnstile CAPTCHA (আসল site key বসানো আছে) -->
+  <script>window.iimTurnstileOk = window.iimTurnstileOk || function () {}; window.iimTurnstileReset = window.iimTurnstileReset || function () {};</script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
   <!-- JSON-LD Structured Data (Schema.org for Google & AI Engines) -->
   <script type="application/ld+json">
@@ -346,10 +350,11 @@
   <h2 class="display-6 fw-bold">সহীহ শুদ্ধভাবে কুরআন শিক্ষা কোর্স</h2>
   <p class="text-muted lead mt-2">ইং শা আল্লাহ্‌, এই কোর্সের মাধ্যমে আপনি প্রাথমিক আরবি হরফ পরিচিতি থেকে শুরু করে সহীহ তিলাওয়াত পর্যন্ত ধাপে ধাপে দক্ষতা অর্জন করবেন — অভিজ্ঞ ওস্তাজাদের ব্যক্তিগত তত্ত্বাবধানে।</p>
 
-  <!-- নতুন সংযোজিত অংশ -->
-  <div class="d-inline-flex align-items-center gap-2 bg-gradient-primary text-white border border-primary-subtle rounded-pill px-4 py-2 mt-3 shadow-sm">
+  <!-- নতুন সংযোজিত অংশ — চালু ব্যাচের ক্লাস শুরুর তারিখ js/landing.js (registration_open_batch RPC) থেকে বসে;
+       কোনো ব্যাচে রেজিস্ট্রেশন চালু না থাকলে এই পিলটি লুকানো থাকে -->
+  <div class="d-inline-flex align-items-center gap-2 bg-gradient-primary text-white border border-primary-subtle rounded-pill px-4 py-2 mt-3 shadow-sm" id="classStartPill" hidden>
     <i class="bi bi-calendar-check-fill"></i>
-    <span class="fw-bold fs-6">তৃতীয় ব্যাচ এর ফ্রী ক্লাস শুরু: ১৬ নভেম্বর ২০২৬</span>
+    <span class="fw-bold fs-6" id="classStartText"></span>
   </div>
 </div>
 
@@ -513,6 +518,39 @@
   <h3 class="h4 fw-bold mb-3">ইনশাআল্লাহ, আজই আপনার কুরআন শেখার যাত্রা শুরু করুন</h3>
   <button class="btn btn-mint rounded-pill px-4 py-2 fw-bold" data-tab-target="registration">এখনই রেজিস্ট্রেশন করুন</button>
 </div>
+
+  <!-- ===================== STATS: চলমান ব্যাচ, সম্পন্ন ব্যাচ, মোট শিক্ষার্থী (শুধু কোর্স ট্যাবে) ===================== -->
+  <section class="stats-band" id="iimStats" aria-label="ইক্বরা ইসলামিক মাদরাসার পরিসংখ্যান">
+    <span class="stats-orb stats-orb-a" aria-hidden="true"></span>
+    <span class="stats-orb stats-orb-b" aria-hidden="true"></span>
+    <div class="container position-relative">
+      <div class="stats-head text-center">
+        <span class="stats-eyebrow"><i class="bi bi-stars me-1" aria-hidden="true"></i> এক নজরে ইক্বরা</span>
+        <h2 class="stats-title">আমাদের পথচলা</h2>
+        <p class="stats-sub">আলহামদুলিল্লাহ — চলমান ব্যাচ, সম্পন্ন ব্যাচ ও শিক্ষার্থীদের সংখ্যা</p>
+      </div>
+      <div class="stats-grid">
+        <article class="stat-card" style="--sc:#0fdefa">
+          <span class="stat-shine" aria-hidden="true"></span>
+          <span class="stat-icon" aria-hidden="true"><i class="bi bi-easel2-fill"></i></span>
+          <b class="stat-value" id="statRunning" data-target="0">০</b>
+          <span class="stat-label">চলমান ব্যাচ</span>
+        </article>
+        <article class="stat-card" style="--sc:#0ffac8">
+          <span class="stat-shine" aria-hidden="true"></span>
+          <span class="stat-icon" aria-hidden="true"><i class="bi bi-patch-check-fill"></i></span>
+          <b class="stat-value" id="statCompleted" data-target="0">০</b>
+          <span class="stat-label">সম্পন্ন ব্যাচ</span>
+        </article>
+        <article class="stat-card" style="--sc:#ffd166">
+          <span class="stat-shine" aria-hidden="true"></span>
+          <span class="stat-icon" aria-hidden="true"><i class="bi bi-people-fill"></i></span>
+          <b class="stat-value" id="statStudents" data-target="0">০</b>
+          <span class="stat-label">মোট শিক্ষার্থী</span>
+        </article>
+      </div>
+    </div>
+  </section>
   </section>
 
   <!-- ===================== TAB 2: REGISTRATION ===================== -->
@@ -524,15 +562,20 @@
     </div>
 
     <!--
-       DYNAMIC FORM CONFIGURATION:
-       ভবিষ্যতে অন্য ফর্ম এড করার নিয়ম:
-       ১. class="custom-gform" ব্যবহার করবেন।
-       ২. data-form-type="আপনার_ফরমটাইপ" দিবেন (Code.gs এর CONFIG.forms এর key অনুযায়ী)।
-       ৩. data-success-id="আপনার_সাকসেস_পপআপ_আইডি" ও data-display-id দিয়ে দিবেন।
-       ৪. ফরমের প্রতিটি ইনপুটের name অবশ্যই Code.gs এর entry.* কী-এর সাথে মিলতে হবে।
-       (ডাটা এখন সরাসরি Google Form-এ না গিয়ে IIM_API_URL এ ডিপ্লয় করা Apps Script Web App-এ যায়)
+       সব ফর্ম সরাসরি Supabase backend-এ যায় (কোনো Google Form/Apps Script নেই):
+       • রেজিস্ট্রেশন → RPC register_student (sql/student-registrations.sql)
+       • এডমিশন → RPC register_admission (sql/admissions.sql)
+       • হাদিয়া → RPC register_hadiya (sql/hadiya.sql)
+       নতুন ফর্মের জন্য class="iim-form" ও data-form-type/data-success-id/data-display-id ব্যবহার করুন।
     -->
-    <form id="regForm" class="custom-gform reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
+
+    <div class="alert rounded-3 small mb-4 d-flex align-items-start gap-2 max-w-600 mx-auto"
+         id="regBatchBanner" role="status" hidden>
+      <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+      <span id="regBatchBannerText">রেজিস্ট্রেশনের অবস্থা দেখা হচ্ছে…</span>
+    </div>
+
+    <form id="regForm" class="iim-form reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
           data-form-type="registration"
           data-success-id="successOverlay"
           data-display-id="regIdDisplay"
@@ -540,27 +583,33 @@
 
       <div class="alert alert-danger rounded-3 small mb-3 d-none form-server-error" id="regFormError" role="alert"></div>
 
+      <!-- আগে রেজিস্ট্রেশন করা থাকলে দেখানো হয় — ভিন্ন ব্যাচ হলে মাইগ্রেশনের বাটন থাকে -->
+      <div class="alert alert-warning rounded-3 small mb-3" id="regMigrateBox" role="status" hidden>
+        <div id="regMigrateText"></div>
+        <button type="button" class="btn btn-warning rounded-pill py-2 px-3 fw-bold small mt-2" id="regMigrateBtn" hidden>ব্যাচ মাইগ্রেশন করুন</button>
+      </div>
+
       <div class="mb-3">
         <label for="fullName" class="form-label fw-bold small">আপনার পূর্ণ নাম <span class="text-danger">*</span></label>
-        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="fullName" name="entry.1967533997" placeholder="যেমনঃ ফাতেমা আজ-জাহরা" autocomplete="name">
+        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="fullName" placeholder="যেমনঃ ফাতেমা আজ-জাহরা" autocomplete="name">
         <span class="error-msg text-danger small mt-1 d-block" id="err-fullName"></span>
       </div>
 
       <div class="mb-3">
         <label for="phone" class="form-label fw-bold small">ফোন নাম্বার <span class="text-danger">*</span></label>
-        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="phone" name="entry.1259010390" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
+        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="phone" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
         <span class="error-msg text-danger small mt-1 d-block" id="err-phone"></span>
       </div>
 
       <div class="mb-3">
         <label for="whatsapp" class="form-label fw-bold small">WhatsApp নম্বর</label>
-        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="whatsapp" name="entry.128637294" placeholder="01XXXXXXXXX (ঐচ্ছিক)" autocomplete="tel" inputmode="numeric">
+        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="whatsapp" placeholder="01XXXXXXXXX (ঐচ্ছিক)" autocomplete="tel" inputmode="numeric">
         <span class="error-msg text-danger small mt-1 d-block" id="err-whatsapp"></span>
       </div>
 
       <div class="mb-3">
         <label for="facebook" class="form-label fw-bold small">Facebook আইডি (লিংক)</label>
-        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="facebook" name="entry.1610326951" placeholder="https://www.facebook.com/yourid (ঐচ্ছিক)" autocomplete="off">
+        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="facebook" placeholder="https://www.facebook.com/yourid (ঐচ্ছিক)" autocomplete="off">
         <span class="error-msg text-danger small mt-1 d-block" id="err-facebook"></span>
       </div>
 
@@ -572,11 +621,11 @@
         <label class="form-label fw-bold small d-block mb-2">বর্তমানে কুরআন শিখার জন্য কোন প্রতিষ্ঠানে যুক্ত আছেন কি? <span class="text-danger">*</span></label>
         <div class="d-flex gap-2 flex-wrap">
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.1660800759" value="হ্যাঁ, যুক্ত আছি" class="form-check-input m-0">
+            <input type="radio" name="institution" value="হ্যাঁ, যুক্ত আছি" class="form-check-input m-0">
             <span>হ্যাঁ, যুক্ত আছি</span>
           </label>
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.1660800759" value="না, যুক্ত নেই" class="form-check-input m-0">
+            <input type="radio" name="institution" value="না, যুক্ত নেই" class="form-check-input m-0">
             <span>না, যুক্ত নেই</span>
           </label>
         </div>
@@ -584,13 +633,19 @@
       </div>
 
       <div class="mb-4">
-        <label for="referralId" class="form-label fw-bold small">রেফারেল আইডি (যদি কারো মাধ্যমে জেনে থাকেন, ঐচ্ছিক)</label>
+        <label for="referralId" class="form-label fw-bold small">রেফারেল কোড</label>
         <input type="text" class="form-control rounded-3 p-3 bg-tint" id="referralId" placeholder="যেমন: iimr3305" autocomplete="off">
         <span class="small mt-1 d-block" id="referralIdStatus"></span>
       </div>
 
       <!-- Hidden referrer field (auto-filled from URL ?ref= or the referral field above) -->
-      <input type="hidden" id="referer" name="entry.1145358239" value="">
+      <input type="hidden" id="referer" value="">
+
+      <!-- Cloudflare Turnstile CAPTCHA -->
+      <div class="cf-turnstile-wrap">
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAHIaunTZga-ALw9f" data-callback="iimTurnstileOk" data-expired-callback="iimTurnstileReset" data-error-callback="iimTurnstileReset" data-theme="auto"></div>
+        <span class="cf-turnstile-err" role="alert" hidden></span>
+      </div>
 
       <button type="submit" class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm btn-iim-submit" id="submitBtn">
         <span class="btn-label">রেজিস্ট্রেশন সম্পন্ন করুন</span>
@@ -603,27 +658,37 @@
     <!-- Success overlay -->
     <div class="success-overlay" id="successOverlay" aria-modal="true" role="dialog" aria-labelledby="successTitle">
   <div class="card p-4 rounded-5 text-center shadow-lg border-0 max-w-380 mx-auto">
-    <div class="success-check mx-auto mb-3"><i class="bi bi-check-lg"></i></div>
-    <h3 class="h5 fw-bold mb-2" id="successTitle">জাযাকাল্লাহু খাইরান!</h3>
-    <p class="small text-muted mb-4">আপনার রেজিস্ট্রেশন সফলভাবে সম্পন্ন হয়েছে। ক্লাসের সময়সূচি ও লিংক পেতে নিচের গ্রুপগুলোতে যুক্ত হন।</p>
+    <div class="success-anim mx-auto mb-3" id="successAnim" role="img" aria-label="রেজিস্ট্রেশন সফল হয়েছে">
+      <span class="sa-ring" aria-hidden="true"></span>
+      <span class="sa-ring sa-ring-2" aria-hidden="true"></span>
+      <span class="sa-badge" aria-hidden="true">
+        <svg viewBox="0 0 52 52" focusable="false">
+          <circle class="sa-circ" cx="26" cy="26" r="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+          <path class="sa-tick" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M15.5 27.2l7.3 7.3L37 19.5"/>
+        </svg>
+      </span>
+      <span class="sa-spark sa-s1" aria-hidden="true"></span>
+      <span class="sa-spark sa-s2" aria-hidden="true"></span>
+      <span class="sa-spark sa-s3" aria-hidden="true"></span>
+      <span class="sa-spark sa-s4" aria-hidden="true"></span>
+      <span class="sa-spark sa-s5" aria-hidden="true"></span>
+      <span class="sa-spark sa-s6" aria-hidden="true"></span>
+    </div>
+    <h3 class="h5 fw-bold mb-2" id="successTitle">জাযাকিল্লাহু খাইরান । جَزَاكِ اللَّهُ خَيْرًا</h3>
+    <p class="small text-muted mb-4" id="successDesc">আপনার রেজিস্ট্রেশন সফলভাবে সম্পন্ন হয়েছে।</p>
 
     <div class="p-3 bg-tint border border-dashed rounded-4 mb-3">
       <span class="small fw-bold text-primary d-block mb-1"><i class="bi bi-shield-lock-fill me-1"></i> আপনার রেজিস্ট্রেশন আইডি</span>
       <span class="h4 fw-bold text-dark font-display mb-0 d-block text-break" id="regIdDisplay"></span>
       <span class="referrer-name text-success fw-semibold d-block" id="referrerNameDisplay"></span>
+      <button type="button" class="btn btn-sm rounded-pill mt-2 fw-bold success-copy-id"><i class="bi bi-clipboard me-1" aria-hidden="true"></i> কপি করুন</button>
     </div>
     <p class="small text-danger bg-danger-subtle p-2 rounded-3 mb-3"><i class="bi bi-exclamation-triangle-fill me-1"></i> এই আইডিটি যত্ন সহকারে সংরক্ষণ করুন — পরবর্তীতে যোগাযোগ ও তথ্য যাচাইয়ের জন্য এটি প্রয়োজন হবে।</p>
 
-    <div class="d-flex flex-column gap-2 mb-3">
-      <a href="https://m.me/j/VTxRAmN8WqhDz8XB/?send_source=gc%3Acopy_invite_link_t" target="_blank" class="btn btn-primary rounded-pill py-2 fw-bold w-100 d-flex align-items-center justify-content-center gap-2">
-        <i class="bi bi-facebook fs-5"></i> Messenger গ্রুপে যুক্ত হন
-      </a>
-      <a href="https://chat.whatsapp.com/L3o64yeHiXA5vUkQaJFVPf?s=cl&p=a&iam=2" target="_blank" class="btn btn-success rounded-pill py-2 fw-bold w-100 d-flex align-items-center justify-content-center gap-2">
-        <i class="bi bi-whatsapp fs-5"></i> হোয়াটসঅ্যাপ গ্রুপে যুক্ত হন
-      </a>
-    </div>
+    <!-- ব্যাচের WhatsApp / Messenger গ্রুপ লিংক থাকলে DB থেকে এখানে বাটন বসবে -->
+    <div class="d-flex gap-2 mb-3 align-items-stretch" id="regGroupLinks" hidden></div>
 
-    <button class="btn btn-gradient-primary rounded-pill py-2 fw-bold text-white w-100" id="closeSuccess">ঠিক আছে</button>
+    <button class="btn btn-gradient-primary rounded-pill fw-bold text-white success-close-btn" id="closeSuccess">ঠিক আছে</button>
   </div>
 </div>
   </section>
@@ -633,7 +698,7 @@
     <div class="text-center mx-auto mb-4 max-w-780">
       <span class="badge bg-tint border text-primary rounded-pill px-3 py-2 fw-bold mb-2">এডমিশন</span>
       <h2 class="display-6 fw-bold">ভর্তি সংক্রান্ত তথ্য পূরণ করুন</h2>
-      <p class="text-muted lead mt-2">ভর্তি সম্পন্ন করতে নিম্নক্ত বিকাশ নাম্বারে আপনার সামর্থ্য অনুযায়ী হাদিয়া পাঠিয়ে, আপনার রেজিস্ট্রেশন আইডি, ব্যাচ, পেমেন্ট মাধ্যম ও ভর্তি হাদিয়া তথ্য সঠিকভাবে দিন। Admission ID স্বয়ংক্রিয়ভাবে তৈরি হবে যা কনফার্ম করার পরে পাবেন, পরবর্তীতে ব্যবহারের জন্য খুব যত্ন সহকারে সংরক্ষণ করবেন।</p>
+      <p class="text-muted lead mt-2">ভর্তি সম্পন্ন করতে নিম্নক্ত বিকাশ নাম্বারে আপনার সামর্থ্য অনুযায়ী হাদিয়া পাঠিয়ে, আপনার রেজিস্ট্রেশন আইডি, পেমেন্ট মাধ্যম ও ভর্তি হাদিয়া তথ্য সঠিকভাবে দিন। যেখানে ভর্তি চালু আছে, সেই ব্যাচ স্বয়ংক্রিয়ভাবে নির্বাচিত হবে। Admission ID স্বয়ংক্রিয়ভাবে তৈরি হবে যা কনফার্ম করার পরে পাবেন, পরবর্তীতে ব্যবহারের জন্য খুব যত্ন সহকারে সংরক্ষণ করবেন।</p>
     </div>
 
     <div class="alert alert-dark bg-dark-blue text-white rounded-4 p-4 reveal d-flex align-items-center justify-content-between max-w-380 mx-auto">
@@ -660,46 +725,44 @@
   <span id="copyTooltip" class="badge bg-success d-none ms-2">কপি হয়েছে!</span>
 </div>
 
-    <form id="admissionForm" class="custom-gform reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
+    <form id="admissionForm" class="iim-form reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
           data-form-type="admission"
           data-success-id="admissionSuccessOverlay"
           data-display-id="admissionIdDisplay"
           novalidate>
 
+      <div class="alert rounded-3 small mb-4 d-flex align-items-start gap-2"
+           id="admissionBatchBanner" role="status" hidden>
+        <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+        <span id="admissionBatchBannerText">ভর্তির অবস্থা দেখা হচ্ছে…</span>
+      </div>
+
       <div class="alert alert-danger rounded-3 small mb-3 d-none form-server-error" id="admissionFormError" role="alert"></div>
 
       <div class="mb-3">
         <label for="registrationIdAdmission" class="form-label fw-bold small">Registration ID <span class="text-danger">*</span></label>
-        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="registrationIdAdmission" name="entry.115878709" spellcheck="false" placeholder="যেমন: IIM-REG-0000001" autocomplete="off">
+        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="registrationIdAdmission" spellcheck="false" placeholder="যেমন: IIM-REG-0000001" autocomplete="off">
+        <span class="reg-id-namehint small fw-semibold mt-1 d-block" id="registrationIdAdmissionName" aria-live="polite" hidden></span>
         <span class="error-msg text-danger small mt-1 d-block" id="err-registrationIdAdmission"></span>
-      </div>
-
-      <div class="mb-3">
-        <label for="batchSelect" class="form-label fw-bold small">ব্যাচ সিলেক্ট করুন <span class="text-danger">*</span></label>
-        <select class="form-select rounded-3 p-3 bg-tint" id="batchSelect" name="entry.1394717080" aria-label="ব্যাচ নির্বাচন">
-          <option value="">ব্যাচ নির্বাচন করুন</option>
-          <option value="ব্যাচ-০৩">৩য় ব্যাচ</option>
-        </select>
-        <span class="error-msg text-danger small mt-1 d-block" id="err-batchSelect"></span>
       </div>
 
       <div class="mb-3">
         <label class="form-label fw-bold small d-block mb-2">পেমেন্ট মাধ্যম <span class="text-danger">*</span></label>
         <div class="d-flex flex-wrap gap-2">
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.2125890978" value="বিকাশ" class="form-check-input m-0">
+            <input type="radio" name="paymentMethod" value="বিকাশ" class="form-check-input m-0">
             <span>বিকাশ</span>
           </label>
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.2125890978" value="নগদ" class="form-check-input m-0">
+            <input type="radio" name="paymentMethod" value="নগদ" class="form-check-input m-0">
             <span>নগদ</span>
           </label>
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.2125890978" value="রকেট" class="form-check-input m-0">
+            <input type="radio" name="paymentMethod" value="রকেট" class="form-check-input m-0">
             <span>রকেট</span>
           </label>
           <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-            <input type="radio" name="entry.2125890978" value="অন্য" class="form-check-input m-0">
+            <input type="radio" name="paymentMethod" value="অন্য" class="form-check-input m-0">
             <span>অন্যান্য</span>
           </label>
         </div>
@@ -707,32 +770,38 @@
       </div>
 
       <div class="mb-3" id="paymentMethodNameWrapper">
-  <label for="paymentMethodName" class="form-label fw-bold small">পেমেন্ট মাধ্যম এর নাম লিখুন</label>
-  <input type="text" class="form-control rounded-3 p-3 bg-tint" id="paymentMethodName" name="entry.222333455" placeholder="যেমন: বিকাশ নম্বর/ব্রাঞ্চ/অন্যান্য" autocomplete="off">
+  <label for="paymentMethodName" class="form-label fw-bold small">পেমেন্ট মাধ্যম এর নাম লিখুন <span class="text-danger">*</span></label>
+  <input type="text" class="form-control rounded-3 p-3 bg-tint" id="paymentMethodName" placeholder="যেমন: বিকাশ নম্বর/ব্রাঞ্চ/অন্যান্য" autocomplete="off">
   <span class="error-msg text-danger small mt-1 d-block" id="err-paymentMethodName"></span>
 </div>
 
       <div class="mb-3">
         <label for="admissionAccountNumber" class="form-label fw-bold small">যে নাম্বার থেকে টাকা পাঠিয়েছেন <span class="text-danger">*</span></label>
-        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="admissionAccountNumber" name="entry.999999999" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
+        <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="admissionAccountNumber" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
         <span class="error-msg text-danger small mt-1 d-block" id="err-admissionAccountNumber"></span>
       </div>
 
       <div class="mb-3">
         <label for="trxId" class="form-label fw-bold small">Trx ID</label>
-        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="trxId" name="entry.501318359" maxlength="100" spellcheck="false" placeholder="যদি থাকে, লিখুন" autocomplete="off">
+        <input type="text" class="form-control rounded-3 p-3 bg-tint" id="trxId" maxlength="100" spellcheck="false" placeholder="যদি থাকে, লিখুন" autocomplete="off">
       </div>
 
       <div class="mb-4">
         <label for="admissionAmount" class="form-label fw-bold small">ভর্তি হাদিয়ার পরিমান <span class="text-danger">*</span></label>
-        <input type="number" min="0" step="1" class="form-control rounded-3 p-3 bg-tint" id="admissionAmount" name="entry.428563205" placeholder="উদাহরণ: 500">
+        <input type="text" inputmode="numeric" autocomplete="off" class="form-control rounded-3 p-3 bg-tint" id="admissionAmount" placeholder="উদাহরণ: 500">
         <span class="error-msg text-danger small mt-1 d-block" id="err-admissionAmount"></span>
       </div>
 
       <div class="mb-4">
         <label for="admissionOpinion" class="form-label fw-bold small">আপনার মতামত <span class="text-danger">*</span></label>
-        <textarea class="form-control rounded-3 p-3 bg-tint" id="admissionOpinion" name="entry.2147483647" rows="3" placeholder="আপনার মতামত লিখুন"></textarea>
+        <textarea class="form-control rounded-3 p-3 bg-tint" id="admissionOpinion" rows="3" placeholder="আপনার মতামত লিখুন"></textarea>
         <span class="error-msg text-danger small mt-1 d-block" id="err-admissionOpinion"></span>
+      </div>
+
+      <!-- Cloudflare Turnstile CAPTCHA -->
+      <div class="cf-turnstile-wrap">
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAHIaunTZga-ALw9f" data-callback="iimTurnstileOk" data-expired-callback="iimTurnstileReset" data-error-callback="iimTurnstileReset" data-theme="auto"></div>
+        <span class="cf-turnstile-err" role="alert" hidden></span>
       </div>
 
       <button type="submit" class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm btn-iim-submit" id="admissionSubmitBtn">
@@ -743,16 +812,36 @@
 
     <div class="success-overlay" id="admissionSuccessOverlay" aria-modal="true" role="dialog" aria-labelledby="admissionSuccessTitle">
       <div class="card p-4 rounded-5 text-center shadow-lg border-0 max-w-380 mx-auto">
-        <div class="success-check mx-auto mb-3"><i class="bi bi-check-lg"></i></div>
-        <h3 class="h5 fw-bold mb-2" id="admissionSuccessTitle">ভর্তি সম্পন্ন হয়েছে</h3>
-        <p class="small text-muted mb-4">আপনার Admission ID সফলভাবে তৈরি হয়েছে। নিচের আইডিটি সংরক্ষণ করুন।</p>
+        <div class="success-anim mx-auto mb-3" role="img" aria-label="ভর্তির আবেদন সফল হয়েছে">
+          <span class="sa-ring" aria-hidden="true"></span>
+          <span class="sa-ring sa-ring-2" aria-hidden="true"></span>
+          <span class="sa-badge" aria-hidden="true">
+            <svg viewBox="0 0 52 52" focusable="false">
+              <circle class="sa-circ" cx="26" cy="26" r="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+              <path class="sa-tick" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M15.5 27.2l7.3 7.3L37 19.5"/>
+            </svg>
+          </span>
+          <span class="sa-spark sa-s1" aria-hidden="true"></span>
+          <span class="sa-spark sa-s2" aria-hidden="true"></span>
+          <span class="sa-spark sa-s3" aria-hidden="true"></span>
+          <span class="sa-spark sa-s4" aria-hidden="true"></span>
+          <span class="sa-spark sa-s5" aria-hidden="true"></span>
+          <span class="sa-spark sa-s6" aria-hidden="true"></span>
+        </div>
+        <h3 class="h4 fw-bold mb-2" id="admissionSuccessTitle">জাযাকিল্লাহু খাইরান । جَزَاكِ اللَّهُ خَيْرًا</h3>
+        <h3 class="h5 fw-bold mb-2" id="admissionSuccessTitle">ভর্তির আবেদন সফল হয়েছে</h3>
+        <p class="small text-muted mb-4" id="admissionSuccessDesc">আপনার রেজিস্ট্রেশন সফলভাবে সম্পন্ন হয়েছে। ক্লাসের সময়সূচি ও লিংক পেতে নিচের গ্রুপে যুক্ত হন।</p>
 
         <div class="p-3 bg-tint border border-dashed rounded-4 mb-3">
           <span class="small fw-bold text-primary d-block mb-1"><i class="bi bi-shield-lock-fill me-1"></i> আপনার Admission ID</span>
           <span class="h4 fw-bold text-dark font-display mb-0 d-block text-break" id="admissionIdDisplay"></span>
+          <button type="button" class="btn btn-sm rounded-pill mt-2 fw-bold success-copy-id"><i class="bi bi-clipboard me-1" aria-hidden="true"></i> কপি করুন</button>
         </div>
 
-        <button class="btn btn-gradient-primary rounded-pill py-2 fw-bold text-white w-100" id="closeAdmissionSuccess">ঠিক আছে</button>
+        <!-- ব্যাচের WhatsApp / Messenger গ্রুপ লিংক থাকলে DB থেকে এখানে বাটন বসবে -->
+        <div class="d-flex gap-2 mb-3 align-items-stretch" id="admissionGroupLinks" hidden></div>
+
+        <button class="btn btn-gradient-primary rounded-pill fw-bold text-white success-close-btn" id="closeAdmissionSuccess">ঠিক আছে</button>
       </div>
     </div>
   </section>
@@ -835,7 +924,7 @@
         <p class="text-muted lead mt-2">নির্বাচিত মাস, পেমেন্ট মাধ্যম ও হাদিয়ার পরিমাণ সঠিকভাবে পূরণ করুন।</p>
       </div>
 
-      <form id="hadiyaForm" class="custom-gform reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
+      <form id="hadiyaForm" class="iim-form reveal bg-white p-4 p-md-5 rounded-5 border shadow-sm mx-auto max-w-600"
             data-form-type="hadiya"
             data-success-id="hadiyaSuccessOverlay"
             data-display-id="hadiyaIdDisplay"
@@ -845,23 +934,14 @@
 
         <div class="mb-3">
           <label for="hadiyaAdmissionId" class="form-label fw-bold small">Admission ID <span class="text-danger">*</span></label>
-          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAdmissionId" name="entry.1578187111" placeholder="যেমন: IIM-ADM-0000001" autocomplete="off">
+          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAdmissionId" placeholder="যেমন: IIM-ADM-0000001" autocomplete="off">
+          <span class="reg-id-namehint small fw-semibold mt-1 d-block" id="hadiyaAdmissionIdName" aria-live="polite" hidden></span>
           <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaAdmissionId"></span>
         </div>
 
         <div class="mb-3">
-          <label for="hadiyaBatch" class="form-label fw-bold small">ব্যাচ সিলেক্ট করুন <span class="text-danger">*</span></label>
-          <select class="form-select rounded-3 p-3 bg-tint" id="hadiyaBatch" name="entry.777777777" aria-label="ব্যাচ নির্বাচন">
-            <option value="">ব্যাচ নির্বাচন করুন</option>
-            <option value="ব্যাচ-০২">২য় ব্যাচ</option>
-            <option value="ব্যাচ-০৩">৩য় ব্যাচ</option>
-          </select>
-          <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaBatch"></span>
-        </div>
-
-        <div class="mb-3">
           <label for="hadiyaMonth" class="form-label fw-bold small">মাস সিলেক্ট করুণ <span class="text-danger">*</span></label>
-          <select class="form-select rounded-3 p-3 bg-tint" id="hadiyaMonth" name="entry.1291331078" aria-label="মাস নির্বাচন">
+          <select class="form-select rounded-3 p-3 bg-tint" id="hadiyaMonth" aria-label="মাস নির্বাচন">
             <option value="">মাস নির্বাচন করুন</option>
             <option value="জানুয়ারি">জানুয়ারি</option>
             <option value="ফেব্রুয়ারি">ফেব্রুয়ারি</option>
@@ -883,15 +963,15 @@
           <label class="form-label fw-bold small d-block mb-2">পেমেন্ট মাধ্যম <span class="text-danger">*</span></label>
           <div class="d-flex flex-wrap gap-2">
             <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-              <input type="radio" name="entry.1652620464" value="বিকাশ" class="form-check-input m-0">
+              <input type="radio" name="hadiyaPaymentMethod" value="বিকাশ" class="form-check-input m-0">
               <span>বিকাশ</span>
             </label>
             <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-              <input type="radio" name="entry.1652620464" value="নগদ" class="form-check-input m-0">
+              <input type="radio" name="hadiyaPaymentMethod" value="নগদ" class="form-check-input m-0">
               <span>নগদ</span>
             </label>
             <label class="btn btn-outline-secondary rounded-pill flex-fill py-2 px-3 small d-flex align-items-center justify-content-center gap-2">
-              <input type="radio" name="entry.1652620464" value="অন্য" class="form-check-input m-0">
+              <input type="radio" name="hadiyaPaymentMethod" value="অন্য" class="form-check-input m-0">
               <span>অন্য</span>
             </label>
           </div>
@@ -900,31 +980,37 @@
 
         <div class="mb-3" id="hadiyaPaymentMethodNameWrapper" style="display:none;">
           <label for="hadiyaPaymentMethodName" class="form-label fw-bold small">পেমেন্ট মাধ্যম এর নাম লিখুন <span class="text-danger">*</span></label>
-          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaPaymentMethodName" name="entry.2023245110" placeholder="যেমন: বিকাশ নম্বর/ব্রাঞ্চ/অন্যান্য" autocomplete="off">
+          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaPaymentMethodName" placeholder="যেমন: বিকাশ নম্বর/ব্রাঞ্চ/অন্যান্য" autocomplete="off">
           <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaPaymentMethodName"></span>
         </div>
 
         <div class="mb-3">
           <label for="hadiyaAccountNumber" class="form-label fw-bold small">যে নাম্বার থেকে টাকা পাঠিয়েছেন <span class="text-danger">*</span></label>
-          <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAccountNumber" name="entry.888888888" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
+          <input type="tel" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAccountNumber" placeholder="01XXXXXXXXX" autocomplete="tel" inputmode="numeric">
           <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaAccountNumber"></span>
         </div>
 
         <div class="mb-3">
           <label for="hadiyaTrxId" class="form-label fw-bold small">Trx ID</label>
-          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaTrxId" name="entry.377333594" maxlength="100" spellcheck="false" placeholder="যদি থাকে, লিখুন" autocomplete="off">
+          <input type="text" class="form-control rounded-3 p-3 bg-tint" id="hadiyaTrxId" maxlength="100" spellcheck="false" placeholder="যদি থাকে, লিখুন" autocomplete="off">
         </div>
 
         <div class="mb-4">
           <label for="hadiyaAmount" class="form-label fw-bold small">হাদিয়ার পরিমান <span class="text-danger">*</span></label>
-          <input type="number" min="0" step="1" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAmount" name="entry.1874765500" placeholder="উদাহরণ: 500">
+          <input type="text" inputmode="numeric" autocomplete="off" class="form-control rounded-3 p-3 bg-tint" id="hadiyaAmount" placeholder="উদাহরণ: 500">
           <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaAmount"></span>
         </div>
 
         <div class="mb-4">
           <label for="hadiyaOpinion" class="form-label fw-bold small">আপনার মতামত <span class="text-danger">*</span></label>
-          <textarea class="form-control rounded-3 p-3 bg-tint" id="hadiyaOpinion" name="entry.2147483646" rows="3" placeholder="আপনার মতামত লিখুন"></textarea>
+          <textarea class="form-control rounded-3 p-3 bg-tint" id="hadiyaOpinion" rows="3" placeholder="আপনার মতামত লিখুন"></textarea>
           <span class="error-msg text-danger small mt-1 d-block" id="err-hadiyaOpinion"></span>
+        </div>
+
+        <!-- Cloudflare Turnstile CAPTCHA -->
+        <div class="cf-turnstile-wrap">
+          <div class="cf-turnstile" data-sitekey="0x4AAAAAAHIaunTZga-ALw9f" data-callback="iimTurnstileOk" data-expired-callback="iimTurnstileReset" data-error-callback="iimTurnstileReset" data-theme="auto"></div>
+          <span class="cf-turnstile-err" role="alert" hidden></span>
         </div>
 
         <button type="submit" class="btn btn-gradient-primary btn-lg w-100 rounded-pill py-3 fw-bold text-white shadow-sm btn-iim-submit" id="hadiyaSubmitBtn">
@@ -936,16 +1022,38 @@
 
     <div class="success-overlay" id="hadiyaSuccessOverlay" aria-modal="true" role="dialog" aria-labelledby="hadiyaSuccessTitle">
       <div class="card p-4 rounded-5 text-center shadow-lg border-0 max-w-380 mx-auto">
-        <div class="success-check mx-auto mb-3"><i class="bi bi-check-lg"></i></div>
-        <h3 class="h5 fw-bold mb-2" id="hadiyaSuccessTitle">হাদিয়া সফলভাবে জমা হয়েছে</h3>
-        <p class="small text-muted mb-4">আপনার Admission ID নিশ্চিতভাবে রেকর্ড হয়েছে। নিচের আইডিটি সংরক্ষণ করুন।</p>
+        <div class="success-anim mx-auto mb-3" role="img" aria-label="হাদিয়া সফলভাবে জমা হয়েছে">
+          <span class="sa-ring" aria-hidden="true"></span>
+          <span class="sa-ring sa-ring-2" aria-hidden="true"></span>
+          <span class="sa-badge" aria-hidden="true">
+            <svg viewBox="0 0 52 52" focusable="false">
+              <circle class="sa-circ" cx="26" cy="26" r="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+              <path class="sa-tick" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M15.5 27.2l7.3 7.3L37 19.5"/>
+            </svg>
+          </span>
+          <span class="sa-spark sa-s1" aria-hidden="true"></span>
+          <span class="sa-spark sa-s2" aria-hidden="true"></span>
+          <span class="sa-spark sa-s3" aria-hidden="true"></span>
+          <span class="sa-spark sa-s4" aria-hidden="true"></span>
+          <span class="sa-spark sa-s5" aria-hidden="true"></span>
+          <span class="sa-spark sa-s6" aria-hidden="true"></span>
+        </div>
+        <h3 class="h5 fw-bold mb-2" id="hadiyaSuccessTitle">জাযাকিল্লাহু খাইরান । جَزَاكِ اللَّهُ خَيْرًا</h3>
+        <p class="small text-muted mb-2" id="hadiyaSuccessDesc">আপনার হাদিয়ার তথ্য রেকর্ড হয়েছে। আপনার দেয়া সকল তথ্য যাচাই কররে হাদিয়া রিসিভ করা হবে, আপনি চাইলে নিচের আইডি গ্রুপে দিয়ে আইটির মাধ্যমে যাচাই করে নিতে পারেন।</p>
+        <p class="h4 fw-bold mb-4">বারাকাল্লাহু লাকা ফী আহলিকা ওয়া মালিকা<br><span class="font-arabic" lang="ar" dir="rtl">بَارَكَ اللهُ لَكَ فِي أَهْلِكَ وَمَالِكَ</span></p>
 
         <div class="p-3 bg-tint border border-dashed rounded-4 mb-3">
-          <span class="small fw-bold text-primary d-block mb-1"><i class="bi bi-shield-lock-fill me-1"></i> আপনার Admission ID</span>
+          <span class="small fw-bold text-primary d-block mb-1"><i class="bi bi-shield-lock-fill me-1"></i> আপনার হাদিয়া আইডি</span>
           <span class="h4 fw-bold text-dark font-display mb-0 d-block text-break" id="hadiyaIdDisplay"></span>
+          <button type="button" class="btn btn-sm rounded-pill mt-2 fw-bold success-copy-id"><i class="bi bi-clipboard me-1" aria-hidden="true"></i> কপি করুন</button>
         </div>
 
-        <button class="btn btn-gradient-primary rounded-pill py-2 fw-bold text-white w-100" id="closeHadiyaSuccess">ঠিক আছে</button>
+        <div id="hadiyaGroupLinksWrap" hidden>
+          <p class="small fw-bold mb-2">গ্রূপে মেসেজ করুন</p>
+          <div class="d-flex gap-2 mb-3 align-items-stretch" id="hadiyaGroupLinks" hidden></div>
+        </div>
+
+        <button class="btn btn-gradient-primary rounded-pill fw-bold text-white success-close-btn" id="closeHadiyaSuccess">ঠিক আছে</button>
       </div>
     </div>
   </section>
@@ -981,7 +1089,12 @@
       </div>
     </div>
     <p class="font-arabic text-mint mb-0">اَللّٰهُمَّ عَلِّمْنَا مَا يَنْفَعُنَا وَانْفَعْنَا بِمَا عَلَّمْتَنَا</p>
-    <a href="results/" class="btn btn-outline-light btn-sm rounded-pill px-3">পরীক্ষার ফলাফল</a>
+    <div class="d-flex flex-wrap justify-content-center gap-2">
+      <a href="results/" class="btn btn-outline-light btn-sm rounded-pill px-3">পরীক্ষার ফলাফল</a>
+      <a href="marketing-register/" class="btn btn-outline-light btn-sm rounded-pill px-3">মার্কেটিং মেম্বার রেজিস্ট্রেশন</a>
+      <a href="ustaza-register/" class="btn btn-outline-light btn-sm rounded-pill px-3">উস্তাজা রেজিস্ট্রেশন</a>
+      <a href="staff-register/" class="btn btn-outline-light btn-sm rounded-pill px-3">স্টাফ রেজিস্ট্রেশন</a>
+    </div>
     <div class="footer-contact-links d-flex align-items-center gap-3" aria-label="যোগাযোগের মাধ্যম">
       <a href="tel:+8801760442635" class="footer-contact-link" aria-label="ফোন করুন" title="ফোন করুন">
         <i class="bi bi-telephone-fill" aria-hidden="true"></i>
@@ -992,7 +1105,7 @@
       <a href="https://www.facebook.com/iqraislamicmadrasa" class="footer-contact-link" target="_blank" rel="noopener noreferrer" aria-label="Facebook পেজ দেখুন" title="Facebook পেজ দেখুন">
         <i class="bi bi-facebook" aria-hidden="true"></i>
       </a>
-      <a href="https://m.me/iqraislamicmadrasa" class="footer-contact-link" target="_blank" rel="noopener noreferrer" aria-label="Facebook পেজ দেখুন" title="Facebook পেজ দেখুন">
+      <a href="https://m.me/iqraislamicmadrasa" class="footer-contact-link" target="_blank" rel="noopener noreferrer" aria-label="Messenger-এ যোগাযোগ করুন" title="Messenger-এ যোগাযোগ করুন">
         <i class="bi bi-messenger" aria-hidden="true"></i>
       </a>
     </div>
@@ -1002,6 +1115,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/js/intlTelInput.min.js"></script>
-<script src="js/landing.js"></script>
+<script src="js/config.js?v=20261221a"></script>
+<script src="js/phone-input.js?v=20261222b"></script>
+<script src="js/landing.js?v=20261228q"></script>
 </body>
 </html>

@@ -1,45 +1,251 @@
 /* =========================================================
    ইক্বরা ইসলামিক মাদরাসা (IIM) — Scalable JS Script
-   (Backend: Code.gs — Apps Script Web App, JSONP এর মাধ্যমে কল করা হয়)
+   সব ফর্ম সরাসরি Supabase backend RPC-তে যায় (কোনো Google Form/Apps Script নেই):
+   • রেজিস্ট্রেশন → register_student (sql/student-registrations.sql)
+   • এডমিশন → register_admission (sql/admissions.sql)
+   • হাদিয়া → register_hadiya (sql/hadiya.sql)
    ========================================================= */
 
 /* =========================================================
-   ০. API CONFIGURATION
+   ০. SUPABASE BACKEND
    ---------------------------------------------------------
-   Code.gs ফাইলটি Google Apps Script Web App হিসেবে ডিপ্লয় করার পর
-   যে URL (…/exec দিয়ে শেষ হয়) পাবেন, সেটি নিচে বসিয়ে দিন।
-   ডিপ্লয় করার সময় "Execute as: Me" এবং "Who has access: Anyone" নির্বাচন করবেন।
-
-   প্রতিটি ফর্ম এবং হাদিয়ার প্রতিটি ব্যাচের জন্য আলাদা Web App ডিপ্লয় করে
-   আলাদা …/exec URL এই কনফিগে বসাতে হবে। হাদিয়া ফর্মে সিলেক্ট করা ব্যাচের
-   value (index.html এর entry.777777777 select) অনুযায়ী URL নির্বাচন হয়।
+   কেন্দ্রীয় কনফিগ: js/config.js (window.IIM_SUPABASE_CONFIG)।
+   সব পাবলিক ফর্ম সরাসরি Supabase RPC-তে fetch করে — publishable key পাবলিক,
+   নিরাপত্তা RLS/RPC-তে থাকে।
    ========================================================= */
-const IIM_API_URL = "https://script.google.com/macros/s/AKfycbzg0BWXmYTbgkh9ZkYIlHsOdraBvLE_UbNGT9mhrlD97HLo0na6zN_WHJu7Jd5ovUUU/exec"; // যেমন: https://script.google.com/macros/s/XXXXXXXXXXXXXXXX/exec
+/* কেন্দ্রীয় কনফিগ: js/config.js (window.IIM_SUPABASE_CONFIG) */
+const IIM_SUPABASE = window.IIM_SUPABASE_CONFIG || { url: "", key: "" };
 
-const IIM_API_CONFIG = {
-  registration: IIM_API_URL, // রেজিস্ট্রেশন ফর্মের API URL (এখানেই lookupReferral চলে)
-  admission: IIM_API_URL,    // এডমিশন ফর্মের API URL
-  hadiya: {                  // ব্যাচ অনুযায়ী হাদিয়া ফর্মের API URL
-    "ব্যাচ-০২": "https://script.google.com/macros/s/AKfycbyNQnFqJD6LXHlpCiXB5TX9e-mWr_hYr8PGCpA3FTxjDmkalE0XgBM6NsndjxI6M5Pd9Q/exec",          // ২য় ব্যাচের হাদিয়া API URL বসান (…/exec)
-    "ব্যাচ-০৩": "https://script.google.com/macros/s/AKfycbzg0BWXmYTbgkh9ZkYIlHsOdraBvLE_UbNGT9mhrlD97HLo0na6zN_WHJu7Jd5ovUUU/exec"          // ৪র্থ ব্যাচের হাদিয়া API URL বসান (…/exec)
+/* Supabase PostgREST RPC কল (ল্যান্ডিং পেজে Supabase JS লাইব্রেরি লোড হয় না,
+   তাই সরাসরি fetch দিয়ে করা হয় — publishable key পাবলিক, নিরাপত্তা RLS/RPC-তে) */
+async function supabaseRpc(functionName, payload = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${IIM_SUPABASE.url}/rest/v1/rpc/${functionName}`, {
+      method: "POST",
+      headers: {
+        "apikey": IIM_SUPABASE.key,
+        "Authorization": `Bearer ${IIM_SUPABASE.key}`,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      throw new Error((data && data.message) || "সার্ভারের সাথে সংযোগ করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+    }
+    return data;
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      throw new Error("সার্ভার থেকে সময়মতো সাড়া পাওয়া যায়নি, দয়া করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-};
+}
 
-/* formType এবং হাদিয়ায় সিলেক্ট করা ব্যাচ অনুযায়ী টার্গেট API URL নির্ধারণ করে */
-function resolveApiUrl(formType, params = {}) {
-  const conf = Object.prototype.hasOwnProperty.call(IIM_API_CONFIG, formType)
-    ? IIM_API_CONFIG[formType]
-    : IIM_API_URL;
-  if (typeof conf === "string") return conf;
+/* বাংলা সংখ্যা ও তারিখ — ফ্রি-ক্লাস শুরুর তারিখ পিলে ব্যবহৃত */
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 
-  const batch = String(params["entry.777777777"] || "").trim();
-  const url = batch ? conf[batch] : "";
-  if (!url || !String(url).trim()) {
-    throw new Error(batch
-      ? `নির্বাচিত ব্যাচ (${batch}) এর হাদিয়া API এখনো কনফিগার করা হয়নি — script.js এর IIM_API_CONFIG দেখুন।`
-      : "হাদিয়া জমা দেওয়ার আগে ব্যাচ নির্বাচন করুন।");
+function toBnDigits(value) {
+  return String(value == null ? "" : value).replace(/\d/g, d => BN_DIGITS[+d]);
+}
+
+/* 'YYYY-MM-DD' → '১৬ নভেম্বর ২০২৬' ধাঁচের বাংলা তারিখ */
+function formatBnDate(ymd) {
+  const p = String(ymd || "").split("-");
+  if (p.length !== 3) return String(ymd || "");
+  const month = BN_MONTHS[Number(p[1]) - 1] || "";
+  return `${toBnDigits(Number(p[2]))} ${month} ${toBnDigits(Number(p[0]))}`.trim();
+}
+
+/* ভিজিটরের ডিভাইসের আজকের তারিখ (YYYY-MM-DD) */
+function localTodayYmd() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/* ফ্রি-ক্লাস শুরুর তারিখ পিল (#classStartPill) — চালু ব্যাচের class_start_date থেকে:
+   • তারিখ ভবিষ্যতের হলে → "<ব্যাচ> এর ফ্রী ক্লাস শুরু: <তারিখ>"
+   • তারিখ পার হয়ে গেলে → "এই ব্যাচে ক্লাস চলছে"
+   • কোনো ব্যাচে রেজিস্ট্রেশন চালু না থাকলে বা তারিখ না থাকলে → পিল লুকানো */
+function applyClassStartDate(data) {
+  const pill = document.getElementById("classStartPill");
+  const textEl = document.getElementById("classStartText");
+  if (!pill || !textEl) return;
+
+  let msg = "";
+  if (data && data.status === "open" && data.batch_name && data.class_start_date) {
+    const start = String(data.class_start_date).slice(0, 10);
+    if (start > localTodayYmd()) {
+      msg = `${data.batch_name} এর ফ্রী ক্লাস শুরু: ${formatBnDate(start)}`;
+    } else {
+      msg = "এই ব্যাচে ক্লাস চলছে";
+    }
   }
-  return url;
+
+  if (msg) {
+    textEl.textContent = msg;
+    pill.hidden = false;
+  } else {
+    textEl.textContent = "";
+    pill.hidden = true;
+  }
+}
+
+async function refreshRegistrationBatchBanner() {
+  const banner = document.getElementById("regBatchBanner");
+  const textEl = document.getElementById("regBatchBannerText");
+  if (!banner || !textEl) return;
+
+  try {
+    const data = await supabaseRpc("registration_open_batch");
+    applyClassStartDate(data);
+    if (data && data.status === "open" && data.batch_name) {
+      banner.className = "alert alert-success rounded-3 small mb-4 d-flex align-items-start gap-2 max-w-600 mx-auto";
+      textEl.textContent = `এই মুহূর্তে রেজিস্ট্রেশন চলছে — ${data.batch_name}।`;
+      banner.hidden = false;
+    } else {
+      banner.className = "alert alert-warning rounded-3 small mb-4 d-flex align-items-start gap-2 max-w-600 mx-auto";
+      textEl.textContent = "এই মুহূর্তে রেজিস্ট্রেশন বন্ধ আছে। নতুন ব্যাচে রেজিস্ট্রেশন চালু হলে এখান থেকে করা যাবে।";
+      banner.hidden = false;
+    }
+  } catch (err) {
+    /* অবস্থা জানা না গেলে ব্যানার ও তারিখ পিল লুকিয়ে রাখা হয় — সাবমিটের সময় সার্ভার আবার যাচাই করে */
+    applyClassStartDate(null);
+    banner.hidden = true;
+  }
+}
+
+function initRegistrationBatchBanner() {
+  refreshRegistrationBatchBanner();
+  document.querySelectorAll('[data-tab="registration"], [data-tab-target="registration"]').forEach(btn => {
+    btn.addEventListener("click", () => refreshRegistrationBatchBanner());
+  });
+}
+
+/* =========================================================
+   পাবলিক পরিসংখ্যান (পেজের নিচে): চলমান ব্যাচ, সম্পন্ন ব্যাচ, মোট শিক্ষার্থী
+   RPC get_public_stats() থেকে সংখ্যা এনে স্ক্রলে দেখালে কাউন্ট-আপ হয়
+   ========================================================= */
+const STAT_FIELDS = [
+  { id: "statRunning", key: "running_batches" },
+  { id: "statCompleted", key: "completed_batches" },
+  { id: "statStudents", key: "total_students" }
+];
+
+function statsReducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+}
+
+function animateStatValue(el, to) {
+  const target = Math.max(0, Number(to) || 0);
+  el.dataset.target = String(target);
+  const from = Number(el.dataset.current || 0);
+  if (statsReducedMotion() || from === target) {
+    el.dataset.current = String(target);
+    el.textContent = toBnDigits(String(target));
+    return;
+  }
+  const start = performance.now();
+  const dur = 1100;
+  el.classList.remove("pulse");
+  void el.offsetWidth;
+  el.classList.add("pulse");
+  function frame(now) {
+    const p = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const val = Math.round(from + (target - from) * eased);
+    el.textContent = toBnDigits(String(val));
+    el.dataset.current = String(val);
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function applyPublicStats(data) {
+  STAT_FIELDS.forEach(function (f) {
+    const el = document.getElementById(f.id);
+    if (!el) return;
+    const val = Number(data && data[f.key]) || 0;
+    el.dataset.target = String(val);
+    if (el.dataset.revealed === "1") animateStatValue(el, val);
+  });
+}
+
+async function refreshPublicStats() {
+  try {
+    const data = await supabaseRpc("get_public_stats");
+    applyPublicStats(data);
+  } catch (err) {
+    /* পরিসংখ্যান না এলে ০ দেখানো থাকবে — পেজ ব্যাহত হয় না */
+  }
+}
+
+function initPublicStats() {
+  const band = document.getElementById("iimStats");
+  if (!band) return;
+  const els = STAT_FIELDS.map(function (f) { return document.getElementById(f.id); }).filter(Boolean);
+
+  function reveal() {
+    els.forEach(function (el) {
+      if (el.dataset.revealed === "1") return;
+      el.dataset.revealed = "1";
+      animateStatValue(el, Number(el.dataset.target || 0));
+    });
+  }
+
+  if ("IntersectionObserver" in window && !statsReducedMotion()) {
+    const io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { reveal(); io.disconnect(); }
+      });
+    }, { threshold: 0.25 });
+    io.observe(band);
+  } else {
+    reveal();
+  }
+
+  refreshPublicStats();
+}
+
+/* এডমিশন ব্যাচ ব্যানার — পাবলিক ফর্মে ব্যাচ সিলেক্ট নেই; যেখানে ভর্তি চালু
+   আছে (admission_open_batch RPC) সেই ব্যাচ স্বয়ংক্রিয়ভাবে দেখানো ও ব্যবহৃত হয় */
+async function refreshAdmissionBatchBanner() {
+  const banner = document.getElementById("admissionBatchBanner");
+  const textEl = document.getElementById("admissionBatchBannerText");
+  if (!banner || !textEl) return;
+
+  try {
+    const data = await supabaseRpc("admission_open_batch");
+    if (data && data.status === "open" && data.batch_name) {
+      banner.className = "alert alert-success rounded-3 small mb-4 d-flex align-items-start gap-2";
+      textEl.textContent = `এই মুহূর্তে ভর্তি চলছে — ব্যাচ: ${data.batch_name}। `;
+      banner.hidden = false;
+    } else {
+      banner.className = "alert alert-warning rounded-3 small mb-4 d-flex align-items-start gap-2";
+      textEl.textContent = "এই মুহূর্তে কোনো ব্যাচে ভর্তি চালু নেই। ভর্তি চালু হলে এখান থেকে সম্পন্ন করা যাবে।";
+      banner.hidden = false;
+    }
+  } catch (err) {
+    banner.hidden = true;
+  }
+}
+
+function initAdmissionBatchBanner() {
+  refreshAdmissionBatchBanner();
+  document.querySelectorAll('[data-tab="admission"], [data-tab-target="admission"]').forEach(btn => {
+    btn.addEventListener("click", () => refreshAdmissionBatchBanner());
+  });
 }
 
 /* ---------------- Bootstrap ---------------- */
@@ -51,11 +257,19 @@ document.addEventListener("DOMContentLoaded", () => {
   initReferralLookup();
   initInternationalPhoneInputs();
   initFormValidation();
+  initAdmissionRegIdAssist();
+  initHadiyaAdmissionIdAssist();
   initFloatingAnnouncement();
   initModularFormSubmit();
   initPaymentMethodToggles();
   initHadiyaOpenButton();
+  initRegistrationBatchBanner();
+  initAdmissionBatchBanner();
+  initPublicStats();
 });
+
+
+
 
 /* ---------------- Hadiya form open shortcut ---------------- */
 function initHadiyaOpenButton() {
@@ -180,89 +394,8 @@ function checkRevealNow() {
   });
 }
 
-/* =========================================================
-   ১. JSONP HELPER (Code.gs এর doGet এর সাথে যোগাযোগের জন্য)
-   ---------------------------------------------------------
-   Code.gs শুধুমাত্র doGet সাপোর্ট করে এবং JSONP ফরম্যাটে রেসপন্স দেয়
-   (ContentService.MimeType.JAVASCRIPT), তাই এখানে <script> ট্যাগ
-   ইনজেক্ট করে callback ভিত্তিক রিকোয়েস্ট পাঠানো হয়। এতে CORS সমস্যাও হয় না।
-   ========================================================= */
-let jsonpRequestCounter = 0;
 const activeFormSubmissions = new WeakSet();
 
-function jsonpRequest(baseUrl, params = {}, timeoutMs = 20000) {
-  return new Promise((resolve, reject) => {
-    if (!baseUrl || baseUrl.indexOf("YOUR_DEPLOYED") !== -1) {
-      reject(new Error("সার্ভার এখনো কনফিগার করা হয়নি (IIM_API_URL সেট করা নেই)। দয়া করে ডেভেলপারের সাথে যোগাযোগ করুন।"));
-      return;
-    }
-
-    let apiUrl;
-    try {
-      apiUrl = new URL(baseUrl, window.location.href);
-      if (apiUrl.protocol !== "https:" || !/\/exec\/?$/.test(apiUrl.pathname)) {
-        reject(new Error("সার্ভার URL কনফিগারেশন সঠিক নয়।"));
-        return;
-      }
-    } catch (err) {
-      reject(new Error("সার্ভার URL কনফিগারেশন সঠিক নয়।"));
-      return;
-    }
-
-    const callbackName = `iimJsonpCallback_${Date.now()}_${jsonpRequestCounter++}`;
-    const script = document.createElement("script");
-    let settled = false;
-    let timer = null;
-
-    const cleanup = () => {
-      if (timer) clearTimeout(timer);
-      try { delete window[callbackName]; } catch (e) { window[callbackName] = undefined; }
-      if (script.parentNode) script.parentNode.removeChild(script);
-    };
-
-    const fail = (message) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new Error(message));
-    };
-
-    timer = setTimeout(() => {
-      fail("সার্ভার থেকে সময়মতো সাড়া পাওয়া যায়নি, দয়া করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
-    }, timeoutMs);
-
-    window[callbackName] = (data) => {
-      if (settled) return;
-      if (!data || typeof data !== "object") {
-        fail("সার্ভার থেকে অবৈধ response পাওয়া গেছে।");
-        return;
-      }
-      settled = true;
-      cleanup();
-      resolve(data);
-    };
-
-    Object.keys(params).forEach(key => {
-      if (!/^[A-Za-z0-9_.-]{1,80}$/.test(key)) return;
-      const value = params[key];
-      apiUrl.searchParams.append(
-        key,
-        value === undefined || value === null ? "" : String(value)
-      );
-    });
-    apiUrl.searchParams.set("callback", callbackName);
-
-    script.src = apiUrl.toString();
-    script.async = true;
-    script.referrerPolicy = "no-referrer";
-
-    script.onerror = () => {
-      fail("সার্ভারের সাথে সংযোগ করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
-    };
-
-    document.body.appendChild(script);
-  });
-}
 /* ---------------- Referer / Referral capture (hidden field + new lookup field) ---------------- */
 function initRefererCapture() {
   const hiddenField = document.getElementById("referer");
@@ -291,10 +424,11 @@ function initRefererCapture() {
 }
 
 /* =========================================================
-   ২. রেফারেল আইডি লুকআপ (নতুন ফিচার — Code.gs এর lookupReferral action)
+   ২. রেফারেল আইডি লুকআপ — Supabase marketing_profiles থেকে
    ========================================================= */
 let referralLookupTimer = null;
 let referralLookupSequence = 0;
+let lastReferrerName = "";
 
 function initReferralLookup() {
   const input = document.getElementById("referralId");
@@ -309,6 +443,7 @@ function initReferralLookup() {
     if (input.disabled) {
       clearTimeout(referralLookupTimer);
       if (!val) {
+        lastReferrerName = "";
         setReferralStatus("", "");
         return;
       }
@@ -320,6 +455,7 @@ function initReferralLookup() {
     clearTimeout(referralLookupTimer);
 
     if (!val) {
+      lastReferrerName = "";
       setReferralStatus("", "");
       return;
     }
@@ -346,41 +482,25 @@ function setReferralStatus(message, extraClass) {
 async function lookupReferral(referralId) {
   const requestSequence = ++referralLookupSequence;
   try {
-    const result = await jsonpRequest(IIM_API_CONFIG.registration, {
-      action: "lookupReferral",
-      referralId: referralId
-    });
-
+    const mkt = await supabaseRpc("lookup_marketing_referrer", { p_code: referralId }, 8000);
     if (requestSequence !== referralLookupSequence) return;
-
-    if (result && result.status === "success" && result.name) {
-      setReferralStatus(`✓ রেফারেন্সকারী: ${result.name}`, "text-success fw-semibold");
+    if (mkt && mkt.found) {
+      lastReferrerName = mkt.name || "";
+      setReferralStatus(`✓ রেফারেন্সকারী: ${mkt.name}`, "text-success fw-semibold");
     } else {
-      setReferralStatus((result && result.message) || "এই আইডি দিয়ে কোনো রেফারেল খুঁজে পাওয়া যায়নি।", "text-danger");
+      lastReferrerName = "";
+      setReferralStatus("এই আইডি দিয়ে কোনো রেফারেল খুঁজে পাওয়া যায়নি।", "text-danger");
     }
   } catch (err) {
-    // নেটওয়ার্ক/টাইমআউট সমস্যায় নীরবে থামা হয় — এটি ফর্ম সাবমিশনে বাধা দেয় না,
-    // কারণ রেফারেল ফিল্ডটি ঐচ্ছিক এবং শুধুই নিশ্চিতকরণের জন্য।
+    // নেটওয়ার্ক/টাইমআউট সমস্যায় নীরবে থামা হয় — রেফারেল ফিল্ড ঐচ্ছিক
+    lastReferrerName = "";
     setReferralStatus("", "");
   }
 }
 
 /* ---------------- Validation helpers ---------------- */
-const BD_PHONE_REGEX = /^(?:\+?880|0)1[3-9]\d{8}$/;
-const phoneInputInstances = new Map();
-const phoneUtilsReady = new Map();
-const FACEBOOK_URL_REGEX = /^(https?:\/\/)?(www\.|web\.|m\.|fb\.)?facebook\.com\/(profile\.php\?id=\d+|[a-zA-Z0-9._-]+)(\/.*|\?.*)?$/i;
+const phoneInputControllers = new Map();
 
-
-function normalizeDigits(value) {
-  if (!value) return "";
-  const bnToEnMap = { 
-    '০':'0', '১':'1', '২':'2', '৩':'3', '৪':'4', 
-    '৫':'5', '৬':'6', '৭':'7', '৮':'8', '৯':'9' 
-  };
-  let normalized = String(value).replace(/[০-৯]/g, match => bnToEnMap[match]);
-  return normalized.replace(/[^0-9]/g, "");
-}
 
 function initInternationalPhoneInputs() {
   if (typeof window.intlTelInput !== "function") return;
@@ -389,126 +509,69 @@ function initInternationalPhoneInputs() {
     const input = document.getElementById(id);
     if (!input) return;
 
-    const iti = window.intlTelInput(input, {
-      initialCountry: "bd",
-      separateDialCode: true,
-      loadUtils: () =>
-        import("https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/js/utils.js")
-    });
-
-    phoneInputInstances.set(id, iti);
-    phoneUtilsReady.set(id, false);
-    updatePhonePlaceholder(id);
-
-    const markReady = () => {
-      if (phoneUtilsReady.get(id)) return;
-      phoneUtilsReady.set(id, true);
-      updatePhonePlaceholder(id);
-      if (input.value.trim()) {
+    const ctrl = PhoneInput.attach(input, {
+      placeholderFallback: "ফোন নম্বর লিখুন",
+      readyFallbackMs: 3000,
+      readyOnReject: true,
+      onReady: function () {
+        if (!input.value.trim()) return;
         if (id === "phone") validatePhone();
         else validateWhatsapp({ silent: true });
-      }
-    };
-
-    // v29.2.3-এ iti.promise utils লোড সম্পূর্ণ শেষ হলেই resolve করে
-    if (iti.promise && typeof iti.promise.then === "function") {
-      iti.promise.then(markReady).catch(markReady);
-    } else {
-      // অতি বিরল safety net — বেশি দেরি হলে বাধ্য হয়ে ready
-      setTimeout(markReady, 3000);
-    }
-
-    input.addEventListener("countrychange", () => {
-      updatePhonePlaceholder(id);
-      if (input.value.trim()) {
+      },
+      onCountryChange: function () {
+        if (!input.value.trim()) return;
         if (id === "phone") validatePhone();
         else validateWhatsapp({ silent: true });
       }
     });
+    if (ctrl) phoneInputControllers.set(id, ctrl);
   });
-}
-
-function updatePhonePlaceholder(id) {
-  const input = document.getElementById(id);
-  const iti = getPhoneInstance(id);
-  if (!input || !iti) return;
-  const placeholder = typeof iti.getPlaceholder === "function" ? iti.getPlaceholder() : "";
-  input.placeholder = placeholder || "ফোন নম্বর লিখুন";
-}
-
-function getPhoneInstance(id) {
-  return phoneInputInstances.get(id);
 }
 
 function getInternationalPhoneValue(id) {
   const input = document.getElementById(id);
-  const iti = getPhoneInstance(id);
-  if (!input || !input.value.trim()) return "";
-
-  if (iti && typeof iti.getNumber === "function") {
-    try {
-      const full = iti.getNumber();
-      if (full) return full;
-    } catch (e) { /* ignore */ }
-  }
-
-  // fallback: country dial code + national number
-  const dialCode = iti?.getSelectedCountry?.()?.dialCode;
-  const digits = normalizeDigits(input.value.trim()).replace(/^0+/, "");
-  return dialCode ? `+${dialCode}${digits}` : normalizeDigits(input.value.trim());
+  const ctrl = phoneInputControllers.get(id);
+  return PhoneInput.internationalValue(ctrl && ctrl.iti, input);
 }
 
-function preparePhoneInput(id) {
-  const input = document.getElementById(id);
-  if (!input) return;
-  const cleaned = normalizeDigits(input.value.trim());
-  if (cleaned !== input.value.trim()) {
-    input.value = cleaned;
-  }
+/* intl-tel-input এর নির্বাচিত দেশের ISO2 কোড (যেমন "bd" → "BD") —
+   Supabase RPC-তে সংরক্ষণের জন্য "+8801712345678 BD"
+   ক্যানোনিকাল ফরম্যাট তৈরিতে ব্যবহৃত হয় (RPC-তে সংরক্ষিত হয়)। */
+function getPhoneCountryIso(id) {
+  const ctrl = phoneInputControllers.get(id);
+  return PhoneInput.countryIso(ctrl && ctrl.iti);
+}
+
+/* রেজিস্ট্রেশন ফর্মের ডাটা Supabase RPC (register_student) এর প্যারামিটার আকারে সাজায় */
+function buildRegistrationPayload() {
+  const fullNameInput = document.getElementById("fullName");
+  const facebookInput = document.getElementById("facebook");
+  const whatsappInput = document.getElementById("whatsapp");
+  const institutionRadio = document.querySelector('input[name="institution"]:checked');
+  const referralInput = document.getElementById("referralId");
+  const refererInput = document.getElementById("referer");
+  const whatsappValue = whatsappInput && whatsappInput.value.trim() ? getInternationalPhoneValue("whatsapp") : "";
+
+  return {
+    p_full_name: fullNameInput ? fullNameInput.value.trim() : "",
+    p_phone: getInternationalPhoneValue("phone"),
+    p_phone_country: getPhoneCountryIso("phone"),
+    p_whatsapp: whatsappValue,
+    p_whatsapp_country: whatsappValue ? getPhoneCountryIso("whatsapp") : "",
+    p_facebook: facebookInput ? facebookInput.value.trim() : "",
+    p_institution: institutionRadio ? institutionRadio.value : "",
+    p_referral_id: (refererInput && refererInput.value.trim()) || (referralInput ? referralInput.value.trim() : "")
+  };
 }
 
 function getPhoneErrorMessage(id) {
-  const iti = getPhoneInstance(id);
-  const countryName = iti?.getSelectedCountry?.()?.name;
+  const ctrl = phoneInputControllers.get(id);
+  const iti = ctrl && ctrl.iti;
+  const country = iti && typeof iti.getSelectedCountry === "function" ? iti.getSelectedCountry() : null;
+  const countryName = country && country.name;
   return countryName
     ? `নির্বাচিত দেশ (${countryName}) অনুযায়ী সঠিক ফোন নাম্বার দিন।`
     : "নির্বাচিত দেশের সঠিক ফোন নাম্বার দিন।";
-}
-
-function isValidPhoneNumber(id) {
-  const input = document.getElementById(id);
-  const iti = getPhoneInstance(id);
-  if (!input || !iti) return true;
-
-  const raw = input.value.trim();
-  if (!raw) return true;
-
-  const digitsOnly = normalizeDigits(raw).replace(/\D/g, "");
-
-  // utils এখনো লোড হয়নি → শুধু length fallback
-  if (!phoneUtilsReady.get(id)) {
-    return digitsOnly.length >= 6 && digitsOnly.length <= 15;
-  }
-
-  try {
-    const result = iti.isValidNumber();
-    if (result === false) return false;    // ❌ নিশ্চিতভাবে ভুল
-
-    // intl-tel-input এর সাধারণ isValidNumber() বাংলাদেশী মোবাইল নাম্বারের ক্ষেত্রে
-    // যথেষ্ট কঠোর নয় (যেমন ভুল প্রিফিক্স বা কম ডিজিটের নাম্বারকেও "সঠিক" ধরে ফেলে),
-    // তাই বাংলাদেশ নির্বাচিত থাকলে প্রকৃত বাংলাদেশী মোবাইল ফরম্যাট
-    // (01[3-9]XXXXXXXX) দিয়ে অতিরিক্তভাবে যাচাই করা হয়।
-    const country = iti.getSelectedCountry();
-    if (country && country.iso2 === "bd") {
-      return BD_PHONE_REGEX.test(iti.getNumber());
-    }
-
-    if (result === true) return true;      // ✅ নিশ্চিতভাবে সঠিক
-    // result === null/undefined → utils হঠাৎ হারিয়ে গেছে, length fallback
-    return digitsOnly.length >= 6 && digitsOnly.length <= 15;
-  } catch (e) {
-    return digitsOnly.length >= 6 && digitsOnly.length <= 15;
-  }
 }
 function setError(inputEl, msgEl, message) {
   if (msgEl) msgEl.textContent = message || "";
@@ -516,6 +579,11 @@ function setError(inputEl, msgEl, message) {
   inputEl.classList.toggle("is-invalid", !!message);
   inputEl.classList.toggle("is-valid", !message && inputEl.value.trim() !== "");
 }
+
+/* নাম শুধু বাংলা অক্ষরে — বাংলা ব্লক (U+0980–09E5, U+09F0–09FF), স্পেস ও . - ছাড়া
+   অন্য কিছু (ইংরেজি অক্ষর/সংখ্যা, বাংলা সংখ্যা) থাকলে ভুল দেখানো হয় */
+const BENGALI_NAME_REGEX = /^[\u0980-\u09E5\u09F0-\u09FF\s.\-]+$/;
+const BENGALI_LETTER_REGEX = /[\u0980-\u09E5\u09F0-\u09FF]/;
 
 function validateFullName() {
   const input = document.getElementById("fullName");
@@ -530,6 +598,10 @@ function validateFullName() {
     setError(input, err, "নামটি অনেক বড় — অনুগ্রহ করে সংক্ষিপ্ত করুন।");
     return false;
   }
+  if (!BENGALI_LETTER_REGEX.test(val) || !BENGALI_NAME_REGEX.test(val)) {
+    setError(input, err, "নাম শুধু বাংলা অক্ষরে লিখুন (ইংরেজি অক্ষর বা সংখ্যা নয়)।");
+    return false;
+  }
   setError(input, err, "");
   return true;
 }
@@ -538,14 +610,15 @@ function validatePhone() {
   const input = document.getElementById("phone");
   const err = document.getElementById("err-phone");
   if (!input) return true;
-  preparePhoneInput("phone");
+  PhoneInput.prepare(input);
   const val = input.value.trim();
-  const iti = getPhoneInstance("phone");
+  const ctrl = phoneInputControllers.get("phone");
+  const iti = ctrl && ctrl.iti;
   if (!val) {
     setError(input, err, "ফোন নাম্বার আবশ্যক।");
     return false;
   }
-  if (iti && !isValidPhoneNumber("phone")) {
+  if (iti && !PhoneInput.isValidNumber(iti, ctrl.ready, val)) {
     setError(input, err, getPhoneErrorMessage("phone"));
     return false;
   }
@@ -557,14 +630,15 @@ function validateWhatsapp({ silent = false } = {}) {
   const input = document.getElementById("whatsapp");
   const err = document.getElementById("err-whatsapp");
   if (!input) return true;
-  preparePhoneInput("whatsapp");
+  PhoneInput.prepare(input);
   const val = input.value.trim();
-  const iti = getPhoneInstance("whatsapp");
+  const ctrl = phoneInputControllers.get("whatsapp");
+  const iti = ctrl && ctrl.iti;
   if (!val) {
     setError(input, err, "");
     return true;
   }
-  if (iti && !isValidPhoneNumber("whatsapp")) {
+  if (iti && !PhoneInput.isValidNumber(iti, ctrl.ready, val)) {
     if (!silent) setError(input, err, getPhoneErrorMessage("whatsapp"));
     return false;
   }
@@ -585,7 +659,7 @@ function validateFacebook({ silent = false } = {}) {
     } 
     
     // নতুন রেগুলার এক্সপ্রেশন দিয়ে চেক করা হচ্ছে
-    if (!FACEBOOK_URL_REGEX.test(val)) { 
+    if (!PhoneInput.FACEBOOK_URL_REGEX.test(val)) {
         if (!silent) setError(input, err, "শুধুমাত্র সঠিক Facebook প্রোফাইল/আইডির লিংক দিন (facebook.com/...)।"); 
         return false; 
     } 
@@ -612,7 +686,7 @@ function validateContactRequirement() {
 }
 
 function validateInstitution() {
-  const radios = document.querySelectorAll('input[name="entry.1660800759"]');
+  const radios = document.querySelectorAll('input[name="institution"]');
   const err = document.getElementById("err-institution");
   if (!radios.length) return true;
   const checked = Array.from(radios).some(r => r.checked);
@@ -636,24 +710,8 @@ function validateAdmissionRegistrationId() {
   return true;
 }
 
-function validateAdmissionBatch() {
-  const input = document.getElementById("batchSelect");
-  const err = document.getElementById("err-batchSelect");
-  if (!input) return true;
-  const val = input.value.trim();
-  if (!val) {
-    if (err) err.textContent = "ব্যাচ নির্বাচন করুন।";
-    input.classList.add("is-invalid");
-    return false;
-  }
-  if (err) err.textContent = "";
-  input.classList.remove("is-invalid");
-  input.classList.add("is-valid");
-  return true;
-}
-
 function validateAdmissionPaymentMethod() {
-  const radios = document.querySelectorAll('input[name="entry.2125890978"]');
+  const radios = document.querySelectorAll('input[name="paymentMethod"]');
   const err = document.getElementById("err-paymentMethod");
   if (!radios.length) return true;
   const checked = Array.from(radios).some(r => r.checked);
@@ -662,7 +720,7 @@ function validateAdmissionPaymentMethod() {
 }
 
 function validateAdmissionPaymentMethodName() {
-  const selected = document.querySelector('input[name="entry.2125890978"]:checked');
+  const selected = document.querySelector('input[name="paymentMethod"]:checked');
   const input = document.getElementById("paymentMethodName");
   const wrapper = document.getElementById("paymentMethodNameWrapper");
   const err = document.getElementById("err-paymentMethodName");
@@ -694,17 +752,17 @@ function validateAdmissionPaymentMethodName() {
   return true;
 }
 
-/* নতুন ফিচার: এডমিশন ফর্মে পেমেন্ট পাঠানো বিকাশ/অ্যাকাউন্ট নাম্বার (Code.gs entry.999999999) */
+/* এডমিশন ফর্মে পেমেন্ট পাঠানো বিকাশ/অ্যাকাউন্ট নাম্বার যাচাই */
 function validateAdmissionAccountNumber() {
   const input = document.getElementById("admissionAccountNumber");
   const err = document.getElementById("err-admissionAccountNumber");
   if (!input) return true;
-  const val = normalizeDigits(input.value.trim());
+  const val = PhoneInput.normalizeDigits(input.value.trim());
   if (!val) {
     setError(input, err, "যে নাম্বার থেকে টাকা পাঠিয়েছেন তা লিখুন।");
     return false;
   }
-  if (!BD_PHONE_REGEX.test(val)) {
+  if (!PhoneInput.BD_PHONE_REGEX.test(val)) {
     setError(input, err, "সঠিক বিকাশ/অ্যাকাউন্ট নাম্বার দিন (যেমনঃ 01XXXXXXXXX)।");
     return false;
   }
@@ -716,8 +774,8 @@ function validateAdmissionAmount() {
   const input = document.getElementById("admissionAmount");
   const err = document.getElementById("err-admissionAmount");
   if (!input) return true;
-  const val = Number(input.value);
-  if (!input.value || Number.isNaN(val) || val <= 0) {
+  const val = Number(PhoneInput.normalizeDigits(input.value.trim()));
+  if (!input.value.trim() || Number.isNaN(val) || val <= 0) {
     if (err) err.textContent = "ভর্তি হাদিয়ার পরিমান দিন।";
     input.classList.add("is-invalid");
     return false;
@@ -757,22 +815,6 @@ function validateHadiyaAdmissionId() {
   return true;
 }
 
-function validateHadiyaBatch() {
-  const input = document.getElementById("hadiyaBatch");
-  const err = document.getElementById("err-hadiyaBatch");
-  if (!input) return true;
-  const val = input.value.trim();
-  if (!val) {
-    if (err) err.textContent = "ব্যাচ নির্বাচন করুন।";
-    input.classList.add("is-invalid");
-    return false;
-  }
-  if (err) err.textContent = "";
-  input.classList.remove("is-invalid");
-  input.classList.add("is-valid");
-  return true;
-}
-
 function validateHadiyaMonth() {
   const input = document.getElementById("hadiyaMonth");
   const err = document.getElementById("err-hadiyaMonth");
@@ -790,7 +832,7 @@ function validateHadiyaMonth() {
 }
 
 function validateHadiyaPaymentMethod() {
-  const radios = document.querySelectorAll('input[name="entry.1652620464"]');
+  const radios = document.querySelectorAll('input[name="hadiyaPaymentMethod"]');
   const err = document.getElementById("err-hadiyaPaymentMethod");
   if (!radios.length) return true;
   const checked = Array.from(radios).some(r => r.checked);
@@ -799,7 +841,7 @@ function validateHadiyaPaymentMethod() {
 }
 
 function validateHadiyaPaymentMethodName() {
-  const selected = document.querySelector('input[name="entry.1652620464"]:checked');
+  const selected = document.querySelector('input[name="hadiyaPaymentMethod"]:checked');
   const input = document.getElementById("hadiyaPaymentMethodName");
   const wrapper = document.getElementById("hadiyaPaymentMethodNameWrapper");
   const err = document.getElementById("err-hadiyaPaymentMethodName");
@@ -831,17 +873,17 @@ function validateHadiyaPaymentMethodName() {
   return true;
 }
 
-/* নতুন ফিচার: হাদিয়া ফর্মে পেমেন্ট পাঠানো বিকাশ/অ্যাকাউন্ট নাম্বার (Code.gs entry.888888888) */
+/* হাদিয়া ফর্মে পেমেন্ট পাঠানো বিকাশ/অ্যাকাউন্ট নাম্বার যাচাই */
 function validateHadiyaAccountNumber() {
   const input = document.getElementById("hadiyaAccountNumber");
   const err = document.getElementById("err-hadiyaAccountNumber");
   if (!input) return true;
-  const val = normalizeDigits(input.value.trim());
+  const val = PhoneInput.normalizeDigits(input.value.trim());
   if (!val) {
     setError(input, err, "যে নাম্বার থেকে টাকা পাঠিয়েছেন তা লিখুন।");
     return false;
   }
-  if (!BD_PHONE_REGEX.test(val)) {
+  if (!PhoneInput.BD_PHONE_REGEX.test(val)) {
     setError(input, err, "সঠিক বিকাশ/অ্যাকাউন্ট নাম্বার দিন (যেমনঃ 01XXXXXXXXX)।");
     return false;
   }
@@ -853,8 +895,8 @@ function validateHadiyaAmount() {
   const input = document.getElementById("hadiyaAmount");
   const err = document.getElementById("err-hadiyaAmount");
   if (!input) return true;
-  const val = Number(input.value);
-  if (!input.value || Number.isNaN(val) || val <= 0) {
+  const val = Number(PhoneInput.normalizeDigits(input.value.trim()));
+  if (!input.value.trim() || Number.isNaN(val) || val <= 0) {
     if (err) err.textContent = "হাদিয়ার পরিমান দিন।";
     input.classList.add("is-invalid");
     return false;
@@ -884,20 +926,18 @@ function initFormValidation() {
   const phone = document.getElementById("phone");
   const whatsapp = document.getElementById("whatsapp");
   const facebook = document.getElementById("facebook");
-  const radios = document.querySelectorAll('input[name="entry.1660800759"]');
+  const radios = document.querySelectorAll('input[name="institution"]');
 
   const admissionRegId = document.getElementById("registrationIdAdmission");
-  const batchSelect = document.getElementById("batchSelect");
   const admissionAccountNumber = document.getElementById("admissionAccountNumber");
   const admissionAmount = document.getElementById("admissionAmount");
   const admissionOpinion = document.getElementById("admissionOpinion");
-  const paymentRadios = document.querySelectorAll('input[name="entry.2125890978"]');
+  const paymentRadios = document.querySelectorAll('input[name="paymentMethod"]');
   const paymentInput = document.getElementById("paymentMethodName");
 
   const hadiyaAdmissionId = document.getElementById("hadiyaAdmissionId");
-  const hadiyaBatch = document.getElementById("hadiyaBatch");
   const hadiyaMonth = document.getElementById("hadiyaMonth");
-  const hadiyaPaymentRadios = document.querySelectorAll('input[name="entry.1652620464"]');
+  const hadiyaPaymentRadios = document.querySelectorAll('input[name="hadiyaPaymentMethod"]');
   const hadiyaPaymentInput = document.getElementById("hadiyaPaymentMethodName");
   const hadiyaAccountNumber = document.getElementById("hadiyaAccountNumber");
   const hadiyaAmount = document.getElementById("hadiyaAmount");
@@ -916,9 +956,11 @@ function initFormValidation() {
   radios.forEach(r => r.addEventListener("change", validateInstitution));
 
   if (admissionRegId) admissionRegId.addEventListener("blur", validateAdmissionRegistrationId);
-  if (batchSelect) batchSelect.addEventListener("change", validateAdmissionBatch);
   if (admissionAccountNumber) admissionAccountNumber.addEventListener("blur", validateAdmissionAccountNumber);
-  if (admissionAmount) admissionAmount.addEventListener("blur", validateAdmissionAmount);
+  if (admissionAmount) {
+    admissionAmount.addEventListener("input", () => { admissionAmount.value = PhoneInput.normalizeDigits(admissionAmount.value); });
+    admissionAmount.addEventListener("blur", validateAdmissionAmount);
+  }
   if (admissionOpinion) admissionOpinion.addEventListener("blur", validateAdmissionOpinion);
   paymentRadios.forEach(r => {
     r.addEventListener("change", () => {
@@ -931,7 +973,6 @@ function initFormValidation() {
   }
 
   if (hadiyaAdmissionId) hadiyaAdmissionId.addEventListener("blur", validateHadiyaAdmissionId);
-  if (hadiyaBatch) hadiyaBatch.addEventListener("change", validateHadiyaBatch);
   if (hadiyaMonth) hadiyaMonth.addEventListener("change", validateHadiyaMonth);
   hadiyaPaymentRadios.forEach(r => {
     r.addEventListener("change", () => {
@@ -943,21 +984,24 @@ function initFormValidation() {
     hadiyaPaymentInput.addEventListener("blur", validateHadiyaPaymentMethodName);
   }
   if (hadiyaAccountNumber) hadiyaAccountNumber.addEventListener("blur", validateHadiyaAccountNumber);
-  if (hadiyaAmount) hadiyaAmount.addEventListener("blur", validateHadiyaAmount);
+  if (hadiyaAmount) {
+    hadiyaAmount.addEventListener("input", () => { hadiyaAmount.value = PhoneInput.normalizeDigits(hadiyaAmount.value); });
+    hadiyaAmount.addEventListener("blur", validateHadiyaAmount);
+  }
   if (hadiyaOpinion) hadiyaOpinion.addEventListener("blur", validateHadiyaOpinion);
 }
 
 /* ---------------- "অন্য" পেমেন্ট মাধ্যম নির্বাচনে নাম ফিল্ড টগল ---------------- */
 function initPaymentMethodToggles() {
-  const paymentRadios = document.querySelectorAll('input[name="entry.2125890978"]');
+  const paymentRadios = document.querySelectorAll('input[name="paymentMethod"]');
   const paymentNameWrapper = document.getElementById('paymentMethodNameWrapper');
   const paymentNameInput = document.getElementById('paymentMethodName');
-  const hadiyaPaymentRadios = document.querySelectorAll('input[name="entry.1652620464"]');
+  const hadiyaPaymentRadios = document.querySelectorAll('input[name="hadiyaPaymentMethod"]');
   const hadiyaPaymentNameWrapper = document.getElementById('hadiyaPaymentMethodNameWrapper');
   const hadiyaPaymentNameInput = document.getElementById('hadiyaPaymentMethodName');
 
   function togglePaymentNameField() {
-    const selected = document.querySelector('input[name="entry.2125890978"]:checked');
+    const selected = document.querySelector('input[name="paymentMethod"]:checked');
     if (selected && selected.value === 'অন্য') {
       if (paymentNameWrapper) paymentNameWrapper.style.display = 'block';
       if (paymentNameInput) {
@@ -973,7 +1017,7 @@ function initPaymentMethodToggles() {
   }
 
   function toggleHadiyaPaymentNameField() {
-    const selected = document.querySelector('input[name="entry.1652620464"]:checked');
+    const selected = document.querySelector('input[name="hadiyaPaymentMethod"]:checked');
     if (selected && selected.value === 'অন্য') {
       if (hadiyaPaymentNameWrapper) hadiyaPaymentNameWrapper.style.display = 'block';
       if (hadiyaPaymentNameInput) {
@@ -1000,30 +1044,278 @@ function initPaymentMethodToggles() {
 }
 
 /* =========================================================
-   ৩. মডুলার সাবমিট হ্যান্ডলার — এখন সরাসরি Code.gs (Apps Script Web App)-এ যায়
+   ২.১ রেজিস্ট্রেশন আইডি ব্রাউজারে সংরক্ষণ + এডমিশন ফর্মে সাজেশন
+   ---------------------------------------------------------
+   ল্যান্ডিং ফর্মে রেজিস্ট্রেশন সফল হলে তৈরি হওয়া Registration ID ও
+   নাম localStorage-এ সংরক্ষিত থাকে। এডমিশন ফর্মের Registration ID ইনপুটে:
+   • এই ব্রাউজার থেকে একটি মাত্র রেজিস্ট্রেশন থাকলে আইডিটি সরাসরি বসে যায়
+   • এক বা একাধিক থাকলে ইনপুট ফোকাস করলে নিচে ছোট তালিকায় সব আইডি ও
+     নাম সাজেস্ট হয় — সিলেক্ট করলে ইনপুটে শুধু আইডিটি বসে
    ========================================================= */
-function initModularFormSubmit() {
-  const forms = document.querySelectorAll(".custom-gform");
-  forms.forEach(form => {
-    form.addEventListener("submit", (e) => handleModularSubmit(e, form));
+const IIM_REG_STORAGE_KEY = "iim_registrations";
+
+function getSavedRegistrations() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(IIM_REG_STORAGE_KEY) || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(r => r && r.regId);
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveRegistrationToBrowser(regId, fullName) {
+  if (!regId) return;
+  try {
+    const list = getSavedRegistrations().filter(r => r.regId !== regId);
+    list.unshift({ regId: regId, name: fullName || "", savedAt: new Date().toISOString() });
+    localStorage.setItem(IIM_REG_STORAGE_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch (err) {
+    /* localStorage না থাকলে (প্রাইভেট মোড ইত্যাদি) নীরবে বাদ — ফর্ম ব্যাহত হয় না */
+  }
+}
+
+/* এডমিশন ফর্মে একটি মাত্র সংরক্ষিত রেজিস্ট্রেশন থাকলে সরাসরি আইডি বসায় */
+function applyAdmissionRegIdPrefill() {
+  const input = document.getElementById("registrationIdAdmission");
+  if (!input) return;
+  const saved = getSavedRegistrations();
+  if (!input.value.trim() && saved.length === 1) input.value = saved[0].regId;
+  updateAdmissionRegIdName();
+}
+
+/* ইনপুটের আইডি সংরক্ষিত তালিকায় থাকলে ইনপুটের নিচে নাম দেখায় */
+function updateAdmissionRegIdName() {
+  const input = document.getElementById("registrationIdAdmission");
+  const hint = document.getElementById("registrationIdAdmissionName");
+  if (!input || !hint) return;
+  const value = input.value.trim().toUpperCase();
+  const match = value
+    ? getSavedRegistrations().find(r => String(r.regId).toUpperCase() === value)
+    : null;
+  const name = match && match.name ? match.name : "";
+  hint.textContent = name ? "নাম: " + name : "";
+  hint.hidden = !name;
+}
+
+let regIdSuggestBox = null;
+
+function hideRegIdSuggestions() {
+  if (regIdSuggestBox) regIdSuggestBox.hidden = true;
+}
+
+function showRegIdSuggestions() {
+  if (!regIdSuggestBox) return;
+  const saved = getSavedRegistrations();
+  if (saved.length < 1) {
+    regIdSuggestBox.hidden = true;
+    return;
+  }
+  regIdSuggestBox.textContent = "";
+  saved.forEach(item => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "reg-id-suggest-item";
+    option.setAttribute("role", "option");
+    const idEl = document.createElement("b");
+    idEl.textContent = item.regId;
+    option.appendChild(idEl);
+    if (item.name) {
+      const nameEl = document.createElement("span");
+      nameEl.className = "reg-id-suggest-name";
+      nameEl.textContent = item.name;
+      option.appendChild(nameEl);
+    }
+    const fill = () => {
+      const regInput = document.getElementById("registrationIdAdmission");
+      if (!regInput) return;
+      regInput.value = item.regId;
+      hideRegIdSuggestions();
+      updateAdmissionRegIdName();
+      validateAdmissionRegistrationId();
+    };
+    /* pointerdown-এ সিলেক্ট — input-এর blur আটকে যায়, তালিকা মুছে যাওয়ার আগেই ক্লিক কাজ করে */
+    option.addEventListener("pointerdown", (e) => { e.preventDefault(); fill(); });
+    option.addEventListener("click", fill);
+    regIdSuggestBox.appendChild(option);
+  });
+  regIdSuggestBox.hidden = false;
+}
+
+function initAdmissionRegIdAssist() {
+  const input = document.getElementById("registrationIdAdmission");
+  if (!input) return;
+  applyAdmissionRegIdPrefill();
+  if (!input.dataset.regNameBound) {
+    input.dataset.regNameBound = "1";
+    input.addEventListener("input", updateAdmissionRegIdName);
+    input.addEventListener("change", updateAdmissionRegIdName);
+  }
+  if (regIdSuggestBox) return;
+  if (getSavedRegistrations().length < 1) return;
+
+  const wrap = input.parentElement;
+  if (!wrap) return;
+  wrap.classList.add("position-relative");
+
+  regIdSuggestBox = document.createElement("div");
+  regIdSuggestBox.className = "reg-id-suggest shadow-sm";
+  regIdSuggestBox.hidden = true;
+  regIdSuggestBox.setAttribute("role", "listbox");
+  regIdSuggestBox.setAttribute("aria-label", "সংরক্ষিত রেজিস্ট্রেশন আইডি");
+  wrap.appendChild(regIdSuggestBox);
+
+  input.addEventListener("focus", showRegIdSuggestions);
+  input.addEventListener("blur", () => { setTimeout(hideRegIdSuggestions, 150); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") hideRegIdSuggestions(); });
+  document.addEventListener("click", (e) => {
+    if (regIdSuggestBox && !regIdSuggestBox.hidden && !wrap.contains(e.target)) hideRegIdSuggestions();
   });
 }
 
-/* ফর্মের ভেতরের সব name="entry.*" ফিল্ড (radio/checkbox সহ) সংগ্রহ করা */
-function collectFormParams(form) {
-  const params = {};
-  const elements = form.querySelectorAll("[name]");
-  elements.forEach(el => {
-    const name = el.name;
-    if (!name) return;
-    if (el.disabled) return;
-    if (el.type === "radio" || el.type === "checkbox") {
-      if (el.checked) params[name] = el.value;
-    } else {
-      params[name] = el.value;
+/* =========================================================
+   ২.২ এডমিশন আইডি ব্রাউজারে সংরক্ষণ + হাদিয়া ফর্মে সাজেশন
+   ---------------------------------------------------------
+   এডমিশন সফল হলে তৈরি হওয়া Admission ID ও নাম localStorage-এ সংরক্ষিত থাকে।
+   হাদিয়া ফর্মের Admission ID ইনপুটে:
+   • এই ব্রাউজার থেকে একটি মাত্র এডমিশন থাকলে আইডিটি সরাসরি বসে যায়
+   • এক বা একাধিক থাকলে ইনপুট ফোকাস করলে নিচে ছোট তালিকায় সব Admission ID ও
+     নাম সাজেস্ট হয় — সিলেক্ট করলে ইনপুটে শুধু আইডিটি বসে
+   ========================================================= */
+const IIM_ADM_STORAGE_KEY = "iim_admissions";
+
+function getSavedAdmissions() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(IIM_ADM_STORAGE_KEY) || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(a => a && a.admissionId);
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveAdmissionToBrowser(admissionId, fullName) {
+  if (!admissionId) return;
+  try {
+    const list = getSavedAdmissions().filter(a => a.admissionId !== admissionId);
+    list.unshift({ admissionId: admissionId, name: fullName || "", savedAt: new Date().toISOString() });
+    localStorage.setItem(IIM_ADM_STORAGE_KEY, JSON.stringify(list.slice(0, 20)));
+  } catch (err) {
+    /* localStorage না থাকলে (প্রাইভেট মোড ইত্যাদি) নীরবে বাদ — ফর্ম ব্যাহত হয় না */
+  }
+}
+
+/* হাদিয়া ফর্মে একটি মাত্র সংরক্ষিত এডমিশন থাকলে সরাসরি আইডি বসায় */
+function applyHadiyaAdmissionIdPrefill() {
+  const input = document.getElementById("hadiyaAdmissionId");
+  if (!input) return;
+  const saved = getSavedAdmissions();
+  if (!input.value.trim() && saved.length === 1) input.value = saved[0].admissionId;
+  updateHadiyaAdmissionIdName();
+}
+
+/* ইনপুটের Admission ID সংরক্ষিত তালিকায় থাকলে ইনপুটের নিচে নাম দেখায় */
+function updateHadiyaAdmissionIdName() {
+  const input = document.getElementById("hadiyaAdmissionId");
+  const hint = document.getElementById("hadiyaAdmissionIdName");
+  if (!input || !hint) return;
+  const value = input.value.trim().toUpperCase();
+  const match = value
+    ? getSavedAdmissions().find(a => String(a.admissionId).toUpperCase() === value)
+    : null;
+  const name = match && match.name ? match.name : "";
+  hint.textContent = name ? "নাম: " + name : "";
+  hint.hidden = !name;
+}
+
+let hadiyaIdSuggestBox = null;
+
+function hideHadiyaIdSuggestions() {
+  if (hadiyaIdSuggestBox) hadiyaIdSuggestBox.hidden = true;
+}
+
+function showHadiyaIdSuggestions() {
+  if (!hadiyaIdSuggestBox) return;
+  const saved = getSavedAdmissions();
+  if (saved.length < 1) {
+    hadiyaIdSuggestBox.hidden = true;
+    return;
+  }
+  hadiyaIdSuggestBox.textContent = "";
+  saved.forEach(item => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "reg-id-suggest-item";
+    option.setAttribute("role", "option");
+    const idEl = document.createElement("b");
+    idEl.textContent = item.admissionId;
+    option.appendChild(idEl);
+    if (item.name) {
+      const nameEl = document.createElement("span");
+      nameEl.className = "reg-id-suggest-name";
+      nameEl.textContent = item.name;
+      option.appendChild(nameEl);
     }
+    const fill = () => {
+      const idInput = document.getElementById("hadiyaAdmissionId");
+      if (!idInput) return;
+      idInput.value = item.admissionId;
+      hideHadiyaIdSuggestions();
+      updateHadiyaAdmissionIdName();
+      validateHadiyaAdmissionId();
+    };
+    option.addEventListener("pointerdown", (e) => { e.preventDefault(); fill(); });
+    option.addEventListener("click", fill);
+    hadiyaIdSuggestBox.appendChild(option);
   });
-  return params;
+  hadiyaIdSuggestBox.hidden = false;
+}
+
+function initHadiyaAdmissionIdAssist() {
+  const input = document.getElementById("hadiyaAdmissionId");
+  if (!input) return;
+  applyHadiyaAdmissionIdPrefill();
+  if (!input.dataset.regNameBound) {
+    input.dataset.regNameBound = "1";
+    input.addEventListener("input", updateHadiyaAdmissionIdName);
+    input.addEventListener("change", updateHadiyaAdmissionIdName);
+  }
+  if (hadiyaIdSuggestBox) return;
+  if (getSavedAdmissions().length < 1) return;
+
+  const wrap = input.parentElement;
+  if (!wrap) return;
+  wrap.classList.add("position-relative");
+
+  hadiyaIdSuggestBox = document.createElement("div");
+  hadiyaIdSuggestBox.className = "reg-id-suggest shadow-sm";
+  hadiyaIdSuggestBox.hidden = true;
+  hadiyaIdSuggestBox.setAttribute("role", "listbox");
+  hadiyaIdSuggestBox.setAttribute("aria-label", "সংরক্ষিত Admission আইডি");
+  wrap.appendChild(hadiyaIdSuggestBox);
+
+  input.addEventListener("focus", showHadiyaIdSuggestions);
+  input.addEventListener("blur", () => { setTimeout(hideHadiyaIdSuggestions, 150); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") hideHadiyaIdSuggestions(); });
+  document.addEventListener("click", (e) => {
+    if (hadiyaIdSuggestBox && !hadiyaIdSuggestBox.hidden && !wrap.contains(e.target)) hideHadiyaIdSuggestions();
+  });
+
+  document.querySelectorAll('[data-tab="hadiya"], [data-tab-target="hadiya"]').forEach(btn => {
+    btn.addEventListener("click", () => applyHadiyaAdmissionIdPrefill());
+  });
+}
+
+/* =========================================================
+   ৩. মডুলার সাবমিট হ্যান্ডলার — সব ফর্ম Supabase RPC-তে যায়
+   রেজিস্ট্রেশন → register_student; এডমিশন → register_admission;
+   হাদিয়া → register_hadiya
+   ========================================================= */
+function initModularFormSubmit() {
+  const forms = document.querySelectorAll(".iim-form");
+  forms.forEach(form => {
+    form.addEventListener("submit", (e) => handleModularSubmit(e, form));
+  });
 }
 
 function showFormError(form, message) {
@@ -1045,19 +1337,152 @@ function clearFormError(form) {
   }
 }
 
+/* ---------------- আগে রেজিস্ট্রেশন থাকলে ব্যাচ মাইগ্রেশন ----------------
+   register_student ডুপ্লিকেট পেলে status:'exists' ফেরত দেয়। ভিন্ন ব্যাচে
+   আগের রেজিস্ট্রেশন/ভর্তি আবেদন থাকলে এখানে মাইগ্রেশনের বাটন দেখানো হয়;
+   সঠিক Registration ID + ফোন মিললে migrate_my_registration সেটি বর্তমান
+   রেজিস্ট্রেশন-চালু ব্যাচে নিয়ে যায়। */
+let pendingRegMigration = null;
+let regMigrateBound = false;
+
+function hideRegMigrateBox() {
+  const box = document.getElementById("regMigrateBox");
+  const text = document.getElementById("regMigrateText");
+  const btn = document.getElementById("regMigrateBtn");
+  if (text) text.textContent = "";
+  if (btn) { btn.hidden = true; btn.disabled = false; }
+  if (box) box.hidden = true;
+  pendingRegMigration = null;
+}
+
+function showRegExists(form, data) {
+  const box = document.getElementById("regMigrateBox");
+  const text = document.getElementById("regMigrateText");
+  const btn = document.getElementById("regMigrateBtn");
+  const message = (data && data.message) || "আপনি আগেই রেজিস্ট্রেশন করেছেন।";
+  pendingRegMigration = (data && data.can_migrate && data.regId) ? data : null;
+  if (!box || !text || !btn) {
+    showFormError(form, message);
+    return;
+  }
+  text.textContent = message;
+  btn.hidden = !pendingRegMigration;
+  btn.disabled = false;
+  btn.textContent = "ব্যাচ মাইগ্রেশন করুন";
+  if (!regMigrateBound) {
+    btn.addEventListener("click", function () { runRegMigration(); });
+    regMigrateBound = true;
+  }
+  box.hidden = false;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function runRegMigration() {
+  const data = pendingRegMigration;
+  const form = document.getElementById("regForm");
+  const btn = document.getElementById("regMigrateBtn");
+  if (!data || !data.regId) return;
+  const payload = buildRegistrationPayload();
+  if (btn) { btn.disabled = true; btn.textContent = "মাইগ্রেশন হচ্ছে…"; }
+  try {
+    const res = await supabaseRpc("migrate_my_registration", {
+      p_reg_id: data.regId,
+      p_phone: payload.p_phone,
+      p_phone_country: payload.p_phone_country
+    });
+    if (!res || res.status !== "success") {
+      throw new Error((res && res.message) || "ব্যাচ মাইগ্রেশন করা যায়নি।");
+    }
+    hideRegMigrateBox();
+    if (form) clearFormError(form);
+    const newRegId = res.regId || data.regId;
+    showSuccess(newRegId, "successOverlay", "regIdDisplay", "");
+    renderRegistrationGroupLinks(res);
+    const desc = document.getElementById("successDesc");
+    const linksBox = document.getElementById("regGroupLinks");
+    if (desc) {
+      const hasLinks = linksBox && linksBox.children.length > 0;
+      desc.textContent = (res.message || "ব্যাচ মাইগ্রেশন সফল হয়েছে।")
+        + (hasLinks ? " ক্লাসের সময়সূচি ও লিংক পেতে নিচের গ্রুপে যুক্ত হন।" : "");
+    }
+    const fullNameInput = document.getElementById("fullName");
+    saveRegistrationToBrowser(newRegId, fullNameInput ? fullNameInput.value.trim() : "");
+    initAdmissionRegIdAssist();
+    if (form) {
+      form.reset();
+      form.querySelectorAll(".is-valid, .is-invalid").forEach(el => el.classList.remove("is-valid", "is-invalid"));
+      phoneInputControllers.forEach(ctrl => {
+        try { if (ctrl.iti && typeof ctrl.iti.setNumber === "function") ctrl.iti.setNumber(""); } catch (e) { /* ignore */ }
+      });
+      setReferralStatus("", "");
+    }
+  } catch (err) {
+    if (form) showFormError(form, (err && err.message) || "ব্যাচ মাইগ্রেশন করা যায়নি।");
+    if (btn) { btn.disabled = false; btn.textContent = "ব্যাচ মাইগ্রেশন করুন"; }
+  }
+}
+
+/* ---------------- Cloudflare Turnstile CAPTCHA ---------------- */
+function getTurnstileToken(form) {
+  const input = form ? form.querySelector('[name="cf-turnstile-response"]') : null;
+  return input && typeof input.value === "string" ? input.value.trim() : "";
+}
+
+function setTurnstileError(form, msg) {
+  if (!form) return;
+  const wrap = form.querySelector(".cf-turnstile-wrap");
+  if (!wrap) return;
+  const err = wrap.querySelector(".cf-turnstile-err");
+  wrap.classList.toggle("has-error", !!msg);
+  if (err) {
+    err.textContent = msg || "";
+    err.hidden = !msg;
+  }
+  if (msg) {
+    const widget = wrap.querySelector(".cf-turnstile");
+    if (widget && widget.scrollIntoView) widget.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+function resetTurnstile(form) {
+  if (!form) return;
+  setTurnstileError(form, "");
+  try {
+    const widget = form.querySelector(".cf-turnstile");
+    if (widget && window.turnstile && typeof window.turnstile.reset === "function") {
+      window.turnstile.reset(widget);
+    }
+  } catch (e) { /* Turnstile না থাকলে চুপচাপ */ }
+}
+
+/* Turnstile টোকেন পাওয়া গেলে আগের CAPTCHA এরর সাফ */
+function iimTurnstileOk() {
+  document.querySelectorAll(".cf-turnstile-wrap.has-error").forEach(function (wrap) {
+    wrap.classList.remove("has-error");
+    const err = wrap.querySelector(".cf-turnstile-err");
+    if (err) { err.textContent = ""; err.hidden = true; }
+  });
+}
+function iimTurnstileReset() {
+  iimTurnstileOk();
+}
+window.iimTurnstileOk = iimTurnstileOk;
+window.iimTurnstileReset = iimTurnstileReset;
+
 async function handleModularSubmit(e, form) {
   e.preventDefault();
   if (!form || activeFormSubmissions.has(form)) return;
   activeFormSubmissions.add(form);
   clearFormError(form);
+  if (form.id === "regForm") hideRegMigrateBox();
 
   const formType = form.dataset.formType
     || (form.id === "regForm" ? "registration" : form.id === "admissionForm" ? "admission" : form.id === "hadiyaForm" ? "hadiya" : "");
 
   if (form.id === "regForm") {
-    await Promise.allSettled([...phoneInputInstances.values()]
-    .map(iti => iti.promise)
-    .filter(Boolean));
+    await Promise.allSettled([...phoneInputControllers.values()]
+      .map(ctrl => ctrl.iti && ctrl.iti.promise)
+      .filter(Boolean));
 
     const isNameValid = validateFullName();
     const isPhoneValid = validatePhone();
@@ -1076,6 +1501,7 @@ async function handleModularSubmit(e, form) {
     if (!allValid) {
       const firstInvalid = form.querySelector(".is-invalid, .error-msg:not(:empty)");
       if (firstInvalid) firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      activeFormSubmissions.delete(form);
       return;
     }
 
@@ -1083,46 +1509,55 @@ async function handleModularSubmit(e, form) {
 
   if (form.id === "admissionForm") {
     const isRegistrationIdValid = validateAdmissionRegistrationId();
-    const isBatchValid = validateAdmissionBatch();
     const isPaymentMethodValid = validateAdmissionPaymentMethod();
     const isPaymentMethodNameValid = validateAdmissionPaymentMethodName();
     const isAccountNumberValid = validateAdmissionAccountNumber();
     const isAmountValid = validateAdmissionAmount();
     const isOpinionValid = validateAdmissionOpinion();
-    const allValid = isRegistrationIdValid && isBatchValid && isPaymentMethodValid
+    const allValid = isRegistrationIdValid && isPaymentMethodValid
       && isPaymentMethodNameValid && isAccountNumberValid && isAmountValid && isOpinionValid;
 
     if (!allValid) {
       const firstInvalid = form.querySelector(".is-invalid, .error-msg:not(:empty)");
       if (firstInvalid) firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      activeFormSubmissions.delete(form);
       return;
     }
 
     const accountInput = document.getElementById("admissionAccountNumber");
-    if (accountInput) accountInput.value = normalizeDigits(accountInput.value.trim());
+    if (accountInput) accountInput.value = PhoneInput.normalizeDigits(accountInput.value.trim());
   }
 
   if (form.id === "hadiyaForm") {
     const isAdmissionIdValid = validateHadiyaAdmissionId();
-    const isBatchValid = validateHadiyaBatch();
     const isMonthValid = validateHadiyaMonth();
     const isPaymentMethodValid = validateHadiyaPaymentMethod();
     const isPaymentMethodNameValid = validateHadiyaPaymentMethodName();
     const isAccountNumberValid = validateHadiyaAccountNumber();
     const isAmountValid = validateHadiyaAmount();
     const isOpinionValid = validateHadiyaOpinion();
-    const allValid = isAdmissionIdValid && isBatchValid && isMonthValid && isPaymentMethodValid
+    const allValid = isAdmissionIdValid && isMonthValid && isPaymentMethodValid
       && isPaymentMethodNameValid && isAccountNumberValid && isAmountValid && isOpinionValid;
 
     if (!allValid) {
       const firstInvalid = form.querySelector(".is-invalid, .error-msg:not(:empty)");
       if (firstInvalid) firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      activeFormSubmissions.delete(form);
       return;
     }
 
     const accountInput = document.getElementById("hadiyaAccountNumber");
-    if (accountInput) accountInput.value = normalizeDigits(accountInput.value.trim());
+    if (accountInput) accountInput.value = PhoneInput.normalizeDigits(accountInput.value.trim());
   }
+
+  /* CAPTCHA যাচাই — টোকেন না থাকলে সাবমিট হবে না (আগের ফিল্ড ভ্যালিডেশন অপরিবর্তিত) */
+  const turnstileToken = getTurnstileToken(form);
+  if (!turnstileToken) {
+    setTurnstileError(form, "অনুগ্রহ করে CAPTCHA যাচাই সম্পন্ন করুন — এরপর আবার সাবমিট করুন।");
+    activeFormSubmissions.delete(form);
+    return;
+  }
+  setTurnstileError(form, "");
 
   const submitBtn = form.querySelector('button[type="submit"]');
   const spinner = submitBtn ? submitBtn.querySelector(".btn-spinner") : null;
@@ -1132,35 +1567,64 @@ async function handleModularSubmit(e, form) {
 
   const successOverlayId = form.dataset.successId || "successOverlay";
   const displayId = form.dataset.displayId || "regIdDisplay";
-  const params = collectFormParams(form);
-  params.formType = formType;
-
-  if (form.id === "regForm") {
-    const phoneInput = document.getElementById("phone");
-    const whatsappInput = document.getElementById("whatsapp");
-    if (phoneInput) params[phoneInput.name] = getInternationalPhoneValue("phone");
-    if (whatsappInput && whatsappInput.value.trim()) {
-      params[whatsappInput.name] = getInternationalPhoneValue("whatsapp");
-    }
-  }
 
   try {
-    const apiUrl = resolveApiUrl(formType, params);
-    const result = await jsonpRequest(apiUrl, params);
+    let result;
+    if (formType === "registration" || form.id === "regForm") {
+      const regPayload = buildRegistrationPayload();
+      regPayload.p_turnstile_token = turnstileToken;
+      result = await supabaseRpc("register_student", regPayload);
+    } else if (formType === "admission" || form.id === "admissionForm") {
+      const admPayload = buildAdmissionPayload();
+      admPayload.p_turnstile_token = turnstileToken;
+      result = await supabaseRpc("register_admission", admPayload);
+    } else if (formType === "hadiya" || form.id === "hadiyaForm") {
+      const hadiyaPayload = buildHadiyaPayload();
+      hadiyaPayload.p_turnstile_token = turnstileToken;
+      result = await supabaseRpc("register_hadiya", hadiyaPayload);
+    } else {
+      throw new Error("অজানা ফর্মের ধরন।");
+    }
 
     if (result && result.status === "success") {
-      const idValue = result.regId || result.admissionId || result.hadiYaId || "";
-      showSuccess(idValue, successOverlayId, displayId, result.referrerName);
+      const idValue = result.regId || result.admissionId || result.hadiyaId || "";
+      const referrerName = formType === "registration"
+        ? lastReferrerName
+        : (result.referrerName || "");
+      showSuccess(idValue, successOverlayId, displayId, referrerName);
+      /* রেজিস্ট্রেশন আইডি ও নাম ব্রাউজারে সংরক্ষণ — এডমিশন ফর্মে সাজেস্ট করতে */
+      if (formType === "registration" && result.regId) {
+        renderRegistrationGroupLinks(result);
+        const fullNameInput = document.getElementById("fullName");
+        saveRegistrationToBrowser(result.regId, fullNameInput ? fullNameInput.value.trim() : "");
+        initAdmissionRegIdAssist();
+      }
+      /* এডমিশন আইডি ব্রাউজারে সংরক্ষণ — হাদিয়া ফর্মে সাজেস্ট/প্রিফিল করতে */
+      if (formType === "admission" && result.admissionId) {
+        renderAdmissionGroupLinks(result);
+        const regInput = document.getElementById("registrationIdAdmission");
+        const regId = String(result.regId || (regInput ? regInput.value.trim() : "")).toUpperCase();
+        const savedReg = getSavedRegistrations().find(r => String(r.regId).toUpperCase() === regId);
+        saveAdmissionToBrowser(result.admissionId, savedReg ? savedReg.name : "");
+        initHadiyaAdmissionIdAssist();
+        applyHadiyaAdmissionIdPrefill();
+      }
+      if (formType === "hadiya" && result.hadiyaId) {
+        renderHadiyaGroupLinks(result);
+      }
+      lastReferrerName = "";
       form.reset();
 
-       phoneInputInstances.forEach(iti => {
-    try { iti.setNumber(""); } catch (e) { /* ignore */ }
-  });
+      phoneInputControllers.forEach(ctrl => {
+        try { if (ctrl.iti && typeof ctrl.iti.setNumber === "function") ctrl.iti.setNumber(""); } catch (e) { /* ignore */ }
+      });
 
       form.querySelectorAll(".is-valid, .is-invalid").forEach(el => el.classList.remove("is-valid", "is-invalid"));
       // পেমেন্ট মাধ্যম "অন্য" ফিল্ডগুলো রিসেট এর পর আবার লুকিয়ে দেয়া
       initPaymentMethodToggles();
       setReferralStatus("", "");
+    } else if (result && result.status === "exists") {
+      showRegExists(form, result);
     } else {
       showFormError(form, (result && result.message) || "একটি সমস্যা হয়েছে, দয়া করে আবার চেষ্টা করুন।");
     }
@@ -1169,8 +1633,119 @@ async function handleModularSubmit(e, form) {
   } finally {
     if (submitBtn) submitBtn.disabled = false;
     if (spinner) spinner.classList.add("d-none");
+    resetTurnstile(form);
     activeFormSubmissions.delete(form);
   }
+}
+
+/* এডমিশন ফর্মের ডাটা → register_admission RPC পেলোড */
+function buildAdmissionPayload() {
+  const selectedPay = document.querySelector('input[name="paymentMethod"]:checked');
+  const paymentNameEl = document.getElementById("paymentMethodName");
+  const accountEl = document.getElementById("admissionAccountNumber");
+  const trxEl = document.getElementById("trxId");
+  const amountEl = document.getElementById("admissionAmount");
+  const opinionEl = document.getElementById("admissionOpinion");
+  const regIdEl = document.getElementById("registrationIdAdmission");
+  return {
+    p_reg_id: regIdEl ? regIdEl.value.trim() : "",
+    p_payment_method: selectedPay ? selectedPay.value : "",
+    p_payment_method_name: paymentNameEl ? paymentNameEl.value.trim() : "",
+    p_account_number: accountEl ? PhoneInput.normalizeDigits(accountEl.value.trim()) : "",
+    p_trx_id: trxEl ? trxEl.value.trim() : "",
+    p_amount: amountEl ? (Number(PhoneInput.normalizeDigits(amountEl.value)) || 0) : 0,
+    p_opinion: opinionEl ? opinionEl.value.trim() : ""
+  };
+}
+
+/* হাদিয়া ফর্মের ডাটা → register_hadiya RPC পেলোড (ব্যাচ backend-এ Admission ID থেকে নির্ধারিত হয়) */
+function buildHadiyaPayload() {
+  const selectedPay = document.querySelector('input[name="hadiyaPaymentMethod"]:checked');
+  const paymentNameEl = document.getElementById("hadiyaPaymentMethodName");
+  const accountEl = document.getElementById("hadiyaAccountNumber");
+  const trxEl = document.getElementById("hadiyaTrxId");
+  const amountEl = document.getElementById("hadiyaAmount");
+  const opinionEl = document.getElementById("hadiyaOpinion");
+  const admissionEl = document.getElementById("hadiyaAdmissionId");
+  const monthEl = document.getElementById("hadiyaMonth");
+  return {
+    p_admission_id: admissionEl ? admissionEl.value.trim() : "",
+    p_month: monthEl ? monthEl.value.trim() : "",
+    p_payment_method: selectedPay ? selectedPay.value : "",
+    p_payment_method_name: paymentNameEl ? paymentNameEl.value.trim() : "",
+    p_account_number: accountEl ? PhoneInput.normalizeDigits(accountEl.value.trim()) : "",
+    p_trx_id: trxEl ? trxEl.value.trim() : "",
+    p_amount: amountEl ? (Number(PhoneInput.normalizeDigits(amountEl.value)) || 0) : 0,
+    p_opinion: opinionEl ? opinionEl.value.trim() : ""
+  };
+}
+
+/* সাকসেস ওভারলে (রেজিস্ট্রেশন/ভর্তি) — ব্যাচের WhatsApp / Messenger গ্রুপ লিংক
+   থাকলে বাটন দেখানো হয়; কোনো লিংক না থাকলে কোনো বাটন দেখানো হয় না */
+function isHttpUrl(u) {
+  return typeof u === "string" && /^https?:\/\/[^\s]+$/i.test(u.trim());
+}
+
+function renderSuccessGroupLinks(boxId, descId, result, baseDesc) {
+  const box = document.getElementById(boxId);
+  const desc = document.getElementById(descId);
+  if (!box) return;
+  box.textContent = "";
+
+  const wa = result && isHttpUrl(result.whatsapp_group_link) ? result.whatsapp_group_link.trim() : "";
+  const ms = result && isHttpUrl(result.messenger_group_link) ? result.messenger_group_link.trim() : "";
+
+  function addBtn(href, cls, iconCls, label) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "btn " + cls + " rounded-pill py-2 fw-bold flex-fill d-flex flex-column align-items-center justify-content-center gap-1 text-wrap";
+    a.setAttribute("aria-label", label);
+    a.title = label;
+    const i = document.createElement("i");
+    i.className = iconCls + " fs-4";
+    i.setAttribute("aria-hidden", "true");
+    a.appendChild(i);
+    const t = document.createElement("span");
+    t.className = "small lh-1";
+    t.textContent = label;
+    a.appendChild(t);
+    box.appendChild(a);
+  }
+
+  if (ms) addBtn(ms, "success-group-link messenger", "bi bi-messenger", "Messenger");
+  if (wa) addBtn(wa, "success-group-link whatsapp", "bi bi-whatsapp", "WhatsApp");
+
+  const hasLinks = box.children.length > 0;
+  box.hidden = !hasLinks;
+  if (desc) {
+    desc.textContent = baseDesc;
+  }
+}
+
+function renderRegistrationGroupLinks(result) {
+  renderSuccessGroupLinks(
+    "regGroupLinks", "successDesc", result,
+    "আপনার রেজিস্ট্রেশন সফলভাবে সম্পন্ন হয়েছে।"
+  );
+}
+
+function renderAdmissionGroupLinks(result) {
+  renderSuccessGroupLinks(
+    "admissionGroupLinks", "admissionSuccessDesc", result,
+    "আপনার Admission ID সফলভাবে তৈরি হয়েছে। নিচের আইডিটি সংরক্ষণ করুন।"
+  );
+}
+
+function renderHadiyaGroupLinks(result) {
+  renderSuccessGroupLinks(
+    "hadiyaGroupLinks", "hadiyaSuccessDesc", result,
+    "আপনার হাদিয়ার তথ্য রেকর্ড হয়েছে। আপনার দেয়া সকল তথ্য যাচাই কররে হাদিয়া রিসিভ করা হবে, আপনি চাইলে নিচের আইডি গ্রুপে দিয়ে আইটির মাধ্যমে যাচাই করে নিতে পারেন।"
+  );
+  const wrap = document.getElementById("hadiyaGroupLinksWrap");
+  const box = document.getElementById("hadiyaGroupLinks");
+  if (wrap && box) wrap.hidden = box.hidden;
 }
 
 /* ---------------- Success overlay ---------------- */
@@ -1183,6 +1758,14 @@ function showSuccess(idValue, targetId = "successOverlay", displayId = "regIdDis
     referrerDisplay.textContent = referrerName ? `রেফার করেছেন: ${referrerName}` : "";
   }
   if (overlay) overlay.classList.add("show");
+
+  /* অ্যানিমেটেড সাকসেস আইকন — প্রতিবার ওভারলে খুললেই অ্যানিমেশন নতুন করে চলে */
+  const anim = overlay ? overlay.querySelector(".success-anim") : null;
+  if (anim) {
+    anim.classList.remove("play");
+    void anim.offsetWidth;
+    anim.classList.add("play");
+  }
 
   const closeBtn = document.getElementById(
     targetId === "admissionSuccessOverlay"
@@ -1199,10 +1782,41 @@ function showSuccess(idValue, targetId = "successOverlay", displayId = "regIdDis
 
   if (overlay) {
     overlay.setAttribute("aria-live", "polite");
+    const copyBtn = overlay.querySelector(".success-copy-id");
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        const val = idValue || "";
+        if (!val) return;
+        const done = () => {
+          const original = copyBtn.innerHTML;
+          copyBtn.textContent = "কপি হয়েছে ✓";
+          setTimeout(() => { copyBtn.innerHTML = original; }, 1800);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(done).catch(() => fallbackCopy(val, done));
+        } else {
+          fallbackCopy(val, done);
+        }
+      };
+    }
     if (closeBtn) {
       setTimeout(() => closeBtn.focus({ preventScroll: true }), 0);
     }
   }
+}
+
+function fallbackCopy(text, done) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    if (done) done();
+  } catch (e) {}
 }
 
 

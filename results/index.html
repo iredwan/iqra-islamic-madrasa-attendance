@@ -6,13 +6,15 @@
   <title>ফলাফল | ইক্বরা ইসলামিক মাদরাসা (IIM)</title>
   <meta name="description" content="ইক্বরা ইসলামিক মাদরাসা পরীক্ষার ফলাফল">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#16668f">
+  <meta name="theme-color" content="#0d4764">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="../assets/images/logo/Logo.png">
-  <link rel="preload" href="../assets/fonts/Kalpurush.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="../css/base/tokens.css?v=20261202c">
+  <link rel="preload" href="../assets/fonts/HindSiliguri-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/HindSiliguri-Regular-Latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../css/base/tokens.css?v=20261222h">
   <link rel="stylesheet" href="../css/base/reset.css?v=20261209a">
   <link rel="stylesheet" href="../css/base/intro.css?v=20261209d">
-  <link rel="stylesheet" href="results.css?v=20261209a">
+  <link rel="stylesheet" href="results.css?v=20261222d">
   <script>try{var f=sessionStorage.getItem('iim.intro')==='1';document.documentElement.classList.add(f?'intro-seen':'intro-arm')}catch(e){}</script>
 </head>
 <body>
@@ -98,7 +100,7 @@
   <div class="result-modal-backdrop" id="detailBackdrop" hidden>
     <section class="result-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <button type="button" class="modal-close" id="detailClose" aria-label="বন্ধ করুন">×</button>
-      <h2 id="detailTitle"></h2>
+      <h2 id="detailTitle">ফলাফলের বিবরণ</h2>
       <div id="detailBody"></div>
     </section>
   </div>
@@ -115,7 +117,8 @@
     </div>
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="../js/result-calc.js?v=20261201a"></script>
-  <script src="results.js?v=20261201a"></script>
+  <script src="../js/config.js?v=20261221a"></script>
+<script src="../js/result-calc.js?v=20261201a"></script>
+  <script src="results.js?v=20261221a"></script>
 </body>
 </html>

@@ -2,14 +2,6 @@
    ইক্বরা ইসলামিক মাদরাসা (IIM) — Light Minimal Overrides
    (Main layout handled via Bootstrap 5)
    ========================================================= */
-@font-face {
-  font-family: "Amiri";
-  src: url("../assets/fonts/Amiri-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF;
-}
 :root{
   --deep:   #16668f;
   --deep-2: #0d4a68;
@@ -24,9 +16,9 @@
   --grad-soft:  linear-gradient(160deg, var(--tint) 0%, #ffffff 60%);
   --grad-btn:   linear-gradient(95deg, var(--deep) 0%, #1590b8 60%, var(--cyan) 130%);
 
-  --font-display: "Arial", "Kalpurush", "Noto Sans Bengali", system-ui, sans-serif;
-  --font-body: "Arial", "Kalpurush", "Noto Sans Bengali", system-ui, sans-serif;
-  --font-arabic: "Amiri", serif;
+  --font-display: "Hind Siliguri";
+  --font-body: "Hind Siliguri";
+  --font-arabic: "Hind Siliguri";
 }
 
 body{
@@ -225,7 +217,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
     justify-content: center;
     gap: 6px;
     border-radius: 50px;
-    font-weight: 600;
+    font-weight:700;
     color: #495057;
     background: var(--tint);
     transition: all 0.2s;
@@ -334,7 +326,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   background: rgba(255, 255, 255, .78);
   color: var(--ink);
   font-size: .9rem;
-  font-weight: 600;
+  font-weight:700;
   line-height: 1.45;
 }
 .free-class-topic-number {
@@ -357,6 +349,83 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
 .tab-panel.active { display: block; animation: panelFade .45s ease; }
 @keyframes panelFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
+/* ===================== STATS BAND (পেজের নিচে এনগেজিং পরিসংখ্যান) ===================== */
+.stats-band {
+  position: relative; overflow: hidden; margin: 2.5rem 0 0;
+  padding: clamp(2.2rem, 6vw, 3.6rem) 0;
+  background: linear-gradient(135deg, #071c28 0%, #0d3550 45%, #114a6b 100%);
+  color: #eaf9ff;
+  /* উপরের কার্ড/ফর্মগুলোর মতোই বর্ডার, রাউন্ডেড কোণ ও শ্যাডো */
+  border: 1px solid var(--bs-border-color, #dee2e6);
+  border-radius: var(--bs-border-radius-xxl, 2rem);
+  box-shadow: var(--bs-box-shadow-sm, 0 .125rem .25rem rgba(0,0,0,.075));
+}
+.stats-band::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(15,222,250,.16), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(15,250,200,.14), transparent 45%);
+}
+.stats-orb {
+  position: absolute; border-radius: 50%; filter: blur(50px); opacity: .5;
+  pointer-events: none; z-index: 0;
+}
+.stats-orb-a { width: 220px; height: 220px; background: #0fdefa; top: -70px; left: -60px; animation: orbFloat 9s ease-in-out infinite; }
+.stats-orb-b { width: 260px; height: 260px; background: #0ffac8; bottom: -110px; right: -70px; animation: orbFloat 11s ease-in-out infinite reverse; }
+@keyframes orbFloat { 0%, 100% { transform: translate3d(0,0,0); } 50% { transform: translate3d(18px, 22px, 0); } }
+.stats-head { margin-bottom: 1.6rem; }
+.stats-eyebrow {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .95rem;
+  border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18);
+  font-size: .78rem; font-weight: 700; letter-spacing: .02em; color: #8ff3ff;
+}
+.stats-title { margin: .75rem 0 .25rem; font-weight:700; font-size: clamp(1.5rem, 4.4vw, 2.1rem); color: #fff; }
+.stats-sub { margin: 0; color: rgba(234,249,255,.72); font-size: .95rem; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; position: relative; z-index: 1; }
+.stat-card {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 22px 12px 20px; border-radius: 22px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(8px);
+  transition: transform .28s ease, border-color .28s ease, background .28s ease;
+}
+.stat-card:hover { transform: translateY(-5px); border-color: var(--sc); background: rgba(255,255,255,.09); }
+.stat-card::before {
+  content: ""; position: absolute; inset: auto 0 0 0; height: 3px; opacity: .85;
+  background: linear-gradient(90deg, transparent, var(--sc), transparent);
+}
+.stat-icon {
+  width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  font-size: 1.45rem; color: var(--sc); background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 0 24px -6px var(--sc);
+  transition: transform .28s ease;
+}
+.stat-card:hover .stat-icon { transform: scale(1.08) rotate(-4deg); }
+.stat-value { font-size: clamp(2rem, 6vw, 2.7rem); font-weight:700; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+.stat-label { font-size: .9rem; font-weight:700; color: rgba(234,249,255,.82); }
+.stat-shine {
+  position: absolute; top: -60%; left: -40%; width: 60%; height: 220%; transform: rotate(22deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.1), transparent);
+  animation: statShine 5.5s ease-in-out infinite; pointer-events: none;
+}
+@keyframes statShine { 0%, 55% { left: -60%; } 80%, 100% { left: 130%; } }
+.stat-value.pulse { animation: statPulse .55s ease; }
+@keyframes statPulse { 0% { transform: scale(.9); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (max-width: 575.98px) {
+  .stats-grid { gap: 8px; }
+  .stat-card { padding: 14px 6px 12px; border-radius: 16px; gap: 4px; }
+  .stat-icon { width: 40px; height: 40px; font-size: 1.15rem; border-radius: 12px; }
+  .stat-value { font-size: 1.55rem; }
+  .stat-label { font-size: .74rem; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats-orb, .stat-shine { animation: none; }
+  .stat-card, .stat-icon { transition: none; }
+}
+
+/* ফ্রি-ক্লাস শুরুর তারিখ পিল: hidden হলে আইকন/ব্যাকগ্রাউন্ড কিছুই দেখাবে না
+   (Bootstrap-এর d-inline-flex !important কে হারাতে এই !important নিয়ম) */
+#classStartPill[hidden] { display: none !important; }
+
 /* Success Overlay */
 .success-overlay {
   display: none; position: fixed; inset: 0; z-index: 1050;
@@ -368,6 +437,86 @@ h1, h2, h3, .font-display { font-family: var(--font-display); }
   width: 64px; height: 64px; border-radius: 50%;
   background: var(--grad-brand); color: #fff; font-size: 1.8rem;
   display: flex; align-items: center; justify-content: center;
+}
+/* Cloudflare Turnstile CAPTCHA — সাবমিট বাটনের ঠিক উপরে, ফর্মের মাঝে সমান্বিত */
+.cf-turnstile-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin: 0 0 1.1rem;
+}
+.cf-turnstile-wrap .cf-turnstile { max-width: 100%; }
+.cf-turnstile-wrap iframe { max-width: 100%; }
+.cf-turnstile-err {
+  color: #b02a37; font-size: .86rem; font-weight:700; text-align: center;
+}
+.cf-turnstile-err[hidden] { display: none; }
+.cf-turnstile-wrap.has-error .cf-turnstile {
+  outline: 2px solid #f1aeb5; outline-offset: 4px; border-radius: 10px;
+}
+
+/* রেজিস্ট্রেশন সফল হওয়ার অ্যানিমেটেড আইকন (ড্র-হওয়া টিক + রিং পালস + স্পার্কল) */
+.success-anim { position: relative; width: 86px; height: 86px; display: grid; place-items: center; }
+.success-anim .sa-badge {
+  position: relative; z-index: 2; width: 70px; height: 70px; border-radius: 50%;
+  background: var(--grad-brand); color: #fff; display: grid; place-items: center;
+  box-shadow: 0 10px 24px rgba(22,102,143,.35);
+}
+.success-anim .sa-badge svg { width: 46px; height: 46px; display: block; }
+.success-anim .sa-circ { stroke-dasharray: 138.2; stroke-dashoffset: 138.2; }
+.success-anim .sa-tick { stroke-dasharray: 42; stroke-dashoffset: 42; }
+.success-anim .sa-ring {
+  position: absolute; inset: 8px; border-radius: 50%; opacity: 0;
+  border: 2px solid rgba(15,222,250,.55); pointer-events: none;
+}
+.success-anim .sa-spark {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%; opacity: 0;
+  pointer-events: none;
+}
+.success-anim .sa-s1 { top: -2px; left: 12px; background: #0fdefa; }
+.success-anim .sa-s2 { top: 6px; right: -2px; background: #ffd166; }
+.success-anim .sa-s3 { bottom: 8px; left: -4px; background: #ff7b9c; }
+.success-anim .sa-s4 { bottom: -2px; right: 14px; background: #0ffac8; }
+.success-anim .sa-s5 { top: 24px; left: -8px; background: #8ecbff; }
+.success-anim .sa-s6 { bottom: 20px; right: -8px; background: #ffb3c1; }
+.success-anim.play .sa-badge {
+  animation: saPop .55s cubic-bezier(.18,1.35,.4,1) both, saPulse 2.4s ease-in-out .7s infinite;
+}
+.success-anim.play .sa-circ { animation: saDraw .65s ease .12s forwards; }
+.success-anim.play .sa-tick { animation: saDraw .38s ease .62s forwards; }
+.success-anim.play .sa-ring { animation: saRing 2.2s ease-out .15s infinite; }
+.success-anim.play .sa-ring-2 { animation-delay: 1.25s; }
+.success-anim.play .sa-spark { animation: saSpark 1.8s ease-in-out infinite; }
+.success-anim.play .sa-s2 { animation-delay: .2s; }
+.success-anim.play .sa-s3 { animation-delay: .45s; }
+.success-anim.play .sa-s4 { animation-delay: .7s; }
+.success-anim.play .sa-s5 { animation-delay: .95s; }
+.success-anim.play .sa-s6 { animation-delay: 1.2s; }
+@keyframes saPop {
+  0% { transform: scale(.2); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes saPulse {
+  0%, 100% { box-shadow: 0 10px 24px rgba(22,102,143,.35); }
+  50% { box-shadow: 0 10px 30px rgba(22,102,143,.55), 0 0 0 6px rgba(15,222,250,.12); }
+}
+@keyframes saDraw { to { stroke-dashoffset: 0; } }
+@keyframes saRing {
+  0% { transform: scale(.72); opacity: .75; }
+  80% { opacity: 0; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes saSpark {
+  0%, 100% { opacity: 0; transform: scale(.4) translateY(0); }
+  45% { opacity: 1; transform: scale(1) translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .success-anim.play .sa-badge,
+  .success-anim.play .sa-circ,
+  .success-anim.play .sa-tick,
+  .success-anim.play .sa-ring,
+  .success-anim.play .sa-spark { animation: none !important; }
+  .success-anim .sa-circ, .success-anim .sa-tick { stroke-dashoffset: 0; }
+  .success-anim .sa-spark { opacity: .65; }
 }
 .referrer-name { margin-top: 8px; }
 
@@ -458,3 +607,179 @@ input, select, textarea, button {
 input[type="number"]{-moz-appearance:textfield;appearance:textfield}
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* এডমিশন ফর্মের Registration ID সাজেশন (ব্রাউজারে সংরক্ষিত রেজিস্ট্রেশন) */
+.reg-id-suggest {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  right: 0;
+  z-index: 1050;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+  border-radius: 0.85rem;
+  overflow: hidden;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.reg-id-suggest[hidden] { display: none; }
+.reg-id-suggest-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.95rem;
+  background: var(--white);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.reg-id-suggest-item:last-child { border-bottom: 0; }
+.reg-id-suggest-item:hover,
+.reg-id-suggest-item:focus-visible { background: var(--tint); }
+.reg-id-suggest-item b { font-size: 0.95rem; }
+.reg-id-suggest-name {
+  display: block;
+  font-size: 0.8rem;
+  color: #6c757d;
+}
+/* ইনপুটের নিচে সংরক্ষিত আইডির নাম */
+.reg-id-namehint {
+  color: #198754;
+}
+.reg-id-namehint[hidden] { display: none !important; }
+
+/* =========================================================
+   Browser dark mode — landing page only (html.landing),
+   aligned with tokens.css dark values and Bootstrap 5.3.
+   ========================================================= */
+.star-divider path { fill: #ffffff; }
+
+@media (prefers-color-scheme: dark) {
+  html.landing {
+    color-scheme: dark;
+
+    --bg: #071720;
+    --surface: #0e2733;
+    --surface-2: #133240;
+    --ink: #e3f2f8;
+    --ink-soft: #8fb1bf;
+    --line: #1d4153;
+    --tint: #133240;
+    --grad-soft: linear-gradient(160deg, #133240 0%, #0e2733 60%);
+
+    /* Bootstrap 5.3 theme variables */
+    --bs-body-bg: #071720;
+    --bs-body-color: #e3f2f8;
+    --bs-secondary-bg: #0e2733;
+    --bs-tertiary-bg: #133240;
+    --bs-border-color: #1d4153;
+    --bs-secondary-color: rgba(227,242,248,.68);
+    --bs-secondary-rgb: 143,177,191;
+    --bs-primary-rgb: 79,217,245;
+    --bs-danger-rgb: 255,138,128;
+    --bs-link-color-rgb: 79,217,245;
+    --bs-link-hover-color-rgb: 143,243,255;
+    --bs-light-bg-subtle: #133240;
+    --bs-light-border-subtle: #1d4153;
+    --bs-light-text-emphasis: #e3f2f8;
+    --bs-success-bg-subtle: #0d3d33;
+    --bs-success-border-subtle: #1b6b58;
+    --bs-success-text-emphasis: #9ff7e3;
+    --bs-info-bg-subtle: #0e3a4d;
+    --bs-info-border-subtle: #1c6a86;
+    --bs-info-text-emphasis: #b6effb;
+    --bs-warning-bg-subtle: #3b2f12;
+    --bs-warning-border-subtle: #7a5c1c;
+    --bs-warning-text-emphasis: #f3c56b;
+    --bs-danger-bg-subtle: #3a1f1c;
+    --bs-danger-border-subtle: #6b2b25;
+    --bs-danger-text-emphasis: #ffb4ab;
+  }
+
+  html.landing,
+  html.landing body { background-color: var(--bg); color: var(--ink); }
+
+  html.landing .bg-white { background-color: var(--surface) !important; }
+  html.landing .text-dark { color: var(--ink) !important; }
+  html.landing .badge.bg-mint.text-dark,
+  html.landing .badge.bg-warning.text-dark { color: #042230 !important; }
+  html.landing .text-success { color: #0ffac8 !important; }
+  html.landing .text-deep,
+  html.landing .free-class-kicker,
+  html.landing .free-class-topic-number { color: #6fe3fa !important; }
+  html.landing .learn-num { -webkit-text-stroke-color: #4fd9f5; }
+
+  html.landing .card { --bs-card-bg: var(--surface); }
+  html.landing .star-divider path { fill: #071720; }
+
+  html.landing .btn-mint,
+  html.landing .btn-mint:hover { color: #042230; }
+  html.landing .btn-outline-secondary {
+    --bs-btn-color: #cfe4ec;
+    --bs-btn-border-color: #3d6070;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #1d4153;
+    --bs-btn-hover-border-color: #5b8091;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: #244d5f;
+    --bs-btn-active-border-color: #5b8091;
+    --bs-btn-disabled-color: #7f9aa8;
+    --bs-btn-disabled-border-color: #2a4a5a;
+  }
+
+  html.landing .form-select {
+    --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%238fb1bf' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  }
+
+  html.landing .free-class-panel {
+    background: linear-gradient(115deg, #0e2733 0%, #133240 52%, #0e2733 100%);
+    border-color: var(--line);
+    box-shadow: 0 14px 30px -22px rgba(0,0,0,.7);
+  }
+  html.landing .free-class-topic { background: rgba(255,255,255,.04); }
+
+  html.landing .mobile-bottom-nav { background: rgba(7,23,32,.96); border-top-color: var(--line); }
+  html.landing .mobile-bottom-nav .nav-link { color: var(--ink-soft); background: var(--tint); }
+
+  html.landing .reg-id-suggest,
+  html.landing .reg-id-suggest-item { background: var(--surface); }
+  html.landing .reg-id-suggest-name { color: var(--ink-soft); }
+
+  html.landing .cf-turnstile-err { color: #ff8a80; }
+
+  /* Radio buttons inside outline buttons: visible ring and dot in dark mode */
+  html.landing .form-check-input[type="radio"] {
+    --bs-form-check-bg: #0e2733;
+    background-color: #0e2733;
+    border-color: #7fa9bb;
+  }
+  html.landing .form-check-input[type="radio"]:checked {
+    background-color: #4fd9f5;
+    border-color: #4fd9f5;
+    --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23042230'/%3e%3c/svg%3e");
+  }
+  html.landing .form-check-input[type="radio"]:focus {
+    border-color: #4fd9f5;
+    box-shadow: 0 0 0 0.2rem rgba(79, 217, 245, .25);
+  }
+}
+
+/* Success overlay — WhatsApp / Messenger লিংক বাটন: ধূসর বর্গাকার ব্যাকগ্রাউন্ড, মাঝখানে লোগো ও লেখা */
+.success-group-link{flex:0 0 auto!important;background:#e6ebef!important;border:0!important;box-shadow:none!important;border-radius:12px!important;width:100px!important;min-height:100px!important;height:100px!important;aspect-ratio:1;padding:8px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#regGroupLinks,#admissionGroupLinks,#hadiyaGroupLinks{justify-content:center}
+.success-group-link .small{font-size:.75rem}
+.success-group-link .fs-4{font-size:1.5rem!important}
+.success-group-link.messenger{color:#0084ff!important}
+.success-group-link.whatsapp{color:#25d366!important}
+.success-group-link:active,.success-group-link:focus{background:#dbe2e8!important}
+@media (prefers-color-scheme:dark){
+  .success-group-link{background:rgba(255,255,255,.10)!important}
+  .success-group-link:active,.success-group-link:focus{background:rgba(255,255,255,.16)!important}
+}
+
+/* Success overlay — ছোট "ঠিক আছে" বাটন */
+.success-close-btn{width:auto;min-width:128px;padding:7px 26px;font-size:1.05rem;margin-left:auto;margin-right:auto}
+
+/* Success overlay — কপি বাটন: মিন্ট রঙের বর্ডার ও লেখা */
+.success-copy-id{background:transparent!important;border:1.5px solid var(--mint)!important;color:var(--mint)!important}
+.success-copy-id:hover,.success-copy-id:focus{background:rgba(15,250,200,.12)!important;color:var(--mint)!important}

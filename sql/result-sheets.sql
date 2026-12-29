@@ -6,44 +6,11 @@
 -- ভাগ ১৪: পরীক্ষার রেজাল্ট সিস্টেম
 -- ============================================================================
 
-create or replace function public.is_member(m_id uuid)
-returns boolean language sql security definer stable
-set search_path = public, pg_catalog
-as $$
-  select m_id is not null and exists(
-    select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id
-  );
-$$;
-
-create or replace function public.is_admin(m_id uuid)
-returns boolean language sql security definer stable
-set search_path = public, pg_catalog
-as $$
-  select m_id is not null and exists(
-    select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id and role = 'admin'
-  );
-$$;
-
-create or replace function public.is_staff(m_id uuid)
-returns boolean language sql security definer stable
-set search_path = public, pg_catalog
-as $$
-  select m_id is not null and exists(
-    select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id
-      and role in ('admin', 'ustaza')
-  );
-$$;
-
-grant execute on function public.is_member(uuid) to authenticated;
-grant execute on function public.is_admin(uuid)  to authenticated;
-grant execute on function public.is_staff(uuid)  to authenticated;
+-- হেল্পার ফাংশন is_member / is_admin / is_staff-এর একক সংজ্ঞা base
+-- sql/supabase-schema.sql-এ আছে; এই মাইগ্রেশন সেগুলোই ব্যবহার করে (আলাদা কপি নয়)।
 
 create table if not exists public.result_sheets (
   id            uuid primary key default gen_random_uuid(),
-  madrasa_id    uuid not null references public.madrasas(id) on delete cascade,
   name          text not null check (char_length(btrim(name)) between 1 and 120),
   slug          text not null check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
   start_date    date not null,
@@ -56,8 +23,11 @@ create table if not exists public.result_sheets (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   constraint result_sheets_date_check check (end_date >= start_date),
-  constraint result_sheets_madrasa_slug_key unique (madrasa_id, slug)
+  constraint result_sheets_slug_key unique (slug)
 );
+
+create unique index if not exists result_sheets_slug_key
+  on public.result_sheets (slug);
 
 alter table public.result_sheets
   add column if not exists snapshot jsonb,
@@ -95,8 +65,8 @@ alter table public.result_marks drop constraint if exists result_marks_oral_abse
 alter table public.result_marks
   add constraint result_marks_oral_absent_check check (not oral_absent or oral is null);
 
-create index if not exists result_sheets_madrasa_status_idx
-  on public.result_sheets (madrasa_id, status, end_date desc);
+create index if not exists result_sheets_status_idx
+  on public.result_sheets (status, end_date desc);
 create index if not exists result_sheet_students_student_idx
   on public.result_sheet_students (student_id);
 create index if not exists result_marks_entered_by_idx
@@ -107,32 +77,35 @@ alter table public.result_sheet_students enable row level security;
 alter table public.result_marks enable row level security;
 
 drop policy if exists "result sheets read" on public.result_sheets;
+-- খসড়া রেজাল্ট শিট ও নম্বর শুধু Admin/উস্তাজা/স্টাফ দেখবে; marketing
+-- সদস্যরা সরাসরি API দিয়ে খসড়া ফলাফল ও নম্বর পড়তে পারবে না।
+-- (প্রকাশিত ফলাফল পাবলিক পেজ snapshot RPC দিয়ে দেখায় — RLS-এ পরিবর্তন নেই।)
 create policy "result sheets read" on public.result_sheets
   for select to authenticated
-  using (public.is_member(madrasa_id));
+  using (public.is_staff());
 
 drop policy if exists "result sheets insert" on public.result_sheets;
 create policy "result sheets insert" on public.result_sheets
   for insert to authenticated
-  with check (public.is_admin(madrasa_id) and created_by = auth.uid());
+  with check (public.is_admin() and created_by = auth.uid());
 
 drop policy if exists "result sheets update" on public.result_sheets;
 create policy "result sheets update" on public.result_sheets
   for update to authenticated
-  using (public.is_admin(madrasa_id))
-  with check (public.is_admin(madrasa_id));
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "result sheets delete" on public.result_sheets;
 create policy "result sheets delete" on public.result_sheets
   for delete to authenticated
-  using (public.is_admin(madrasa_id));
+  using (public.is_admin());
 
 drop policy if exists "result sheet students read" on public.result_sheet_students;
 create policy "result sheet students read" on public.result_sheet_students
   for select to authenticated
   using (exists (
     select 1 from public.result_sheets s
-    where s.id = sheet_id and public.is_member(s.madrasa_id)
+    where s.id = sheet_id and public.is_staff()
   ));
 
 drop policy if exists "result sheet students admin insert" on public.result_sheet_students;
@@ -140,7 +113,7 @@ create policy "result sheet students admin insert" on public.result_sheet_studen
   for insert to authenticated
   with check (exists (
     select 1 from public.result_sheets s
-    where s.id = sheet_id and public.is_admin(s.madrasa_id)
+    where s.id = sheet_id and public.is_admin()
   ));
 
 drop policy if exists "result sheet students admin delete" on public.result_sheet_students;
@@ -148,7 +121,7 @@ create policy "result sheet students admin delete" on public.result_sheet_studen
   for delete to authenticated
   using (exists (
     select 1 from public.result_sheets s
-    where s.id = sheet_id and public.is_admin(s.madrasa_id)
+    where s.id = sheet_id and public.is_admin()
   ));
 
 drop policy if exists "result marks read" on public.result_marks;
@@ -156,7 +129,7 @@ create policy "result marks read" on public.result_marks
   for select to authenticated
   using (exists (
     select 1 from public.result_sheets s
-    where s.id = sheet_id and public.is_member(s.madrasa_id)
+    where s.id = sheet_id and public.is_staff()
   ));
 
 drop policy if exists "result marks staff upsert" on public.result_marks;
@@ -167,7 +140,7 @@ create policy "result marks staff upsert" on public.result_marks
     and exists (
       select 1 from public.result_sheets s
       where s.id = sheet_id and s.status = 'draft'
-        and public.is_staff(s.madrasa_id)
+        and public.is_staff()
     )
   );
 
@@ -178,7 +151,7 @@ create policy "result marks staff update" on public.result_marks
     exists (
       select 1 from public.result_sheets s
       where s.id = sheet_id and s.status = 'draft'
-        and public.is_staff(s.madrasa_id)
+        and public.is_staff()
     )
   )
   with check (
@@ -186,7 +159,7 @@ create policy "result marks staff update" on public.result_marks
     and exists (
       select 1 from public.result_sheets s
       where s.id = sheet_id and s.status = 'draft'
-        and public.is_staff(s.madrasa_id)
+        and public.is_staff()
     )
   );
 
@@ -196,7 +169,7 @@ create policy "result marks admin delete" on public.result_marks
   using (exists (
     select 1 from public.result_sheets s
     where s.id = sheet_id and s.status = 'draft'
-      and public.is_admin(s.madrasa_id)
+      and public.is_admin()
   ));
 
 drop function if exists public.upsert_result_mark(uuid, uuid, numeric, numeric);
@@ -229,7 +202,7 @@ begin
   select * into sh from public.result_sheets where id = p_sheet_id;
   if sh.id is null then raise exception 'রেজাল্ট শিট পাওয়া যায়নি'; end if;
   if sh.status <> 'draft' then raise exception 'প্রকাশিত শিটের নম্বর এখানে সরাসরি বদলানো যাবে না'; end if;
-  if not public.is_staff(sh.madrasa_id) then raise exception 'নম্বর এন্ট্রির অনুমতি নেই'; end if;
+  if not public.is_staff() then raise exception 'নম্বর এন্ট্রির অনুমতি নেই'; end if;
   if not p_save_oral and not p_save_behavior then
     raise exception 'আচরণ বা মৌখিক অন্তত একটি নম্বর দিতে হবে';
   end if;
@@ -240,7 +213,7 @@ begin
     select 1 from public.result_sheet_students rs
     where rs.sheet_id = p_sheet_id and rs.student_id = p_student_id
   ) then raise exception 'শিক্ষার্থী এই শিটের তালিকায় নেই'; end if;
-  select * into st from public.students where id = p_student_id and madrasa_id = sh.madrasa_id;
+  select * into st from public.students where id = p_student_id;
   if st.id is null then raise exception 'শিক্ষার্থী পাওয়া যায়নি'; end if;
 
   select * into existing
@@ -258,11 +231,11 @@ begin
 
   select count(*)::integer into attendance_total
   from public.sessions s
-  where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
+  where s.batch_id = st.batch_id
     and s.session_date between sh.start_date and sh.end_date;
   select count(*)::integer into reading_total
   from public.sessions s
-  where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
+  where s.batch_id = st.batch_id
     and s.session_date between sh.start_date and sh.end_date
     and exists (
       select 1
@@ -330,11 +303,11 @@ begin
   if new.oral is not null then
     select count(*)::integer into session_total
     from public.sessions s
-    where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
+    where s.batch_id = st.batch_id
       and s.session_date between sh.start_date and sh.end_date;
     select count(*)::integer into reading_total
     from public.sessions s
-    where s.madrasa_id = sh.madrasa_id and s.batch_id = st.batch_id
+    where s.batch_id = st.batch_id
       and s.session_date between sh.start_date and sh.end_date
       and exists (
         select 1
@@ -368,7 +341,7 @@ declare
 begin
   select * into sh from public.result_sheets where id = p_sheet_id;
   if sh.id is null then raise exception 'রেজাল্ট শিট পাওয়া যায়নি'; end if;
-  if not public.is_staff(sh.madrasa_id) then raise exception 'রেজাল্ট শিট আপডেট করার অনুমতি নেই'; end if;
+  if not public.is_staff() then raise exception 'রেজাল্ট শিট আপডেট করার অনুমতি নেই'; end if;
 
   -- পুরনো শিটে batch_ids খালি থাকলে বর্তমান শিক্ষার্থীদের ব্যাচ থেকে সেট হয়
   if sh.batch_ids is null or coalesce(array_length(sh.batch_ids, 1), 0) = 0 then
@@ -387,8 +360,7 @@ begin
   insert into public.result_sheet_students (sheet_id, student_id)
   select sh.id, s.id
   from public.students s
-  where s.madrasa_id = sh.madrasa_id
-    and s.is_active
+  where s.is_active
     and s.batch_id = any(sh.batch_ids)
   on conflict (sheet_id, student_id) do nothing;
 
@@ -409,7 +381,7 @@ declare sh public.result_sheets;
 begin
   select * into sh from public.result_sheets where id = p_sheet_id;
   if sh.id is null then raise exception 'রেজাল্ট শিট পাওয়া যায়নি'; end if;
-  if not public.is_admin(sh.madrasa_id) then raise exception 'শুধু admin প্রকাশ করতে পারবেন'; end if;
+  if not public.is_admin() then raise exception 'শুধু admin প্রকাশ করতে পারবেন'; end if;
   if p_snapshot is null or jsonb_typeof(p_snapshot) <> 'array' then raise exception 'সঠিক ফলাফল স্ন্যাপশট দেয়া হয়নি'; end if;
   update public.result_sheets
     set status = 'published', snapshot = p_snapshot, published_at = clock_timestamp(), updated_at = clock_timestamp()
@@ -428,7 +400,7 @@ declare sh public.result_sheets;
 begin
   select * into sh from public.result_sheets where id = p_sheet_id;
   if sh.id is null then raise exception 'রেজাল্ট শিট পাওয়া যায়নি'; end if;
-  if not public.is_admin(sh.madrasa_id) then raise exception 'শুধু admin প্রকাশ বন্ধ করতে পারবেন'; end if;
+  if not public.is_admin() then raise exception 'শুধু admin প্রকাশ বন্ধ করতে পারবেন'; end if;
   update public.result_sheets
     set status = 'draft', published_at = null, updated_at = clock_timestamp()
     where id = p_sheet_id
@@ -438,7 +410,7 @@ end $$;
 
 grant execute on function public.unpublish_result_sheet(uuid) to authenticated;
 
-create or replace function public.list_published_result_sheets(p_madrasa_id uuid default null)
+create or replace function public.list_published_result_sheets()
 returns table(id uuid, name text, slug text, start_date date, end_date date, published_at timestamptz)
 language sql stable security definer
 set search_path = public, pg_catalog
@@ -446,11 +418,10 @@ as $$
   select s.id, s.name, s.slug, s.start_date, s.end_date, s.published_at
   from public.result_sheets s
   where s.status = 'published'
-    and (p_madrasa_id is null or s.madrasa_id = p_madrasa_id)
   order by s.published_at desc nulls last, s.name;
 $$;
 
-grant execute on function public.list_published_result_sheets(uuid) to anon, authenticated;
+grant execute on function public.list_published_result_sheets() to anon, authenticated;
 
 create or replace function public.get_published_result(p_slug text)
 returns jsonb language sql stable security definer

@@ -11,7 +11,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var ustazaBtn = h('button', { type:'button', class:'picker-btn', 'aria-haspopup':'dialog', onclick: openUstazaPicker }, ustazaLabel);
     var STUDENT_DD_MAX = 20;
     var studentTyping = false;
-    var studentIn = h('input', { type:'search', class:'text-input', placeholder:'আগে ব্যাচ বেছে নিন', autocomplete:'off', enterkeyhint:'search' });
+    var studentIn = searchInput({
+      placeholder:'আগে ব্যাচ বেছে নিন', autocomplete:'off', enterKeyHint:'search',
+      onInput: function () { studentTyping = true; renderStudentDrop(); }
+    });
     var studentDrop = h('div', { class:'student-dd', role:'listbox' });
     var studentFind = h('div', { class:'student-find' }, studentIn, studentDrop);
     var batchSel = batchSelect(R.batchId, function (v) {
@@ -27,41 +30,16 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
       renderBody();
     }, true);
-    function parseRangeTxt(txt) {
-      var t = enDigits(String(txt || '')).split(/\D+/).filter(Boolean);
-      if (t.length === 1 && t[0].length === 8) t = [t[0].slice(0,2), t[0].slice(2,4), t[0].slice(4)];
-      else if (t.length === 1 && t[0].length === 6) t = [t[0].slice(0,2), t[0].slice(2,4), '20' + t[0].slice(4)];
-      if (t.length !== 3) return null;
-      var dd = +t[0], mm = +t[1], yy = +t[2];
-      if (yy < 100) yy += 2000;
-      if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || yy < 2000 || yy > 2100) return null;
-      var s = yy + '-' + pad(mm) + '-' + pad(dd);
-      var d = parseYmd(s);
-      if (d.getDate() !== dd || d.getMonth() !== (mm - 1)) return null;
-      if (s > S.today) return null;
-      return s;
-    }
-
+    /* তারিখের রেঞ্জ ফিল্ড — রিইউজেবল ডেটপিকার (main.js-এর dateField);
+       টাইপ করা টেক্সটও চলে (parseDateText), max দিয়ে ভবিষ্যতের তারিখ আটকায় */
     function rangeField(getYmd, onApply) {
-      var inp = h('input', { type:'text', class:'text-input date-input range-in', inputmode:'numeric', autocomplete:'off', enterkeyhint:'go', placeholder:'DD/MM/YYYY' });
-      var pick = h('input', { type:'date', class:'sr-date', max: S.today, 'aria-label':'তারিখ বাছুন' });
-      function paint() {
-        inp.value = fmtDate(getYmd());
-        pick.value = getYmd();
-      }
-      inp.addEventListener('focus', function () { inp.value = fmtDate(getYmd()); });
-      inp.addEventListener('blur', function () {
-        var v = parseRangeTxt(inp.value);
-        if (v && v !== getYmd()) onApply(v);
-        paint();
+      var field = dateField({
+        value: getYmd(), max: S.today, allowClear:false, ariaLabel:'তারিখ বাছুন',
+        onChange: function (v) { if (v && v !== getYmd()) onApply(v); }
       });
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
-      pick.addEventListener('change', function () {
-        if (pick.value && pick.value !== getYmd()) onApply(pick.value);
-        paint();
-      });
+      function paint() { field.set(getYmd()); }
       paint();
-      return { el: h('div', { class:'range-wrap' }, inp, pick, h('span', { class:'range-cal-icon', 'aria-hidden':'true' }, ico('calendar'))), paint: paint };
+      return { el: field.el, paint: paint };
     }
 
     function applyFromYmd(v) { R.from = v; if (R.from > R.to) R.to = R.from; sync(); refresh(); }
@@ -73,7 +51,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       { label:'আজ', from: function () { return S.today; } },
       { label:'7 দিন', from: function () { return addDays(S.today,-6); } },
       { label:'30 দিন', from: function () { return addDays(S.today,-29); } },
-      { label:'এই মাস', from: function () { return monthStart(S.today); } }
+      { label:'এই মাস', from: function () { return monthStart(S.today); } },
+      { label:'সব ডাটা', from: function () { return '2000-01-01'; } }
     ];
     function renderChips() {
       chipBox.textContent = '';
@@ -117,7 +96,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       R.studentId = '';
       R.from = addDays(S.today, -29);
       R.to = S.today;
-      batchSel.querySelector('select').value = '';
+      if (batchSel.searchSelect) batchSel.searchSelect.setValue('');
       sync();
       refresh();
     }
@@ -156,17 +135,29 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       S.sessions.forEach(function (s) {
         sessUstazaNameList(s).forEach(function (n) { names[n] = true; });
       });
-      S.members.forEach(function (m) { var n = cleanText(m.full_name || ''); if (n) names[n] = true; });
+      /* মার্কেটিং লিডার/মেম্বার ও স্টাফ উস্তাজা নন — উস্তাজার তালিকায় দেখানো হবে না */
+      S.members.forEach(function (m) {
+        if (m.role === MARKETING_LEADER_ROLE || m.role === MARKETING_MEMBER_ROLE || m.role === 'staff') return;
+        var n = cleanText(m.full_name || ''); if (n) names[n] = true;
+      });
       R.ustazas.forEach(function (n) { names[n] = true; });
       var list = Object.keys(names).sort();
 
-      var searchIn = h('input', { type:'search', class:'text-input picker-search', placeholder:'উস্তাজার নাম দিয়ে খুঁজুন', autocomplete:'off' });
-      var clearBtn = h('button', { type:'button', class:'pick-row clear', onclick: function () {
-        R.ustazas = [];
-        sync();
-        renderBody();
-        renderRows();
-      } }, h('span', { class:'pick-row-name', text:'সব উস্তাজা (ফিল্টার সরান)' }));
+      var searchIn = searchInput({
+        className:'picker-search', placeholder:'উস্তাজার নাম দিয়ে খুঁজুন',
+        autocomplete:'off', onInput: renderRows
+      });
+      var clearBtn = h('button', { type:'button', class:'picker-clear-btn', title:'ফিল্টার সরান', 'aria-label':'উস্তাজার ফিল্টার সরান',
+        onclick: function () {
+          R.ustazas = [];
+          sync();
+          renderBody();
+          renderRows();
+          paintClear();
+        } }, ico('filterOff'));
+      function paintClear() {
+        clearBtn.classList.toggle('set', R.ustazas.length > 0);
+      }
       var listBox = h('div', { class:'picker-list' });
 
       function makeRow(n) {
@@ -182,6 +173,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         row.addEventListener('click', function () {
           toggleUstaza(n);
           paint();
+          paintClear();
         });
         paint();
         return row;
@@ -190,11 +182,21 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var q = searchIn.value.toLowerCase().trim();
         var shown = q ? list.filter(function (n) { return n.toLowerCase().indexOf(q) !== -1; }) : list;
         listBox.textContent = '';
-        if (!shown.length) { listBox.appendChild(h('div', { class:'muted-box', text:'কেউ পাওয়া যায়নি।' })); return; }
+        if (!shown.length) { listBox.appendChild(emptyState('কেউ পাওয়া যায়নি।', { muted:true })); return; }
         shown.forEach(function (n) { listBox.appendChild(makeRow(n)); });
       }
-      searchIn.addEventListener('input', renderRows);
-      openSheet('উস্তাজা নির্বাচন', h('div', {}, searchIn, clearBtn, listBox));
+      var closeBtn = h('button', { type:'button', class:'btn small', text:'বন্ধ করুন' });
+      var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+        h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'×', onclick: function () { modal.close(); } }),
+        h('h3', { text:'উস্তাজা নির্বাচন' }),
+        h('div', { class:'registration-modal-form' },
+          h('div', { class:'registration-modal-body' },
+            h('div', { class:'picker-search-row' }, searchIn, clearBtn),
+            listBox),
+          h('div', { class:'modal-actions' }, closeBtn)));
+      var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+      closeBtn.onclick = modal.close;
+      paintClear();
       renderRows();
     }
 
@@ -213,7 +215,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       if (!R.batchId) { closeStudentDrop(); return; }
       var all = studentsOf(R.batchId, true);
       if (!all.length) {
-        studentDrop.appendChild(h('div', { class:'muted-box dd-pad', text:'এই ব্যাচে কোনো স্টুডেন্ট নেই।' }));
+        studentDrop.appendChild(emptyState('এই ব্যাচে কোনো স্টুডেন্ট নেই।', { muted:true, className:'dd-pad' }));
         studentDrop.classList.add('open');
         return;
       }
@@ -228,7 +230,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('span', { class:'pick-row-name', text:'সব স্টুডেন্ট (ফিল্টার সরান)' })));
       }
       if (!shown.length) {
-        studentDrop.appendChild(h('div', { class:'muted-box dd-pad', text:'কেউ পাওয়া যায়নি।' }));
+        studentDrop.appendChild(emptyState('কেউ পাওয়া যায়নি।', { muted:true, className:'dd-pad' }));
         studentDrop.classList.add('open');
         return;
       }
@@ -247,7 +249,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       studentDrop.classList.add('open');
     }
 
-    studentIn.addEventListener('input', function () { studentTyping = true; renderStudentDrop(); });
     studentIn.addEventListener('focus', function () { renderStudentDrop(); });
     studentIn.addEventListener('blur', function () {
       setTimeout(function () {
@@ -274,7 +275,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       body.textContent = '';
       var list = filtered();
       if (!list.length) {
-        body.appendChild(h('div', { class:'muted-box', text:'এই ফিল্টারে কিছু পাওয়া যায়নি।' }));
+        body.appendChild(emptyState('এই ফিল্টারে কিছু পাওয়া যায়নি।', { muted:true }));
         return;
       }
       var p = 0, a = 0;
@@ -346,6 +347,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       body.textContent = '';
       body.appendChild(loader());
       try {
+        /* ৬০ দিনের বেশি পুরনো রিপোর্ট পরিষ্কার (pg_cron না থাকলেও নিশ্চিত) */
+        try { await sb.rpc('purge_old_sessions', { p_days: 60 }); } catch (e) {}
         await loadSessions(R.from, R.to);
         if (R.batchId) await loadStudentsForBatch(R.batchId);
       }
@@ -365,25 +368,41 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   }
 
   function openReportSheet(sess) {
-    openSheet(batchName(sess.batch_id), loader('স্টুডেন্ট লোড হচ্ছে…'));
+    var titleEl = h('h3', { text: batchName(sess.batch_id) });
+    var bodyEl = h('div', { class:'registration-modal-body' }, loader('স্টুডেন্ট লোড হচ্ছে…'));
+    var actionsEl = h('div', { class:'modal-actions' });
+    var closeBtn = h('button', { type:'button', class:'btn small', 'aria-label':'বন্ধ করুন' },
+      ico('x'), h('span', { class:'btn-label', text:'বন্ধ করুন' }));
+    actionsEl.appendChild(closeBtn);
+    var card = h('div', { class:'modal-card registration-modal report-modal', role:'dialog', 'aria-modal':'true' },
+      h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'×', onclick: function () { modal.close(); } }),
+      titleEl,
+      h('div', { class:'registration-modal-form' }, bodyEl, actionsEl));
+    var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+    closeBtn.onclick = modal.close;
     loadStudentsForBatch(sess.batch_id).then(function () {
-      renderReportSheet(sess);
+      if (!modal.host.classList.contains('open')) return;
+      renderReportSheet(sess, { titleEl: titleEl, bodyEl: bodyEl, actionsEl: actionsEl, closeBtn: closeBtn, modal: modal });
     }).catch(function (e) {
-      openSheet(batchName(sess.batch_id), errorBox(e, function () { openReportSheet(sess); }));
+      if (!modal.host.classList.contains('open')) return;
+      bodyEl.textContent = '';
+      bodyEl.appendChild(errorBox(e, function () { modal.close(); openReportSheet(sess); }));
     });
   }
 
-  function renderReportSheet(sess) {
+  function renderReportSheet(sess, ui) {
     var present = (sess.present_ids||[]).map(function (id) { return S.stuMap[id]; }).filter(Boolean).sort(byRoll);
     var absent = (sess.absent_ids||[]).map(function (id) { return S.stuMap[id]; }).filter(Boolean).sort(byRoll);
     var bName = batchName(sess.batch_id);
     var marks = sess.marks && typeof sess.marks === 'object' ? sess.marks : {};
     var paraList = (sess.para_marks && typeof sess.para_marks === 'object') ? sess.para_marks : {};
-    var hasDetailedMarks = Object.keys(marks).length > 0;
-    var myPresent = present.filter(function (s) {
-      return hasDetailedMarks ? marks[s.id] && marks[s.id].by === S.user.id : sess.created_by === S.user.id;
-    });
     var canDelete = isAdmin() || sess.created_by === S.user.id;
+    /* কপি — রিপোর্টের সব উপস্থিত স্টুডেন্টের তালিকা কপি হয় (শুধু নিজের টিক নয়)।
+       অনুমতি: admin যেকোনো রিপোর্ট; যে উস্তাজা রিপোর্টটি জমা দিয়েছেন তিনি নিজের রিপোর্ট;
+       ব্যাচ প্রধান (প্রধান উস্তাজা) নিজের তত্ত্বাবধানের ব্যাচের যেকোনো রিপোর্ট। */
+    var submittedByMe = sess.created_by === S.user.id
+      || Object.keys(marks).some(function (k) { return marks[k] && marks[k].by === S.user.id; });
+    var canCopy = isAdmin() || submittedByMe || isPrimaryUstaza(sess.batch_id);
 
     var node = h('div', {},
       h('p', { class:'sheet-sub', text: bnDigits(fmtDate(sess.session_date)) + ' ' + weekdayOf(sess.session_date) + '   উস্তাজা: ' + (sessionUstazaNames(sess)||'—') }),
@@ -402,7 +421,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
       node.appendChild(ol);
     } else {
-      node.appendChild(h('div', { class:'muted-box', text:'কেউ উপস্থিত ছিল না।' }));
+      node.appendChild(emptyState('কেউ উপস্থিত ছিল না।', { muted:true }));
     }
 
     node.appendChild(h('div', { class:'group-title red', text:'অনুপস্থিত' }));
@@ -411,44 +430,49 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       absent.forEach(function (s) { ol2.appendChild(h('li', {}, s.name, h('span', { class:'r', text:'রোল ' + bnDigits(s.roll) }))); });
       node.appendChild(ol2);
     } else {
-      node.appendChild(h('div', { class:'muted-box', text:'কেউ অনুপস্থিত ছিল না।' }));
+      node.appendChild(emptyState('কেউ অনুপস্থিত ছিল না।', { muted:true }));
     }
 
-    node.appendChild(h('div', { class:'btn-row' },
-      h('button', { type:'button', class:'btn', disabled: !myPresent.length, onclick: function () {
-        var names = myPresent.map(function (s) {
-          var pv = cleanText(paraList[s.id]);
-          return pv ? s.name + ' (পড়া: ' + pv + ')' : s.name;
-        });
-        var markNames = myPresent.map(function (s) { return marks[s.id] && marks[s.id].name; });
-        var ustaza = names.length ? displayUstazaName(markNames.filter(Boolean)[0]) || currentUstazaName() : '';
-        copyText(buildCopyText(sess.session_date, ustaza, bName, names));
-      } }, ico('copy'), 'কপি করুন'),
-      h('button', { type:'button', class:'btn action-edit', onclick: function () {
-        S.att.batchId = sess.batch_id;
-        S.att.date = sess.session_date;
-        closeSheet();
-        go('attendance');
-      } }, ico('edit'), 'আমার টিক দিন')));
+    if (!canCopy) {
+      node.appendChild(h('p', { class:'hint', style:'margin-top:10px;text-align:center', text:'কপি করা যায় শুধু নিজের জমা দেওয়া রিপোর্ট বা নিজের তত্ত্বাবধানের ব্যাচের রিপোর্ট।' }));
+    }
+    if (!canDelete) {
+      node.appendChild(h('p', { class:'hint', style:'margin-top:10px;text-align:center', text:'রিপোর্ট মুছতে admin-এর অনুমতি লাগবে।' }));
+    }
 
+    ui.bodyEl.textContent = '';
+    ui.bodyEl.appendChild(node);
+
+    ui.actionsEl.textContent = '';
+    ui.actionsEl.appendChild(h('button', { type:'button', class:'btn small', 'aria-label':'কপি করুন', disabled: !present.length || !canCopy, onclick: function () {
+      var names = present.map(function (s) {
+        var pv = cleanText(paraList[s.id]);
+        return pv ? s.name + ' (পড়া: ' + pv + ')' : s.name;
+      });
+      var ustaza = displayUstazaName(sessionUstazaNames(sess)) || currentUstazaName();
+      copyText(buildCopyText(sess.session_date, ustaza, bName, names));
+    } }, ico('copy'), h('span', { class:'btn-label', text:'কপি করুন' })));
+    ui.actionsEl.appendChild(h('button', { type:'button', class:'btn small action-edit', 'aria-label':'আমার টিক দিন', onclick: function () {
+      S.att.batchId = sess.batch_id;
+      S.att.date = sess.session_date;
+      ui.modal.close();
+      go('attendance');
+    } }, ico('edit'), h('span', { class:'btn-label', text:'আমার টিক দিন' })));
     if (canDelete) {
-      node.appendChild(h('button', { type:'button', class:'btn action-delete block', style:'margin-top:10px', onclick: function () {
+      ui.actionsEl.appendChild(h('button', { type:'button', class:'btn small action-delete', 'aria-label':'পুরো রিপোর্ট মুছুন', onclick: function () {
+        ui.modal.close();
         confirmBox('এই রিপোর্টটি সম্পূর্ণ মুছে ফেলবেন? সব উস্তাজার টিক ও লিংক-হাজিরার জমাও মুছে যাবে — স্টুডেন্টরা আবার হাজিরা দিতে পারবে।', 'হ্যাঁ, মুছুন', async function () {
           try {
             var r = await sb.from('sessions').delete().eq('id', sess.id);
             if (r.error) throw r.error;
             S.sessions = S.sessions.filter(function (x) { return x.id !== sess.id; });
-            closeSheet();
             toast('রিপোর্ট মুছে ফেলা হয়েছে');
             go();
           } catch (e) { toastError(e); }
         });
-      } }, ico('trash'), 'পুরো রিপোর্ট মুছুন'));
-    } else {
-      node.appendChild(h('p', { class:'hint', style:'margin-top:10px;text-align:center', text:'রিপোর্ট মুছতে admin-এর অনুমতি লাগবে।' }));
+      } }, ico('trash'), h('span', { class:'btn-label', text:'পুরো রিপোর্ট মুছুন' })));
     }
-
-    openSheet(bName, node);
+    ui.actionsEl.appendChild(ui.closeBtn);
   }
 
 window.AttendanceFeatureViews.reports = viewReports;

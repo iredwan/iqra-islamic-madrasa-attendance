@@ -9,7 +9,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
     var seq = 0;
     main.appendChild(band('Admin প্যানেল',
-      h('p', { style:'margin:0;color:var(--band-soft)', text:'মাদ্রাসা: ' + S.madrasa.name })));
+      h('p', { style:'margin:0;color:var(--band-soft)', text:'প্রতিষ্ঠান: ' + S.madrasa.name })));
     var body = h('div', { class:'content' });
     main.appendChild(body);
 
@@ -17,8 +17,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var my = ++seq;
       body.textContent = '';
       body.appendChild(loader());
-      try { await loadMembers(); }
-      catch (e) {
+      try {
+        await loadMembers();
+      } catch (e) {
         if (my !== seq) return;
         body.textContent = '';
         body.appendChild(errorBox(e, refresh));
@@ -30,102 +31,93 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     function render() {
-      // Invite code
+      // প্রতিষ্ঠানের নাম (একক প্রতিষ্ঠান — ইনভাইট কোড নেই)
       body.appendChild(h('section', { class:'card' },
         h('div', { class:'section' },
-          h('div', { class:'section-head' }, h('h2', { text:'ইনভাইট কোড' })),
-          h('div', { class:'invite-code' },
-            h('b', { text: S.madrasa.invite_code || '—' }),
-            h('button', { type:'button', onclick: function () { copyText(S.madrasa.invite_code || ''); } }, 'কপি')),
-          h('p', { class:'hint', text:'এই কোড নতুন উস্তাজাকে দিন।' }),
-          h('button', { type:'button', class:'btn ghost small', style:'margin-top:8px', onclick: rotateCode },
-            ico('refresh'), 'নতুন কোড তৈরি করুন')),
-        h('div', { class:'section' },
-          h('div', { class:'section-head' }, h('h2', { text:'মাদ্রাসার নাম' })),
-          h('button', { type:'button', class:'btn action-edit block', onclick: renameMadrasa }, ico('edit'), 'নাম পরিবর্তন করুন'))));
+          h('div', { class:'section-head' }, h('h2', { text:'প্রতিষ্ঠানের নাম' })),
+          h('p', { class:'hint', style:'margin:0', text:S.madrasa.name || '—' }),
+          h('button', { type:'button', class:'btn action-edit block', style:'margin-top:8px', onclick: renameMadrasa }, ico('edit'), 'নাম পরিবর্তন করুন'))));
 
-      // Members
-      var memCard = h('section', { class:'card' },
+
+      // টেবিল ২ — Admin তালিকা (স্টাফ-সংক্রান্ত সব কিছু আলাদা “স্টাফ” পেজে)
+      var adminMembers = S.members.filter(function (m) { return m.role === 'admin'; });
+      var adminCard = h('section', { class:'card' },
         h('div', { class:'section' },
           h('div', { class:'section-head' },
-            h('h2', {}, 'সদস্যগণ ', h('span', { class:'count', text: bnDigits(String(S.members.length)) }))),
-          h('p', { class:'hint', style:'margin:0', text:'Admin সব কাজ করতে পারে, উস্তাজা সীমিত কাজ করতে পারে, আর মার্কেটিং লিডার শুধু স্টুডেন্ট তালিকা দেখতে পারে।' })));
-      var memList = h('div', { class:'section' });
-      S.members.forEach(function (m) {
+            h('h2', {}, 'Admin ', h('span', { class:'count', text: bnDigits(String(adminMembers.length)) })),
+            h('button', { type:'button', class:'btn ghost small', title:'নতুন Admin যোগ করুন',
+              onclick: function () { openAddAdminForm(); } }, ico('plus'), ' নতুন Admin')),
+          h('p', { class:'hint', style:'margin:0', text:'Admin তালিকা। স্টাফদের তথ্য, অনুমোদন ও সম্পাদনা এখন “স্টাফ” পেজে করা যায়।' })));
+      var adminList = h('div', { class:'section' });
+      if (!adminMembers.length) {
+        adminList.appendChild(h('p', { class:'hint', style:'margin:0', text:'কোনো Admin নেই।' }));
+      }
+      adminMembers.forEach(function (m) {
         var isMe = m.user_id === S.user.id;
-        var badge = h('span', { class:'badge ' + (m.role === 'admin' ? 'admin' : 'gray'), text: roleLabel(m.role) });
+        var badge = h('span', { class:'badge admin', text: roleLabel(m.role) });
         var actions = [];
         actions.push(h('button', { type:'button', class:'btn action-edit small', title:'নাম সম্পাদনা',
           onclick: function () { editMemberName(m); } }, ico('edit')));
         if (!isMe) {
-          if (m.role === 'admin') {
-            actions.push(h('button', { type:'button', class:'btn ghost small', title:'উস্তাজা বানান',
-              onclick: function () { changeRole(m.user_id, 'ustaza'); } }, ico('key')));
-          } else {
-            actions.push(h('button', { type:'button', class:'btn ghost small', title:'Admin বানান',
-              onclick: function () { changeRole(m.user_id, 'admin'); } }, ico('shield')));
-            actions.push(h('button', { type:'button', class:'btn ghost small',
-              title: m.role === MARKETING_LEADER_ROLE ? 'উস্তাজা বানান' : 'মার্কেটিং লিডার বানান',
-              onclick: function () {
-                changeRole(m.user_id, m.role === MARKETING_LEADER_ROLE ? 'ustaza' : MARKETING_LEADER_ROLE);
-              } }, ico(m.role === MARKETING_LEADER_ROLE ? 'key' : 'users')));
-          }
           actions.push(h('button', { type:'button', class:'btn action-delete small', title:'সদস্য সরান',
             onclick: function () { removeMember(m.user_id, m.full_name || roleLabel(m.role)); } }, ico('trash')));
         }
-        memList.appendChild(h('div', { class:'member' },
+        adminList.appendChild(h('div', { class:'member' },
           h('div', { class:'member-main' },
             h('b', { text: (m.full_name || roleLabel(m.role)) + (isMe ? ' (আপনি)' : '') }),
             h('small', { text:'যোগদান: ' + bnDigits(fmtTime(m.joined_at)) })),
           h('div', { style:'display:flex;gap:6px;align-items:center' },
             badge, h('div', { style:'display:flex;gap:4px' }, actions))));
       });
-      memCard.appendChild(memList);
-      body.appendChild(memCard);
-
-      // Batch primary ustaza
-      var batchCard = h('section', { class:'card' },
-        h('div', { class:'section' },
-          h('div', { class:'section-head' }, h('h2', { text:'ব্যাচের প্রধান উস্তাজা' })),
-          h('p', { class:'hint', style:'margin:0', text:'প্রতিটি ব্যাচে একজন দায়িত্বপ্রাপ্ত উস্তাজা নির্ধারণ করুন।' })));
-      var batchList = h('div', { class:'section' });
-      if (!S.batches.length) batchList.appendChild(h('div', { class:'muted-box', text:'কোনো ব্যাচ নেই।' }));
-      S.batches.forEach(function (b) {
-        var sel = h('select', { class:'sel' });
-        sel.appendChild(h('option', { value:'', text:'— কেউ নেই —' }));
-        S.members.filter(function (m) { return m.role !== MARKETING_LEADER_ROLE; }).forEach(function (m) {
-          sel.appendChild(h('option', {
-            value: m.user_id,
-            text: (m.full_name || roleLabel(m.role)) + ' (' + roleLabel(m.role) + ')'
-          }));
-        });
-        sel.value = b.primary_ustaza_id || '';
-        sel.addEventListener('change', async function () {
-          try {
-            var r = await sb.from('batches').update({ primary_ustaza_id: sel.value || null }).eq('id', b.id).select().single();
-            if (r.error) throw r.error;
-            batchById(b.id).primary_ustaza_id = r.data.primary_ustaza_id;
-            toast('সংরক্ষণ হয়েছে ✓');
-          } catch (e) { toastError(e); }
-        });
-        batchList.appendChild(h('div', { style:'margin-bottom:12px' },
-          h('label', { class:'field-label', text: b.name }),
-          h('div', { class:'select-wrap' }, sel)));
-      });
-      batchCard.appendChild(batchList);
-      body.appendChild(batchCard);
+      adminCard.appendChild(adminList);
+      body.appendChild(adminCard);
     }
 
-    async function rotateCode() {
-      confirmBox('নতুন ইনভাইট কোড তৈরি করলে পুরনো কোড আর কাজ করবে না। নিশ্চিত?', 'হ্যাঁ, নতুন কোড', async function () {
-        try {
-          var r = await sb.rpc('rotate_invite_code', { p_madrasa_id: S.madrasa.id });
-          if (r.error) throw r.error;
-          S.madrasa.invite_code = r.data;
-          toast('নতুন কোড তৈরি হয়েছে ✓');
-          go('admin');
-        } catch (e) { toastError(e); }
+    /* নতুন Admin — বিদ্যমান স্টাফ সদস্যকে Admin বানানো */
+    function openAddAdminForm() {
+      var candidates = S.members.filter(function (m) { return m.role === 'ustaza' || m.role === 'staff'; });
+      var feedback = formFeedback();
+      if (!candidates.length) {
+        var info = h('div', {},
+          feedback.el,
+          h('p', { class:'hint', style:'margin:0 0 12px', text:'Admin বানানোর জন্য কোনো স্টাফ সদস্য নেই। আগে কাউকে স্টাফ রেজিস্ট্রেশন ফর্মের মাধ্যমে যুক্ত করুন ও অনুমোদন করুন, তারপর এখানে থেকে Admin বানান।' }),
+          h('div', { style:'display:flex;justify-content:flex-end' },
+            h('button', { type:'button', class:'btn small', text:'বন্ধ করুন', onclick: closeSheet })));
+        openSheet('নতুন Admin যোগ করুন', info, { centered:true });
+        return;
+      }
+      var select = h('select', { class:'sel', 'aria-label':'স্টাফ সদস্য নির্বাচন' });
+      select.appendChild(h('option', { value:'', text:'— সদস্য নির্বাচন করুন —' }));
+      candidates.forEach(function (m) {
+        select.appendChild(h('option', { value:m.user_id, text:(m.full_name || 'স্টাফ') + ' · যোগদান: ' + bnDigits(fmtTime(m.joined_at)) }));
       });
+      var saveBtn = h('button', { type:'submit', class:'btn small', text:'Admin বানান' });
+      var saveState = buttonState(saveBtn);
+      var form = h('form', { autocomplete:'off', novalidate:'' },
+        feedback.el,
+        h('p', { class:'hint', style:'margin:0 0 12px', text:'নির্বাচিত স্টাফ সদস্যকে Admin ভূমিকায় উন্নীত করা হবে এবং সে Admin প্যানেলের সব ক্ষমতা পাবে।' }),
+        formField('স্টাফ সদস্য', select, { select:true }),
+        h('div', { style:'display:flex;gap:8px;justify-content:flex-end' },
+          h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন', onclick: closeSheet }),
+          saveBtn));
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.clear();
+        if (!select.value) return feedback.show('একজন সদস্য নির্বাচন করুন।', select);
+        saveState.busy('সংরক্ষণ হচ্ছে…');
+        try {
+          var r = await sb.from('memberships').update({ role:'admin' })
+            .eq('user_id', select.value).select().single();
+          if (r.error) throw r.error;
+          closeSheet();
+          toast('নতুন Admin তৈরি হয়েছে ✓');
+          refresh();
+        } catch (err) {
+          feedback.show(errText(err, 'Admin বানানো যায়নি'));
+          saveState.idle();
+        }
+      });
+      openSheet('নতুন Admin যোগ করুন', form, { centered:true });
     }
 
     function editMemberName(member) {
@@ -133,80 +125,67 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         class:'text-input', type:'text', maxlength:'60', autocomplete:'off',
         value: member.full_name || ''
       });
-      var errBox = h('p', { class:'form-error', hidden:'' });
+      var feedback = formFeedback();
       var saveBtn = h('button', { type:'submit', class:'btn block', text:'সংরক্ষণ' });
+      var saveState = buttonState(saveBtn);
       var form = h('form', { autocomplete:'off' },
-        errBox,
-        h('div', { class:'form-field' },
-          h('label', { class:'field-label', text:'উস্তাজার নাম' }), nameIn),
+        feedback.el,
+        formField('সদস্যের নাম', nameIn),
         saveBtn);
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         var name = cleanText(nameIn.value);
         if (!name) {
-          errBox.textContent = 'নাম লিখুন';
-          errBox.hidden = false;
-          nameIn.focus();
+          feedback.show('নাম লিখুন', nameIn);
           return;
         }
-        saveBtn.disabled = true;
+        saveState.busy();
         try {
           var r = await sb.from('memberships').update({ full_name: name })
-            .eq('user_id', member.user_id).eq('madrasa_id', S.madrasa.id).select().single();
+            .eq('user_id', member.user_id).select().single();
           if (r.error) throw r.error;
           member.full_name = r.data.full_name;
           closeSheet();
-          toast('উস্তাজার নাম পরিবর্তন হয়েছে ✓');
+          toast('নাম পরিবর্তন হয়েছে ✓');
           go('admin');
         } catch (e) {
           toastError(e);
-          saveBtn.disabled = false;
+          saveState.idle();
         }
       });
-      openSheet('উস্তাজার নাম সম্পাদনা', form);
+      openSheet('নাম সম্পাদনা', form);
     }
 
     async function renameMadrasa() {
       var nameIn = h('input', { class:'text-input', type:'text', maxlength:'60', value: S.madrasa.name });
-      var errBox = h('p', { class:'form-error', hidden:'' });
+      var feedback = formFeedback();
       var saveBtn = h('button', { type:'submit', class:'btn block', text:'সংরক্ষণ' });
+      var saveState = buttonState(saveBtn);
       var form = h('form', {},
-        errBox,
-        h('div', { class:'form-field' }, h('label', { class:'field-label', text:'নতুন নাম' }), nameIn),
+        feedback.el,
+        formField('নতুন নাম', nameIn),
         saveBtn);
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         var name = cleanText(nameIn.value);
-        if (!name) { errBox.textContent = 'নাম লিখুন'; errBox.hidden = false; return; }
-        saveBtn.disabled = true;
+        if (!name) { feedback.show('নাম লিখুন'); return; }
+        saveState.busy();
         try {
-          var r = await sb.from('madrasas').update({ name: name }).eq('id', S.madrasa.id).select().single();
+          var r = await sb.from('institution').update({ name: name }).eq('id', 1).select().single();
           if (r.error) throw r.error;
           S.madrasa.name = r.data.name;
           closeSheet();
           toast('নাম বদলানো হয়েছে');
           go('admin');
-        } catch (err) { toastError(err); saveBtn.disabled = false; }
+        } catch (err) { toastError(err); saveState.idle(); }
       });
-      openSheet('মাদ্রাসার নাম পরিবর্তন', form);
-    }
-
-    async function changeRole(userId, role) {
-      try {
-        var r = await sb.from('memberships').update({ role: role })
-          .eq('user_id', userId).eq('madrasa_id', S.madrasa.id).select().single();
-        if (r.error) throw r.error;
-        var m = S.members.filter(function (x) { return x.user_id === userId; })[0];
-        if (m) m.role = role;
-        toast('রোল পরিবর্তন হয়েছে ✓');
-        refresh();
-      } catch (e) { toastError(e); }
+      openSheet('প্রতিষ্ঠানের নাম পরিবর্তন', form);
     }
 
     function removeMember(userId, name) {
-      confirmBox('"' + name + '" কে মাদ্রাসা থেকে সরিয়ে ফেলবেন?', 'হ্যাঁ, সরান', async function () {
+      confirmBox('"' + name + '" কে প্রতিষ্ঠান থেকে সরিয়ে ফেলবেন?', 'হ্যাঁ, সরান', async function () {
         try {
-          var r = await sb.from('memberships').delete().eq('user_id', userId).eq('madrasa_id', S.madrasa.id);
+          var r = await sb.from('memberships').delete().eq('user_id', userId);
           if (r.error) throw r.error;
           toast('সদস্য সরানো হয়েছে');
           refresh();

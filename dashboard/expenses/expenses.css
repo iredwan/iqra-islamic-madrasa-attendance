@@ -1,0 +1,75 @@
+/* হিসাব ও খরচ — ভর্তি ও মাসিক হাদিয়ার আয়ের বণ্টন, শতাংশ ও অন্যান্য খাতের খরচ */
+.exp-page .card{margin-bottom:12px}
+.exp-stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.exp-stat{flex:1 1 150px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+.exp-stat b{font-size:1.15rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.exp-stat span{font-size:.8rem;color:var(--ink-soft)}
+.exp-stat.brand b{color:var(--brand)}
+.exp-stat.ok b{color:var(--good)}
+.exp-stat.bad b{color:var(--bad)}
+.exp-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+
+.exp-breakdown{display:grid;gap:6px}
+.exp-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.exp-head-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.exp-head-main b{font-size:.92rem}
+.exp-head-main small{display:block;flex:1 0 100%;color:var(--ink-soft);font-size:.78rem}
+.exp-pct{display:inline-flex;align-items:center;padding:1px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.74rem;font-weight:700;white-space:nowrap}
+.exp-amount{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.exp-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.exp-table{width:100%;border-collapse:collapse;font-size:.84rem;min-width:760px}
+.exp-table th,.exp-table td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.exp-table th{color:var(--ink-soft);font-size:.78rem;font-weight:700}
+.exp-table th:first-child,.exp-table td:first-child{text-align:left;white-space:normal}
+.exp-table td{font-variant-numeric:tabular-nums}
+.exp-td-sub{display:block;margin-top:2px;color:var(--ink-soft);font-size:.74rem;font-weight:400}
+
+.exp-spend-list{display:grid;gap:6px;margin-top:8px}
+.exp-spend-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.exp-spend-info{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;flex:1 1 0}
+.exp-spend-line{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
+.exp-spend-info b{font-size:.95rem;flex:0 0 auto}
+.exp-spend-desc{font-size:.86rem;min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:12px}
+.exp-spend-info small{flex:1 0 100%}
+
+.exp-modal-sub{margin:6px 0 2px;font-size:.9rem}
+.exp-modal-hint{margin:2px 0 12px;color:var(--ink-soft);font-size:.82rem;line-height:1.5}
+.exp-modal-hint.over{color:var(--bad);font-weight:700}
+
+@media(max-width:440px){
+  .exp-stat{flex:1 1 100%}
+  .exp-head-row{flex-direction:column;gap:4px}
+  .exp-amount{align-self:flex-end}
+}
+
+/* হিসাব ও খরচ — ট্যাব (হিসাব / খরচ) */
+.exp-tabbar{display:flex;justify-content:center;align-items:stretch;gap:10px;margin-top:14px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
+.exp-tab{flex:1 1 0;max-width:220px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.exp-tab.on{background:var(--bg);color:var(--ink)}
+.exp-tab-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
+@media(max-width:440px){
+  .exp-tabbar{gap:6px}
+  .exp-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
+}
+
+/* হিসাব ও খরচ — মাস ও সার্চ ফিল্টার */
+.exp-list-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:14px 0 12px}
+.exp-month-filter{flex:0 1 220px;min-width:160px}
+.exp-month-filter .sel{min-height:46px}
+.exp-search-field{flex:1 1 260px;min-width:0}
+@media(max-width:560px){
+  .exp-month-filter{flex:1 1 100%}
+}
+
+.exp-accounts-month{margin:12px 0 14px}
+
+/* মোবাইলে খরচের সারি — লেখা পুরো প্রস্থ নিয়ে ellipsis, বাটনগুলো নিচে ডানে */
+@media(max-width:520px){
+  .exp-spend-row{flex-wrap:wrap}
+  .exp-spend-info{flex:1 1 100%}
+  .exp-spend-row > .stu-acts{flex:1 0 100%;justify-content:flex-end}
+}
+
+/* হিসাব ট্যাবে ব্যাচ নির্বাচন — ভর্তি হাদিয়ার বণ্টনের উপরে */
+.exp-accounts-batch{margin:12px 0 14px;max-width:320px}

@@ -32,23 +32,108 @@
 --         final naming ('ustaza') দিয়েই তৈরি হবে)
 -- ============================================================================
 
-create table if not exists public.madrasas (
-  id          uuid primary key default gen_random_uuid(),
-  name        text not null check (char_length(btrim(name)) between 1 and 60),
-  invite_code text unique not null
-              default upper(substr(md5(random()::text || clock_timestamp()::text), 1, 10)),
-  created_by  uuid not null references auth.users(id) on delete restrict,
-  created_at  timestamptz not null default now()
+-- একক প্রতিষ্ঠান: এক সারির institution টেবিল (id = 1) — প্রতিষ্ঠানের নাম এখানে থাকে।
+create table if not exists public.institution (
+  id         smallint primary key default 1 check (id = 1),
+  name       text not null check (char_length(btrim(name)) between 1 and 60),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists public.memberships (
-  user_id    uuid not null references auth.users(id) on delete cascade,
-  madrasa_id uuid not null references public.madrasas(id) on delete cascade,
-  role       text not null default 'ustaza' check (role in ('admin', 'ustaza', 'marketing-leader')),
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  role       text not null default 'ustaza'
+             check (role in ('admin', 'ustaza', 'marketing-leader', 'marketing-member')),
   full_name  text,
-  joined_at  timestamptz not null default now(),
-  primary key (user_id, madrasa_id)
+  joined_at  timestamptz not null default now()
 );
+
+
+-- ============================================================================
+-- একক প্রতিষ্ঠান মাইগ্রেশন (পুরনো multi-madrasa ডাটাবেসের জন্য, ডেটা অক্ষত রেখে):
+--   • পুরনো madrasas টেবিলের নাম institution-এ সরানো হয়
+--   • পুরনো মাদ্রাসা-ভিত্তিক ফাংশনগুলো বাদ দেওয়া হয়
+--   • সব টেবিল থেকে madrasa_id কলাম বাদ দেওয়া হয় (নির্ভরশীল index/policy-সহ)
+--   • madrasas টেবিল মুছে ফেলা হয়
+-- নতুন (খালি) ডাটাবেসে এই ব্লক নিজে থেকেই কিছু করে না।
+-- ============================================================================
+
+do $$
+declare
+  r record;
+  v_name text;
+begin
+  -- প্রতিষ্ঠানের নাম সংরক্ষণ
+  if to_regclass('public.madrasas') is not null then
+    select nullif(btrim(name), '') into v_name
+      from public.madrasas order by created_at asc, id asc limit 1;
+    if v_name is not null then
+      insert into public.institution (id, name)
+      values (1, v_name)
+      on conflict (id) do nothing;
+    end if;
+  end if;
+
+  -- পুরনো মাদ্রাসা-ভিত্তিক ফাংশন বাদ (নির্ভরশীল policy-সহ cascade)
+  for r in
+    select p.oid::regprocedure as sig
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and (
+         p.proargnames && array['p_madrasa_id', 'm_id']
+         or p.proname in (
+           'create_madrasa', 'join_madrasa_by_code', 'rotate_invite_code',
+           'check_ustaza_invite_code', 'check_marketing_invite_code',
+           '_ustaza_default_madrasa', '_marketing_default_madrasa',
+           'institution_id', 'institution_status',
+           'register_ustaza', 'register_marketing_member'
+         )
+       )
+  loop
+    execute 'drop function if exists ' || r.sig || ' cascade';
+  end loop;
+
+  -- এক ব্যবহারকারীর একাধিক সদস্যপদ থাকলে সবচেয়ে শক্তিশালী রোলটি রাখা
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'memberships' and column_name = 'madrasa_id'
+  ) then
+    delete from public.memberships m
+     using public.memberships x
+     where m.user_id = x.user_id
+       and m.ctid <> x.ctid
+       and (case m.role
+              when 'admin' then 5 when 'ustaza' then 4
+              when 'marketing-leader' then 3 when 'marketing-member' then 2 else 1 end)
+         < (case x.role
+              when 'admin' then 5 when 'ustaza' then 4
+              when 'marketing-leader' then 3 when 'marketing-member' then 2 else 1 end);
+    alter table public.memberships drop constraint if exists memberships_pkey;
+  end if;
+
+  -- সব টেবিল থেকে madrasa_id কলাম বাদ
+  for r in
+    select table_name from information_schema.columns
+     where table_schema = 'public' and column_name = 'madrasa_id'
+  loop
+    execute format('alter table public.%I drop column madrasa_id cascade', r.table_name);
+  end loop;
+
+  if to_regclass('public.madrasas') is not null then
+    drop table public.madrasas cascade;
+  end if;
+end $$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.memberships'::regclass and contype = 'p'
+  ) then
+    alter table public.memberships add primary key (user_id);
+  end if;
+end $$;
 
 
 -- ============================================================================
@@ -59,7 +144,6 @@ create table if not exists public.memberships (
 
 create table if not exists public.batches (
   id                uuid primary key default gen_random_uuid(),
-  madrasa_id        uuid references public.madrasas(id) on delete cascade,
   name              text not null check (char_length(btrim(name)) between 1 and 40),
   primary_ustaza_id uuid references auth.users(id) on delete set null,
   created_by        uuid references auth.users(id) on delete set null,
@@ -69,7 +153,6 @@ create table if not exists public.batches (
 create table if not exists public.students (
   id                uuid primary key default gen_random_uuid(),
   batch_id          uuid not null references public.batches(id) on delete cascade,
-  madrasa_id        uuid references public.madrasas(id) on delete cascade,
   name              text not null check (char_length(btrim(name)) between 1 and 80),
   roll              text not null check (char_length(btrim(roll)) between 1 and 12),
   phone             text not null check (char_length(btrim(phone)) between 10 and 20),
@@ -84,7 +167,6 @@ create table if not exists public.students (
 create table if not exists public.sessions (
   id           uuid primary key default gen_random_uuid(),
   batch_id     uuid not null references public.batches(id) on delete cascade,
-  madrasa_id   uuid references public.madrasas(id) on delete cascade,
   session_date date not null,
   ustaza_name  text not null default '',
   present_ids  uuid[] not null default '{}',
@@ -104,17 +186,14 @@ create table if not exists public.sessions (
 -- ============================================================================
 
 alter table public.batches
-  add column if not exists madrasa_id        uuid references public.madrasas(id) on delete cascade,
   add column if not exists primary_ustaza_id uuid references auth.users(id) on delete set null,
   add column if not exists created_by        uuid references auth.users(id) on delete set null;
 
 alter table public.students
-  add column if not exists madrasa_id        uuid references public.madrasas(id) on delete cascade,
   add column if not exists primary_ustaza_id uuid references auth.users(id) on delete set null,
   add column if not exists created_by        uuid references auth.users(id) on delete set null;
 
 alter table public.sessions
-  add column if not exists madrasa_id  uuid references public.madrasas(id) on delete cascade,
   add column if not exists marks       jsonb not null default '{}'::jsonb,
   add column if not exists para_marks  jsonb not null default '{}'::jsonb,
   add column if not exists created_by  uuid references auth.users(id) on delete set null;
@@ -143,8 +222,11 @@ alter table public.memberships drop constraint if exists memberships_role_check;
 
 update public.memberships set role = 'ustaza' where role = 'ustaz';
 
+-- সব বৈধ রোল এখানে একসাথে থাকে (marketing-member সহ) — যাতে base schema
+-- আগের marketing.sql চালানো ডাটাবেসেও নিরাপদে পুনরায় চালানো যায়।
 alter table public.memberships
-  add constraint memberships_role_check check (role in ('admin', 'ustaza', 'marketing-leader'));
+  add constraint memberships_role_check
+  check (role in ('admin', 'ustaza', 'marketing-leader', 'marketing-member'));
 
 alter table public.memberships alter column role set default 'ustaza';
 
@@ -238,23 +320,15 @@ alter table public.batches drop constraint if exists batches_name_key;
 drop index if exists sessions_ustaz_idx;
 
 create index if not exists memberships_user_idx    on public.memberships (user_id);
-create index if not exists memberships_madrasa_idx  on public.memberships (madrasa_id);
 
-create index if not exists batches_madrasa_idx      on public.batches (madrasa_id);
+create index if not exists batches_name_idx         on public.batches (name);
 
--- একই মাদ্রাসার ভেতরে ব্যাচ-নাম ইউনিক (গ্লোবাল না) — ভাগ ৫-এর সাথে সম্পর্কিত
-create unique index if not exists batches_madrasa_name_key
-  on public.batches (madrasa_id, name) where madrasa_id is not null;
-
-create index if not exists students_madrasa_idx     on public.students (madrasa_id);
 create index if not exists students_batch_idx       on public.students (batch_id);
 
 -- একই ব্যাচে চালু স্টুডেন্টদের রোল ইউনিক হবে
 create unique index if not exists students_batch_roll_active_key
   on public.students (batch_id, roll) where is_active;
 
-create index if not exists sessions_madrasa_idx        on public.sessions (madrasa_id);
-create index if not exists sessions_madrasa_date_idx   on public.sessions (madrasa_id, session_date desc);
 create index if not exists sessions_date_idx           on public.sessions (session_date desc);
 create index if not exists sessions_ustaza_idx         on public.sessions (ustaza_name);
 
@@ -264,63 +338,82 @@ create index if not exists sessions_ustaza_idx         on public.sessions (ustaz
 --         (security definer + stable, RLS পলিসির ভেতরে recursion এড়াতে)
 -- ============================================================================
 
-create or replace function public.is_member(m_id uuid)
+create or replace function public.is_member()
 returns boolean language sql security definer stable
 set search_path = public, pg_catalog
 as $$
-  select m_id is not null and exists(
+  select exists(
     select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id
+    where user_id = auth.uid()
   );
 $$;
 
-create or replace function public.is_admin(m_id uuid)
+create or replace function public.is_admin()
 returns boolean language sql security definer stable
 set search_path = public, pg_catalog
 as $$
-  select m_id is not null and exists(
+  select exists(
     select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id and role = 'admin'
+    where user_id = auth.uid() and role = 'admin'
   );
 $$;
 
-create or replace function public.is_staff(m_id uuid)
+create or replace function public.is_staff()
 returns boolean language sql security definer stable
 set search_path = public, pg_catalog
 as $$
-  select m_id is not null and exists(
+  select exists(
     select 1 from public.memberships
-    where user_id = auth.uid() and madrasa_id = m_id
-      and role in ('admin', 'ustaza')
+    where user_id = auth.uid() and role in ('admin', 'ustaza')
   );
 $$;
 
-grant execute on function public.is_member(uuid) to authenticated;
-grant execute on function public.is_admin(uuid)  to authenticated;
-grant execute on function public.is_staff(uuid)  to authenticated;
+grant execute on function public.is_member() to authenticated;
+grant execute on function public.is_admin()  to authenticated;
+grant execute on function public.is_staff()  to authenticated;
+
+-- অভিন্ন updated_at ট্রিগার ফাংশন — সব ফিচার-টেবিলের updated_at এই একটিমাত্র
+-- ফাংশন দিয়ে আপডেট হয় (প্রতিটি মাইগ্রেশন ফাইলে আলাদা কপি রাখা হয় না)।
+create or replace function public.set_updated_at()
+returns trigger language plpgsql
+set search_path = public, pg_catalog
+as $$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end $$;
 
 
 -- ============================================================================
--- ভাগ ৮: RPC — নিরাপদে মাদ্রাসা তৈরি/জয়েন/ইনভাইট-কোড রোটেট
---         (নতুন membership-এর role এখন থেকে 'ustaza')
+-- ভাগ ৮: RPC — একক প্রতিষ্ঠানের প্রাথমিক সেটআপ ও অবস্থা
 -- ============================================================================
 
-create or replace function public.create_madrasa(p_name text)
-returns uuid language plpgsql security definer
+-- প্রথমবারের সেটআপ: প্রতিষ্ঠানের নাম ঠিক করে কলকারীকে Admin বানায়।
+-- প্রতিষ্ঠান আগে থেকে থাকলে নতুন কেউ বানাতে পারে না — সদস্য হলে শুধু সফল ফেরত দেয়।
+create or replace function public.setup_institution(p_name text)
+returns boolean language plpgsql security definer
 set search_path = public, pg_catalog
 as $$
 declare
-  new_id  uuid;
   my_id   uuid := auth.uid();
   my_name text;
+  v_exists boolean;
 begin
   if my_id is null then
     raise exception 'লগইন করা আবশ্যক';
   end if;
 
+  select exists (select 1 from public.institution) into v_exists;
+  if v_exists then
+    if exists (select 1 from public.memberships where user_id = my_id) then
+      return true;
+    end if;
+    raise exception 'প্রতিষ্ঠান আগেই সেটআপ করা হয়েছে — অ্যাডমিনের সাথে যোগাযোগ করুন।';
+  end if;
+
   p_name := btrim(coalesce(p_name, ''));
   if length(p_name) = 0 then
-    raise exception 'মাদ্রাসার নাম দিন';
+    raise exception 'প্রতিষ্ঠানের নাম দিন';
   end if;
   if length(p_name) > 60 then
     raise exception 'নাম ৬০ অক্ষরের বেশি হতে পারবে না';
@@ -329,72 +422,30 @@ begin
   select coalesce(nullif(btrim(coalesce(raw_user_meta_data->>'full_name', '')), ''), email, 'Admin')
     into my_name from auth.users where id = my_id;
 
-  insert into public.madrasas (name, created_by)
-    values (p_name, my_id)
-    returning id into new_id;
+  insert into public.institution (id, name)
+    values (1, p_name)
+    on conflict (id) do update set name = excluded.name, updated_at = now();
 
-  insert into public.memberships (user_id, madrasa_id, role, full_name)
-    values (my_id, new_id, 'admin', my_name);
+  insert into public.memberships (user_id, role, full_name)
+    values (my_id, 'admin', my_name)
+    on conflict (user_id) do update set role = 'admin';
 
-  return new_id;
+  return true;
 end;
 $$;
 
-create or replace function public.join_madrasa_by_code(p_code text)
-returns uuid language plpgsql security definer
+create or replace function public.institution_status()
+returns jsonb language sql security definer stable
 set search_path = public, pg_catalog
 as $$
-declare
-  mid     uuid;
-  my_id   uuid := auth.uid();
-  my_name text;
-begin
-  if my_id is null then
-    raise exception 'লগইন করা আবশ্যক';
-  end if;
-
-  p_code := upper(btrim(coalesce(p_code, '')));
-  if length(p_code) = 0 then
-    raise exception 'ইনভাইট কোড দিন';
-  end if;
-
-  select id into mid from public.madrasas where invite_code = p_code limit 1;
-  if mid is null then
-    raise exception 'এই কোডে কোনো মাদ্রাসা পাওয়া যায়নি';
-  end if;
-
-  if exists (select 1 from public.memberships where user_id = my_id and madrasa_id = mid) then
-    return mid;
-  end if;
-
-  select coalesce(nullif(btrim(coalesce(raw_user_meta_data->>'full_name', '')), ''), email, 'উস্তাজা')
-    into my_name from auth.users where id = my_id;
-
-  insert into public.memberships (user_id, madrasa_id, role, full_name)
-    values (my_id, mid, 'ustaza', my_name);
-
-  return mid;
-end;
+  select jsonb_build_object(
+    'configured', exists (select 1 from public.institution),
+    'name', coalesce((select name from public.institution order by id limit 1), '')
+  );
 $$;
 
-create or replace function public.rotate_invite_code(p_madrasa_id uuid)
-returns text language plpgsql security definer
-set search_path = public, pg_catalog
-as $$
-declare new_code text;
-begin
-  if not public.is_admin(p_madrasa_id) then
-    raise exception 'শুধু admin কোড বদলাতে পারে';
-  end if;
-  new_code := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 10));
-  update public.madrasas set invite_code = new_code where id = p_madrasa_id;
-  return new_code;
-end;
-$$;
-
-grant execute on function public.create_madrasa(text)       to authenticated;
-grant execute on function public.join_madrasa_by_code(text) to authenticated;
-grant execute on function public.rotate_invite_code(uuid)    to authenticated;
+grant execute on function public.setup_institution(text) to authenticated;
+grant execute on function public.institution_status() to anon, authenticated;
 
 
 -- ============================================================================
@@ -408,9 +459,6 @@ as $$
 begin
   if old.created_by is not null and new.created_by is distinct from old.created_by then
     raise exception 'created_by পরিবর্তন করা যাবে না';
-  end if;
-  if old.madrasa_id is not null and new.madrasa_id is distinct from old.madrasa_id then
-    raise exception 'madrasa_id পরিবর্তন করা যাবে না';
   end if;
   return new;
 end;
@@ -448,7 +496,7 @@ begin
     return new;
   end if;
 
-  is_adm := public.is_admin(new.madrasa_id);
+  is_adm := public.is_admin();
 
   for key in select jsonb_object_keys(coalesce(old.marks, '{}'::jsonb)) loop
     old_by := nullif(old.marks->key->>'by', '')::uuid;
@@ -494,7 +542,7 @@ set search_path = public, pg_catalog
 as $$
 begin
   if old.is_active = true and new.is_active = false then
-    if not public.is_admin(new.madrasa_id) then
+    if not public.is_admin() then
       raise exception 'স্টুডেন্ট সরানোর অধিকার শুধু admin-এর';
     end if;
   end if;
@@ -518,7 +566,7 @@ create trigger students_softdelete_trg
 --  ডেটাই দেখতে/বদলাতে পারে।
 -- ============================================================================
 
-alter table public.madrasas    enable row level security;
+alter table public.institution   enable row level security;
 alter table public.memberships enable row level security;
 alter table public.batches     enable row level security;
 alter table public.students    enable row level security;
@@ -532,95 +580,90 @@ begin
   for r in
     select policyname, tablename from pg_policies
     where schemaname = 'public'
-      and tablename in ('madrasas', 'memberships', 'batches', 'students', 'sessions')
+      and tablename in ('institution', 'memberships', 'batches', 'students', 'sessions')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
 end $$;
 
--- ---- Madrasas ----
--- insert শুধু create_madrasa() RPC-এর মাধ্যমে হয় (security definer), তাই
--- এখানে ইচ্ছাকৃতভাবে কোনো insert policy নেই — সরাসরি insert ব্লক থাকবে।
-create policy "madrasas read" on public.madrasas
+-- ---- Institution (একক প্রতিষ্ঠান) ----
+-- insert শুধু setup_institution() RPC-এর মাধ্যমে হয় (security definer)।
+create policy "institution read" on public.institution
   for select to authenticated
-  using (public.is_member(id));
+  using (true);
 
-create policy "madrasas update" on public.madrasas
+create policy "institution update" on public.institution
   for update to authenticated
-  using (public.is_admin(id)) with check (public.is_admin(id));
-
-create policy "madrasas delete" on public.madrasas
-  for delete to authenticated
-  using (public.is_admin(id));
+  using (public.is_admin()) with check (public.is_admin());
 
 -- ---- Memberships ----
--- insert শুধু create_madrasa() / join_madrasa_by_code() RPC-এর মাধ্যমে হয়।
+-- insert শুধু setup_institution() ও রেজিস্ট্রেশন RPC-র মাধ্যমে হয়।
 create policy "memberships read" on public.memberships
   for select to authenticated
-  using (user_id = auth.uid() or public.is_staff(madrasa_id));
+  using (user_id = auth.uid() or public.is_staff());
 
 create policy "memberships update" on public.memberships
   for update to authenticated
-  using (public.is_admin(madrasa_id)) with check (public.is_admin(madrasa_id));
+  using (public.is_admin()) with check (public.is_admin());
 
 create policy "memberships delete" on public.memberships
   for delete to authenticated
-  using (public.is_admin(madrasa_id) or user_id = auth.uid());
+  using (public.is_admin() or user_id = auth.uid());
 
 -- ---- Batches ----
 create policy "batches read" on public.batches
   for select to authenticated
-  using (public.is_member(madrasa_id));
+  using (public.is_member());
 
 create policy "batches insert" on public.batches
   for insert to authenticated
-  with check (public.is_admin(madrasa_id) and created_by = auth.uid());
+  with check (public.is_admin() and created_by = auth.uid());
 
 create policy "batches update" on public.batches
   for update to authenticated
-  using (public.is_admin(madrasa_id))
-  with check (public.is_admin(madrasa_id));
+  using (public.is_admin())
+  with check (public.is_admin());
 
 create policy "batches delete" on public.batches
   for delete to authenticated
-  using (public.is_admin(madrasa_id));
+  using (public.is_admin());
 
 -- ---- Students ----
 create policy "students read" on public.students
   for select to authenticated
-  using (public.is_member(madrasa_id));
+  using (public.is_member());
 
 create policy "students insert" on public.students
   for insert to authenticated
-  with check (public.is_staff(madrasa_id) and created_by = auth.uid());
+  with check (public.is_staff() and created_by = auth.uid());
 
 create policy "students update" on public.students
   for update to authenticated
-  using (public.is_admin(madrasa_id))
-  with check (public.is_admin(madrasa_id));
+  using (public.is_admin())
+  with check (public.is_admin());
 
 create policy "students delete" on public.students
   for delete to authenticated
-  using (public.is_admin(madrasa_id));
+  using (public.is_admin());
 
 -- ---- Sessions ----
 -- (Plus.sql-এর sessions RLS repair এখানেই একীভূত করা হয়েছে)
 create policy "sessions read" on public.sessions
   for select to authenticated
-  using (public.is_staff(madrasa_id));
+  using (public.is_staff());
 
 create policy "sessions insert" on public.sessions
   for insert to authenticated
-  with check (public.is_staff(madrasa_id) and created_by = auth.uid());
+  with check (public.is_staff() and created_by = auth.uid());
 
 create policy "sessions update" on public.sessions
   for update to authenticated
-  using (public.is_staff(madrasa_id))
-  with check (public.is_staff(madrasa_id));
+  using (public.is_staff())
+  with check (public.is_staff());
 
 create policy "sessions delete" on public.sessions
   for delete to authenticated
-  using (public.is_staff(madrasa_id) and (created_by = auth.uid() or public.is_admin(madrasa_id)));
+  using (public.is_staff() and (created_by = auth.uid() or public.is_admin()));
 
 
 -- ============================================================================
@@ -629,94 +672,9 @@ create policy "sessions delete" on public.sessions
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete
-  on public.madrasas, public.memberships,
+  on public.institution, public.memberships,
      public.batches, public.students, public.sessions
   to authenticated;
-
-
--- ============================================================================
--- ভাগ ১৪: NOT NULL enforcement (শুধু ডেটা পরিষ্কার থাকলেই বসবে, নাহলে skip)
--- ============================================================================
-
-do $$
-begin
-  if not exists (select 1 from public.batches  where madrasa_id is null)
-     and not exists (select 1 from public.students where madrasa_id is null)
-     and not exists (select 1 from public.sessions where madrasa_id is null)
-  then
-    begin alter table public.batches  alter column madrasa_id set not null; exception when others then null; end;
-    begin alter table public.students alter column madrasa_id set not null; exception when others then null; end;
-    begin alter table public.sessions alter column madrasa_id set not null; exception when others then null; end;
-  end if;
-end $$;
-
-
--- ============================================================================
--- ভাগ ১৫: 🚨 পুরনো (madrasa_id ছাড়া) ডেটা migration — ঐচ্ছিক, ম্যানুয়াল
---
---  এই ব্লকটা fully guarded ও idempotent:
---   - যদি কোনো orphan row (madrasa_id = null) না থাকে, পুরো ব্লক নিজে থেকেই
---     skip হয়ে যাবে — বারবার চালালেও ডুপ্লিকেট মাদ্রাসা তৈরি হবে না।
---   - admin_id ভুল/না থাকলে পরিষ্কার error দেখাবে, cryptic FK violation না।
---
---  ব্যবহারবিধি:
---   ১) প্রথমে নিজের user id বের করুন:
---      select id, email, created_at from auth.users order by created_at;
---   ২) নিচে 'আপনার-admin-id' বদলে সেটা বসান, তারপর পুরো ব্লক চালান।
--- ============================================================================
-
-do $$
-declare
-  admin_id   uuid := 'ab86f30a-6003-44b3-966e-4d6ff699afef'; -- এখানে আসল admin uuid বসান
-  new_mid    uuid;
-  admin_name text;
-  has_orphan boolean;
-begin
-  has_orphan :=
-    exists (select 1 from public.batches  where madrasa_id is null)
-    or exists (select 1 from public.students where madrasa_id is null)
-    or exists (select 1 from public.sessions where madrasa_id is null);
-
-  if not has_orphan then
-    raise notice 'কোনো orphan (madrasa_id ছাড়া) ডেটা নেই — legacy migration স্কিপ করা হলো।';
-    return;
-  end if;
-
-  if not exists (select 1 from auth.users where id = admin_id) then
-    raise exception 'admin_id (%) দিয়ে কোনো ব্যবহারকারী পাওয়া যায়নি। '
-      'auth.users থেকে সঠিক UUID বসিয়ে আবার চালান।', admin_id;
-  end if;
-
-  select coalesce(nullif(btrim(coalesce(raw_user_meta_data->>'full_name', '')), ''), email, 'Admin')
-    into admin_name from auth.users where id = admin_id;
-
-  insert into public.madrasas (name, created_by)
-    values ('আমার মাদ্রাসা', admin_id)
-    returning id into new_mid;
-
-  insert into public.memberships (user_id, madrasa_id, role, full_name)
-    values (admin_id, new_mid, 'admin', admin_name);
-
-  insert into public.memberships (user_id, madrasa_id, role, full_name)
-  select u.id, new_mid, 'ustaza',
-         coalesce(nullif(btrim(coalesce(u.raw_user_meta_data->>'full_name', '')), ''), u.email, 'উস্তাজা')
-  from auth.users u where u.id <> admin_id
-  on conflict do nothing;
-
-  update public.batches  set madrasa_id = new_mid, created_by = coalesce(created_by, admin_id) where madrasa_id is null;
-  update public.students set madrasa_id = new_mid, created_by = coalesce(created_by, admin_id) where madrasa_id is null;
-  update public.sessions set madrasa_id = new_mid, created_by = coalesce(created_by, admin_id) where madrasa_id is null;
-
-  update public.sessions
-  set marks = coalesce(
-    (select jsonb_object_agg(pid::text,
-      jsonb_build_object('by', admin_id, 'name', coalesce(ustaza_name, 'উস্তাজা')))
-     from unnest(present_ids) as pid),
-    '{}'::jsonb)
-  where marks = '{}'::jsonb and array_length(present_ids, 1) > 0;
-
-  raise notice 'Legacy migration সম্পন্ন — নতুন madrasa_id: %', new_mid;
-end $$;
 
 
 -- ============================================================================
@@ -738,13 +696,11 @@ select
      where table_schema = 'public' and table_name = 'students' and column_name = 'primary_ustaz_id')  as students_has_old,
   (select count(*) from public.memberships where role = 'ustaza') as ustaza_rows,
   (select count(*) from public.memberships where role = 'ustaz')  as ustaz_rows,
-  (select count(*) from public.batches  where madrasa_id is null) as batches_orphan,
-  (select count(*) from public.students where madrasa_id is null) as students_orphan,
-  (select count(*) from public.sessions where madrasa_id is null) as sessions_orphan;
+  (select count(*) from public.institution) as institution_rows;
 
 select
   auth.uid() as logged_in_user,
-  coalesce((select id from public.madrasas order by created_at limit 1), null) as sample_madrasa,
+  coalesce((select name from public.institution limit 1), '') as institution_name,
   exists (select 1 from public.memberships where user_id = auth.uid()) as has_membership;
 
 
@@ -774,7 +730,6 @@ select
 create table if not exists public.attendance_links (
   id           uuid primary key default gen_random_uuid(),
   code         text not null unique,
-  madrasa_id   uuid not null references public.madrasas(id) on delete cascade,
   batch_id     uuid not null references public.batches(id) on delete cascade,
   created_by   uuid not null references auth.users(id) on delete cascade,
   ustaza_name  text not null default '',
@@ -786,8 +741,6 @@ create table if not exists public.attendance_links (
   created_at   timestamptz not null default now()
 );
 
-create index if not exists attendance_links_madrasa_date_idx
-  on public.attendance_links (madrasa_id, session_date);
 create index if not exists attendance_links_batch_date_idx
   on public.attendance_links (batch_id, session_date);
 
@@ -806,7 +759,7 @@ end $$;
 
 create policy "attendance links read" on public.attendance_links
   for select to authenticated
-  using (public.is_staff(madrasa_id));
+  using (public.is_staff());
 
 -- শুধু Admin/উস্তাজারা authenticated অবস্থায় নিজেদের মাদ্রাসার লিংক পড়তে পারে।
 -- লেখা/মোছা শুধু নিচের RPC দিয়েই হবে
@@ -835,11 +788,6 @@ declare
   ln       public.attendance_links%rowtype;
   new_code text;
 begin
-  -- 🧹 হাউজকিপিং: ৭ দিনের বেশি মেয়াদোত্তীর্ণ লিংক স্বয়ংক্রিয়ভাবে মুছে ফেলা
-  -- (হাজিরার মূল রেকর্ড sessions-এ থাকে, তাই এতে কিছুই হারায় না)
-  delete from public.attendance_links
-    where expires_at < now() - interval '7 days';
-
   if my_id is null then
     raise exception 'লগইন করা আবশ্যক';
   end if;
@@ -848,9 +796,16 @@ begin
   if b.id is null then
     raise exception 'ব্যাচ পাওয়া যায়নি';
   end if;
-  if not public.is_staff(b.madrasa_id) then
+  if not public.is_staff() then
     raise exception 'এই কাজ শুধু Admin বা উস্তাজারা করতে পারবেন';
   end if;
+
+  -- 🧹 হাউজকিপিং: ৭ দিনের বেশি মেয়াদোত্তীর্ণ লিংক স্বয়ংক্রিয়ভাবে মুছে ফেলা
+  -- (হাজিরার মূল রেকর্ড sessions-এ থাকে, তাই এতে কিছুই হারায় না)
+  -- auth ও সদস্যপদ যাচাইয়ের পরেই — যাতে অন্য প্রতিষ্ঠানের লিংকও কেউ
+  -- শুধু RPC ডেকে মুছে দিতে না পারে।
+  delete from public.attendance_links
+    where expires_at < now() - interval '7 days';
 
   if p_duration_min is null or p_duration_min < 1 or p_duration_min > 180 then
     p_duration_min := 10;
@@ -859,7 +814,7 @@ begin
   select coalesce(nullif(btrim(coalesce(m.full_name, '')), ''), 'উস্তাজা')
     into my_name
     from public.memberships m
-    where m.user_id = my_id and m.madrasa_id = b.madrasa_id;
+    where m.user_id = my_id;
 
   loop
     new_code := upper(substr(translate(md5(random()::text || clock_timestamp()::text), '01', ''), 1, 7));
@@ -868,11 +823,9 @@ begin
   end loop;
 
   insert into public.attendance_links
-    (code, madrasa_id, batch_id, created_by, ustaza_name, session_date, duration_min, expires_at)
+    (code, batch_id, created_by, ustaza_name, session_date, duration_min, expires_at)
   values
-    (new_code, b.madrasa_id, b.id, my_id, my_name,
-     coalesce(p_date, current_date), p_duration_min,
-     clock_timestamp() + make_interval(mins => p_duration_min))
+    (new_code, b.id, my_id, my_name, coalesce(p_date, current_date), p_duration_min, clock_timestamp() + make_interval(mins => p_duration_min))
   returning * into ln;
 
   return jsonb_build_object(
@@ -880,7 +833,6 @@ begin
     'code', ln.code,
     'batch_id', ln.batch_id,
     'batch_name', b.name,
-    'madrasa_id', ln.madrasa_id,
     'created_by', ln.created_by,
     'ustaza_name', ln.ustaza_name,
     'session_date', to_char(ln.session_date, 'YYYY-MM-DD'),
@@ -910,7 +862,6 @@ declare
   v_batch       text;
   v_mad         text;
   v_pin_from    text;
-  v_phone_prefix text;
 begin
   select * into ln from public.attendance_links
     where code = upper(btrim(coalesce(p_code, '')));
@@ -921,7 +872,7 @@ begin
   v_secs := greatest(0, ceil(extract(epoch from (ln.expires_at - clock_timestamp())))::int);
 
   select name into v_batch from public.batches where id = ln.batch_id;
-  select name into v_mad from public.madrasas where id = ln.madrasa_id;
+  select name into v_mad from public.institution order by id limit 1;
 
   if btrim(coalesce(p_device, '')) <> '' then
     select e.key, e.value->>'roll'
@@ -943,16 +894,14 @@ begin
     if stu.id is not null and ln.submissions ? stu.id::text then
       v_submitted := true;
     end if;
-    -- পিন-হিন্ট: ডিফল্ট পিন হলে ফোনের শেষ ৪ ডিজিট বাদে সামনের অংশ পাঠাই,
-    -- কাস্টম পিন থাকলে শুধু 'custom' বলি (ফোন প্রিফিক্স পাঠাই না)
+    -- পিন-হিন্ট: শুধু ধরন বলি ('phone' = ফোনের শেষ ৪ ডিজিট, 'custom' = নিজের পিন)।
+    -- ফোনের কোনো অংশ বা পিনের অঙ্ক ফেরত দেওয়া হয় না — নাহলে রোল ধরে ধরে
+    -- ফোন নাম্বার ও ডিফল্ট পিন অনুমান করা যেত।
     if stu.id is not null then
       if coalesce(nullif(btrim(coalesce(stu.link_pin, '')), ''), '') <> '' then
         v_pin_from := 'custom';
       else
         v_pin_from := 'phone';
-        if char_length(stu.phone) > 4 then
-          v_phone_prefix := left(stu.phone, char_length(stu.phone) - 4);
-        end if;
       end if;
     end if;
   end if;
@@ -966,13 +915,14 @@ begin
     'session_date', to_char(ln.session_date, 'YYYY-MM-DD'),
     'count', (select count(*) from jsonb_object_keys(ln.submissions)),
     'submitted', v_submitted,
-    'student_name', stu.name,
-    'student_roll', stu.roll,
+    -- নাম শুধু নিজের জমা হয়ে যাওয়া রোলেই ফেরত দিই; আগে না জমা দেওয়া
+    -- রোলের নাম দেখানো হলে রোল ধরে ধরে সব শিক্ষার্থীর নাম পড়া যেত।
+    'student_name', case when v_submitted then stu.name else null end,
+    'student_roll', case when v_submitted then stu.roll else null end,
     'device_used', v_device_used,
     'device_name', v_used_name,
     'device_roll', v_used_roll,
-    'pin_from', v_pin_from,
-    'phone_prefix', v_phone_prefix
+    'pin_from', v_pin_from
   );
 end $$;
 
@@ -1042,17 +992,23 @@ begin
       'message', 'এই ডিভাইস থেকে আগেই "' || v_used_name || '" এর হাজিরা জমা হয়েছে — এক ডিভাইসে একবারই হাজিরা দেওয়া যায়।');
   end if;
 
-  -- ভুল পিনের চেষ্টা-সীমা (প্রতি ডিভাইসে ৬ বার)
-  v_tries := coalesce((ln.attempts ->> dev)::int, 0);
+  -- ভুল পিনের চেষ্টা-সীমা: প্রতি শিক্ষার্থীর রোলে ৬ বার, আর পুরো লিংকে
+  -- সর্বোচ্চ ৪০ বার। ক্লায়েন্টের প_device বদলে দিলেও সীমা এড়ানো যায় না।
+  v_tries := coalesce((ln.attempts ->> ('roll:' || stu.id::text))::int, 0);
   if v_tries >= 6 then
-    return jsonb_build_object('status', 'blocked', 'message', 'ভুল পিন অনেকবার দেওয়া হয়েছে — এই ডিভাইস থেকে আর চেষ্টা করা যাবে না। উস্তাজার সাথে যোগাযোগ করুন।');
+    return jsonb_build_object('status', 'blocked', 'message', 'এই রোলের জন্য ভুল পিন অনেকবার দেওয়া হয়েছে — উস্তাজার সাথে যোগাযোগ করুন।');
+  end if;
+  if coalesce((ln.attempts ->> 'total')::int, 0) >= 40 then
+    return jsonb_build_object('status', 'blocked', 'message', 'এই লিংকে অনেকবার ভুল পিন দেওয়া হয়েছে — উস্তাজার কাছ থেকে নতুন লিংক নিন।');
   end if;
 
   -- গোপন পিন যাচাই — ডিফল্ট ফোনের শেষ ৪ ডিজিট, সেট করলে students.link_pin
   expected := btrim(translate(coalesce(nullif(btrim(coalesce(stu.link_pin, '')), ''), right(stu.phone, 4)), '০১২৩৪৫৬৭৮৯', '0123456789'));
   if pin_norm <> expected then
     update public.attendance_links
-      set attempts = coalesce(ln.attempts, '{}'::jsonb) || jsonb_build_object(dev, v_tries + 1)
+      set attempts = coalesce(ln.attempts, '{}'::jsonb)
+        || jsonb_build_object('roll:' || stu.id::text, v_tries + 1)
+        || jsonb_build_object('total', coalesce((ln.attempts ->> 'total')::int, 0) + 1)
       where id = ln.id;
     return jsonb_build_object('status', 'wrong_pin', 'tries_left', greatest(0, 5 - v_tries),
       'message', 'পিন মিলছে না। বাকি চেষ্টা: ' || greatest(0, 5 - v_tries));
@@ -1071,10 +1027,9 @@ begin
 
   begin
     insert into public.sessions
-      (batch_id, madrasa_id, session_date, ustaza_name, present_ids, absent_ids, marks, created_by, updated_at)
+      (batch_id, session_date, ustaza_name, present_ids, absent_ids, marks, created_by, updated_at)
     values
-      (ln.batch_id, ln.madrasa_id, ln.session_date, ln.ustaza_name,
-       array[stu.id], '{}'::uuid[], jsonb_build_object(stu.id::text, new_mark), ln.created_by, nowts)
+      (ln.batch_id, ln.session_date, ln.ustaza_name, array[stu.id], '{}'::uuid[], jsonb_build_object(stu.id::text, new_mark), ln.created_by, nowts)
     returning * into sess;
   exception when unique_violation then
     select * into sess from public.sessions
@@ -1183,10 +1138,10 @@ begin
   if ln.id is null then
     raise exception 'লিংক পাওয়া যায়নি';
   end if;
-  if not public.is_staff(ln.madrasa_id) then
+  if not public.is_staff() then
     raise exception 'এই কাজ শুধু Admin বা উস্তাজারা করতে পারবেন';
   end if;
-  if ln.created_by <> my_id and not public.is_admin(ln.madrasa_id) then
+  if ln.created_by <> my_id and not public.is_admin() then
     raise exception 'শুধু লিংক তৈরিকারী বা admin জমা মুছতে পারবে';
   end if;
 
@@ -1240,3 +1195,66 @@ begin
 end $$;
 
 grant execute on function public.link_remove(uuid, uuid) to authenticated;
+
+
+-- ============================================================================
+-- ভাগ ২০: 🗑️ রিপোর্ট রিটেনশন — ৬০ দিনের পুরনো হাজিরা রিপোর্ট অটো-মুছে ফেলা
+--
+--  session_date ৬০ দিনের বেশি পুরনো হলে sessions রিপোর্ট স্থায়ীভাবে মুছে যায়।
+--  sessions_delete_clear_links trigger ওই ব্যাচ-তারিখের attendance_links-এর
+--  submissions/attempts পরিষ্কার করে। pg_cron থাকলে প্রতিদিন ০৪:০৫-এ চলে;
+--  না থাকলে রিপোর্ট পেজ খোলার সময় purge_old_sessions(60) ডাকা হয়।
+--  এই ফাইল চালালেই ৬০ দিনের বেশি পুরনো সব রিপোর্ট এখনই মুছে যাবে।
+-- ============================================================================
+
+create or replace function public.purge_old_sessions(p_days int default 60)
+returns int language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_days  int := greatest(coalesce(p_days, 60), 1);
+  v_count int;
+begin
+  delete from public.sessions
+   where session_date < current_date - v_days;
+  get diagnostics v_count = row_count;
+  return coalesce(v_count, 0);
+end $$;
+
+revoke all on function public.purge_old_sessions(int) from public, anon;
+grant execute on function public.purge_old_sessions(int) to authenticated;
+
+-- চলমান ডাটাবেজ থেকে ৬০ দিনের বেশি পুরনো রিপোর্ট এখনই মুছে ফেলা (একবারের কাজ)
+do $$
+declare
+  v_deleted int;
+begin
+  v_deleted := public.purge_old_sessions(60);
+  if v_deleted > 0 then
+    raise notice '৬০ দিনের বেশি পুরনো % টি রিপোর্ট মুছে ফেলা হয়েছে', v_deleted;
+  end if;
+end $$;
+
+-- প্রতিদিন অটো-ক্লিনআপ (pg_cron থাকলে; Supabase-এ সাধারণত থাকে)
+do $$
+begin
+  begin
+    execute 'create extension if not exists pg_cron';
+  exception when others then
+    raise notice 'pg_cron Extension পাওয়া যায়নি/তৈরি করা যায়নি — purge_old_sessions RPC ব্যবহার হবে (%)', sqlerrm;
+    return;
+  end;
+
+  begin
+    if exists (select 1 from cron.job where jobname = 'purge-old-sessions') then
+      perform cron.unschedule('purge-old-sessions');
+    end if;
+    perform cron.schedule(
+      'purge-old-sessions',
+      '5 4 * * *',
+      $cron$select public.purge_old_sessions(60)$cron$
+    );
+  exception when others then
+    raise notice 'pg_cron job সেট করা যায়নি: %', sqlerrm;
+  end;
+end $$;

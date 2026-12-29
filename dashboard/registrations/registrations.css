@@ -1,0 +1,63 @@
+/* স্টুডেন্ট রেজিস্ট্রেশন (ওয়েবসাইট ফর্মে জমা হওয়া ডাটা) */
+/* তালিকার সারি — shared .stu base lives in main.css */
+
+/* নামের নিচে সম্পূর্ণ রেজিস্ট্রেশন আইডি — ক্লিক করলে কপি হয় */
+.reg-id-copy{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;margin-top:3px;padding:2px 9px;border:0;border-radius:999px;background:var(--surface-2);color:var(--ink-soft);font-family:inherit;font-size:.72rem;letter-spacing:.04em;font-weight:700;cursor:pointer;text-align:left}
+.reg-id-copy .ico svg{width:12px;height:12px}
+.reg-id-copy:hover{color:var(--brand)}
+.reg-id-copy:active{background:var(--brand-soft);color:var(--brand)}
+
+/* তালিকার অ্যাকশন আইকন — ডিটেলস (eye), সরাসরি কল ও WhatsApp ইনবক্স */
+.stu-action.action-eye{background:var(--brand-soft);color:var(--brand)}
+.stu-action.action-eye:active{background:var(--brand);color:var(--brand-soft)}
+.stu-action.action-call{background:var(--surface-2);color:var(--ink-soft)}
+.stu-action.action-call:active{background:var(--line);color:var(--ink)}
+.stu-action.action-wa{background:var(--good-soft);color:var(--good)}
+.stu-action.action-wa:active{background:var(--good);color:var(--good-soft)}
+.stu-action img{width:22px;height:22px;object-fit:contain}
+
+/* ভর্তি স্ট্যাটাস ব্যাজ (Code.gs-এর "ভর্তি হয়েছে কিনা" কলাম) */
+.reg-badge{display:inline-block;margin-top:3px;padding:1px 9px;border-radius:999px;font-size:.74rem;font-weight:700;background:var(--warn-soft);color:var(--warn)}
+.reg-badge.ok{background:var(--good-soft);color:var(--good)}
+
+/* পেজিনেশন (প্রতি পেজে ১০০টি রেজিস্ট্রেশন) */
+.adm-tabbar{display:flex;justify-content:center;align-items:stretch;gap:10px;margin-top:14px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
+.adm-tab{flex:1 1 0;max-width:220px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.adm-tab.on{background:var(--bg);color:var(--ink)}
+.adm-tab-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
+@media (max-width:600px){
+  .adm-tabbar{gap:6px}
+  .adm-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
+}
+.reg-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+.reg-pager .btn{min-width:38px;padding:6px 10px}
+.reg-pager-num.active{background:var(--brand);border-color:var(--brand);color:var(--brand-soft)}
+.reg-pager-dots{padding:0 4px;color:var(--ink-soft)}
+.reg-pager-info{margin-left:auto;font-size:.85rem;color:var(--ink-soft)}
+@media(max-width:440px){
+  .reg-pager-info{flex:1 0 100%;margin-left:0}
+}
+
+/* সারসংক্ষেপ */
+.reg-stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:2px}
+.reg-stat{flex:1 1 130px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;gap:2px}
+.reg-stat b{font-size:1.25rem;font-variant-numeric:tabular-nums}
+.reg-stat span{font-size:.8rem;color:var(--ink-soft)}
+.reg-stat.ok b{color:var(--good)}
+.reg-batch-line{font-size:.9rem}
+
+@media(max-width:440px){
+  .stu{flex-wrap:wrap}
+  .stu-acts{flex:1 0 100%;justify-content:flex-end}
+  .reg-stat{flex:1 1 100%}
+}
+
+/* ভিউ মডালের ডিটেলস তালিকা */
+.reg-detail-list{margin:0 0 4px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.reg-detail-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px}
+.reg-detail-row + .reg-detail-row{border-top:1px solid var(--line)}
+.reg-detail-row > span:first-child{color:var(--ink-soft);font-size:.9rem;flex:0 0 auto}
+.reg-detail-row > :last-child{text-align:right;overflow-wrap:anywhere;min-width:0}
+.reg-detail-row .reg-badge{margin-top:0}
+.reg-detail-link{color:var(--brand);text-decoration:none;font-weight:700}
+

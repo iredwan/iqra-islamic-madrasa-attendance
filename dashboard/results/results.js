@@ -31,7 +31,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     async function loadSheets() {
       var request = await sb.from('result_sheets')
-        .select('*').eq('madrasa_id', S.madrasa.id)
+        .select('*')
         .order('created_at', { ascending: false });
       if (request.error) throw request.error;
       state.sheets = request.data || [];
@@ -72,7 +72,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       body.appendChild(toolbar);
 
       if (!state.sheets.length) {
-        body.appendChild(h('div', { class:'muted-box', text:'এখনো কোনো রেজাল্ট শিট তৈরি হয়নি।' }));
+        body.appendChild(emptyState('এখনো কোনো রেজাল্ট শিট তৈরি হয়নি।', { muted:true }));
         return;
       }
 
@@ -101,8 +101,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       if (!isAdmin()) return;
       await loadStudentsForBatches(S.batches.map(function (b) { return b.id; }));
       var name = h('input', { type:'text', class:'text-input', placeholder:'পরীক্ষার নাম', maxlength:'120' });
-      var start = h('input', { type:'date', class:'text-input' });
-      var end = h('input', { type:'date', class:'text-input' });
+      var startF = dateField({ ariaLabel:'শুরুর তারিখ' });
+      var endF = dateField({ ariaLabel:'শেষ তারিখ' });
       var behavior = h('input', { type:'number', class:'text-input', min:'0', max:'100', step:'0.5', value:'5' });
       var batchChecks = h('div', { class:'result-batch-checks' });
 
@@ -111,22 +111,26 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         batchChecks.appendChild(h('label', { class:'result-check-row' }, check, h('span', { text:batch.name })));
       });
 
+      var submit = h('button', { type:'submit', class:'btn', text:'শিট তৈরি করো' });
+      var submitState = buttonState(submit);
+
+      var reqStar = h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' });
       var form = h('form', { class:'result-form' },
-        h('label', { class:'field-label', text:'পরীক্ষার নাম' }, name),
+        h('label', { class:'field-label' }, 'পরীক্ষার নাম ', reqStar, name),
         h('div', { class:'row-2' },
-          h('label', { class:'field-label', text:'শুরুর তারিখ' }, start),
-          h('label', { class:'field-label', text:'শেষ তারিখ' }, end)),
-        h('label', { class:'field-label', text:'আচরণের পূর্ণমান' }, behavior),
-        h('div', { class:'field-label', text:'শিক্ষার্থী ব্যাচ' }),
+          h('label', { class:'field-label' }, 'শুরুর তারিখ ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), startF.el),
+          h('label', { class:'field-label' }, 'শেষ তারিখ ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), endF.el)),
+        h('label', { class:'field-label' }, 'আচরণের পূর্ণমান ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), behavior),
+        h('div', { class:'field-label' }, 'শিক্ষার্থী ব্যাচ ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' })),
         batchChecks,
         h('p', { class:'result-batch-note', text:'নির্বাচিত ব্যাচের সব সক্রিয় শিক্ষার্থী শিটে যুক্ত হবে; পরে ব্যাচে নতুন শিক্ষার্থী যোগ হলে সে-ও এই শিটে যুক্ত হয়ে যাবে।' }),
-        h('button', { type:'submit', class:'btn', text:'শিট তৈরি করো' }));
+        submit);
 
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
         var examName = byText(name.value);
         var behaviorMax = calc.numberValue(behavior.value, -1);
-        var sheet = { name:examName, start_date:start.value, end_date:end.value, behavior_max:behaviorMax };
+        var sheet = { name:examName, start_date:startF.get(), end_date:endF.get(), behavior_max:behaviorMax };
         var error = calc.validateSheet(sheet);
         if (!examName) error = 'পরীক্ষার নাম দিন';
         if (error) { toast(error, true); return; }
@@ -137,21 +141,20 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var studentIds = S.students.filter(function (s) {
           return s.is_active && batchSet[s.batch_id];
         }).map(function (s) { return s.id; });
-        var submit = form.querySelector('button[type="submit"]');
-        submit.disabled = true;
+        submitState.busy();
         try {
           var slug = slugify(examName);
           var insert = await sb.from('result_sheets').insert({
-            madrasa_id:S.madrasa.id, name:examName, slug:slug,
-            start_date:start.value, end_date:end.value, behavior_max:behaviorMax,
+            name:examName, slug:slug,
+            start_date:startF.get(), end_date:endF.get(), behavior_max:behaviorMax,
             batch_ids:selectedBatches,
             status:'draft', created_by:S.user.id
           }).select().single();
           if (insert.error) {
             if (/unique|slug/i.test(insert.error.message || '')) {
               insert = await sb.from('result_sheets').insert({
-                madrasa_id:S.madrasa.id, name:examName, slug:slug + '-' + Date.now().toString(36),
-                start_date:start.value, end_date:end.value, behavior_max:behaviorMax,
+                name:examName, slug:slug + '-' + Date.now().toString(36),
+                start_date:startF.get(), end_date:endF.get(), behavior_max:behaviorMax,
                 batch_ids:selectedBatches,
                 status:'draft', created_by:S.user.id
               }).select().single();
@@ -167,7 +170,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           toast('রেজাল্ট শিট তৈরি হয়েছে');
           openSheetPage(insert.data);
         } catch (e) { toastError(e); }
-        submit.disabled = false;
+        submitState.idle();
       });
       openSheet('নতুন রেজাল্ট শিট', form);
     }

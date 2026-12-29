@@ -54,7 +54,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     wrap.appendChild(h('div', { class:'h2', text: isToday ? 'আজকের ক্লাস' : 'এই দিনের ক্লাস' }));
     if (!day.length) {
-      wrap.appendChild(h('div', { class:'muted-box', text:'এই দিনে কোনো ক্লাসের রিপোর্ট জমা হয়নি।' }));
+      wrap.appendChild(emptyState('এই দিনে কোনো ক্লাসের রিপোর্ট জমা হয়নি।', { muted:true }));
     } else {
       var order = {};
       S.batches.forEach(function (b, i) { order[b.id] = i; });
@@ -69,7 +69,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
       var held = {}; day.forEach(function (s) { held[s.batch_id] = true; });
       var miss = S.batches.filter(function (b) { return !held[b.id]; }).map(function (b) { return b.name; });
-      if (miss.length) wrap.appendChild(h('div', { class:'muted-box', text:'ক্লাস হয়নি: ' + miss.join(', ') }));
+      if (miss.length) wrap.appendChild(emptyState('ক্লাস হয়নি: ' + miss.join(', '), { muted:true }));
     }
 
     var streaks = computeStreaks(date);
@@ -101,15 +101,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
       listBox.textContent = '';
       if (S.ov.mode === 'today') {
-        if (!day.length) { listBox.appendChild(h('div', { class:'muted-box', text:'এই দিনে কোনো রিপোর্ট নেই।' })); return; }
-        if (!todayItems.length) { listBox.appendChild(h('div', { class:'muted-box', text:'এই দিনে কেউ অনুপস্থিত নেই।' })); return; }
+        if (!day.length) { listBox.appendChild(emptyState('এই দিনে কোনো রিপোর্ট নেই।', { muted:true })); return; }
+        if (!todayItems.length) { listBox.appendChild(emptyState('এই দিনে কেউ অনুপস্থিত নেই।', { muted:true })); return; }
         if (hot) listBox.appendChild(h('div', { class:'group-title red', text:'টানা ' + ALERT_STREAK + '+ ক্লাসে অনুপস্থিত (' + hot + ' জন)' }));
         todayItems.forEach(function (it, idx) {
           if (hot && idx === hot) listBox.appendChild(h('div', { class:'group-title', text:'অন্যান্য (' + (todayItems.length - hot) + ' জন)' }));
           listBox.appendChild(absentRow(it));
         });
       } else {
-        if (!longItems.length) { listBox.appendChild(h('div', { class:'muted-box', text:'কেউ টানা ' + ALERT_STREAK + ' ক্লাসে অনুপস্থিত নেই।' })); return; }
+        if (!longItems.length) { listBox.appendChild(emptyState('কেউ টানা ' + ALERT_STREAK + ' ক্লাসে অনুপস্থিত নেই।', { muted:true })); return; }
         longItems.forEach(function (it) { listBox.appendChild(absentRow(it)); });
       }
     }

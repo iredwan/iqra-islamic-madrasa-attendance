@@ -1,0 +1,51 @@
+/* Batches */
+.band-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.band-head h1{margin:0}
+
+/* .batch-card base in main.css — this view adds box-shadow & slight padding tweak */
+.batch-card{padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
+/* .batch-action icon buttons — reusable icon-button base shared with .stu-action */
+.batch-acts{display:flex;gap:4px;flex:0 0 auto}
+.batch-action{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--ink-soft)}
+.batch-action:active{background:var(--surface-2)}
+.batch-action.action-edit{background:var(--warn-soft);color:var(--warn)}
+.batch-action.action-view{background:var(--brand-soft);color:var(--brand)}
+.batch-action.action-eye{background:var(--brand-soft);color:var(--brand)}
+.batch-action.action-eye:active{background:var(--brand);color:var(--brand-soft)}
+.batch-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.batch-meta span{font-size:.85rem;color:var(--ink-soft)}
+.batch-meta .batch-open{padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-weight:700}
+.batch-meta .batch-admit{padding:2px 9px;border-radius:999px;background:var(--good-soft);color:var(--good);font-weight:700}
+/* ব্যাচের অবস্থা ব্যাজ (চলমান / সম্পন্ন) */
+.batch-meta .batch-status{padding:2px 9px;border-radius:999px;font-weight:700}
+.batch-meta .batch-status.run{background:var(--brand-soft);color:var(--brand)}
+.batch-meta .batch-status.done{background:var(--surface-2);color:var(--ink-soft)}
+/* ব্যাচের নামের নিচে চালু থাকলে ভর্তি চালু / রেজিস্ট্রেশন চালুর ব্যাজ (এক লাইনে) */
+.batch-meta.batch-flags{flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.batch-meta .batch-stat{padding:2px 9px;border-radius:999px;background:var(--good-soft);color:var(--good);font-size:.8rem;line-height:1.5;font-weight:700;white-space:nowrap}
+/* ব্যাচ কার্ডের WhatsApp / Messenger গ্রুপ লিংক বাটন */
+.batch-group-link{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:700;text-decoration:none}
+.batch-group-link img{width:16px;height:16px;object-fit:contain}
+.batch-group-link.wa{background:rgba(37,211,102,.14);color:#128c4a}
+.batch-group-link.ms{background:var(--brand-soft);color:var(--brand)}
+.batch-group-link:active{filter:brightness(.95)}
+
+/* Override action button active states for this feature */
+.batch-action.action-edit:active{background:var(--warn);color:var(--warn-soft)}
+.batch-action.action-delete{background:var(--bad-soft);color:var(--bad)}
+.batch-action.action-delete:active{background:var(--bad);color:var(--bad-soft)}
+.batch-action.action-view:active{background:var(--brand);color:var(--brand-soft)}
+/* ব্যাচ শিট — স্ক্রিনের মাঝে সেন্টারড মডাল */
+.overlay.center{align-items:center}
+.overlay.center .sheet-panel{border-radius:22px}
+.overlay.center .sheet-panel .form-error{margin-top:12px}
+/* .batch-form-actions ... */
+.batch-form-actions{display:flex;justify-content:flex-end;margin-top:2px}
+/* ব্যাচ শিটের রেজিস্ট্রেশন চেকবক্স */
+.check-row{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;user-select:none;font-weight:700}
+.check-row input{width:19px;height:19px;accent-color:var(--brand);cursor:pointer;margin:0;flex:0 0 auto}
+/* সহকারী উস্তাজা তালিকা (একাধিক চেকবক্স, স্ক্রলযোগ্য) */
+.assistant-list{display:flex;flex-direction:column;gap:2px;max-height:190px;overflow-y:auto;border:1.5px solid var(--line);border-radius:12px;background:var(--surface-2);padding:4px 10px;overscroll-behavior:contain}
+.assistant-list .assistant-row{min-height:40px;font-weight:700;font-size:.92rem}
+.assistant-list .check-row input:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:440px){.batch-card{flex-wrap:wrap}.batch-acts{flex:1 0 100%;justify-content:flex-end}}

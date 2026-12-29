@@ -1,10 +1,8 @@
 (function () {
   'use strict';
 
-  var CONFIG = {
-    url:'https://virqmsvqbyzkufzqfjts.supabase.co',
-    key:'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
-  };
+  /* কেন্দ্রীয় কনফিগ: ../js/config.js (window.IIM_SUPABASE_CONFIG) */
+  var CONFIG = window.IIM_SUPABASE_CONFIG || { url: '', key: '' };
   var calc = window.IqraResultCalc;
   var sb = window.supabase.createClient(CONFIG.url, CONFIG.key);
   var BN = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];

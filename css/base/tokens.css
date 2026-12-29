@@ -1,9 +1,53 @@
+/* Hind Siliguri faces: Light (300) and Bold (700) only.
+   Each weight ships three unicode-range subsets (Bengali, Latin, Latin-ext)
+   so Bengali and Latin text both render in Hind Siliguri without fallback. */
 @font-face {
-  font-family: "Kalpurush";
-  src: url("../../assets/fonts/Kalpurush.ttf") format("truetype");
-  font-weight: 400;
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-300-Latin.woff2") format("woff2");
+  font-weight: 300;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-300-LatinExt.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-300.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1, U+11DF0-11DF1;
+}
+@font-face {
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-Bold-Latin.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-Bold-LatinExt.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Hind Siliguri";
+  src: url("../../assets/fonts/HindSiliguri-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1, U+11DF0-11DF1;
 }
 
 :root {
@@ -18,8 +62,30 @@
   --lock:#0f7a63; --lock-soft:#d4f5ea;
   --focus:#0fdefa;
   --shadow:0 1px 2px rgba(12,39,51,.06),0 6px 18px rgba(12,39,51,.06);
-  --font:"Arial","Kalpurush","Noto Sans Bengali","Nirmala UI",system-ui,sans-serif;
+  --font:"Hind Siliguri";
+  --bs-body-font-family:"Hind Siliguri";
+  --bs-body-font-weight: 300;
 }
+
+/* Only Hind Siliguri is used site-wide, with weights 300 and 700 only.
+   `font-synthesis: none` stops the browser from faking any other weight
+   (e.g. Regular/400) — only the declared 300 and 700 faces can render. */
+html, body { font-family: "Hind Siliguri"; font-weight: 300; font-synthesis: none; }
+input, select, option, optgroup, textarea, button, legend,
+.form-control, .form-select, .form-check-input { font-family: "Hind Siliguri"; font-weight: 300; }
+input::placeholder, textarea::placeholder { font-weight: 300; }
+
+/* Bootstrap Icons ships `.bi::before { font-weight: 400 !important }`; force the
+   icon glyphs to 300 as well so no other weight appears anywhere. */
+html .bi::before, html .bi::after { font-weight: 300 !important; }
+b, strong, th,
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6,
+.display-1, .display-2, .display-3, .display-4, .display-5, .display-6 { font-weight: 700; }
+.fw-bold, .fw-semibold, .fw-bolder { font-weight: 700 !important; }
+.fw-normal, .fw-light, .fw-lighter, .fw-medium { font-weight: 300 !important; }
+.btn { --bs-btn-font-weight: 300; }
+.lead { font-weight: 300; }
 @media (prefers-color-scheme:dark){
   :root{
     --bg:#071720; --surface:#0e2733; --surface-2:#133240;
@@ -35,3 +101,32 @@
     --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);
   }
 }
+
+/* ---------------------------------------------------------------------------
+   intl-tel-input (v29) country selector — একটিমাত্র শেয়ার্ড থিম।
+   রং :root টোকেন থেকেই আসে, তাই ব্রাউজারের ডার্ক/লাইট মোডে মেনু নিজে থেকেই
+   বদলায় (landing / marketing-register / ustaza-register / dashboard)।
+   সার্চ বারের ফোকাস রিং ইনসেট — বারের বাইরে বেরিয়ে বড় দেখায় না।
+   --------------------------------------------------------------------------- */
+.iti {
+  --iti-border-color: var(--line);
+  --iti-country-selector-bg: var(--surface);
+  --iti-icon-color: var(--ink-soft);
+  --iti-hover-color: rgba(12,39,51,.05);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  .iti { --iti-hover-color: rgba(255,255,255,.09); }
+}
+.iti .iti__country-selector { color: var(--ink); }
+.iti .iti__search-input-wrapper { background: var(--field, var(--surface-2)); border-bottom-color: var(--line); }
+.iti .iti__search-input { background: transparent; color: var(--ink); border-radius: 3px; }
+.iti .iti__search-input::placeholder { color: var(--ink-soft); }
+.iti .iti__search-input:focus,
+.iti .iti__search-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.iti .iti__country { color: var(--ink); }
+.iti .iti__country.iti__highlight { background-color: var(--iti-hover-color); }
+.iti .iti__country-check { color: var(--brand); }

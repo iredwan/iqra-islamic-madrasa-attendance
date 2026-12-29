@@ -1,0 +1,150 @@
+/* স্টাফ রেজিস্ট্রেশন — লাইট ও ডার্ক থিম */
+/* রং: ডিফল্ট লাইট, ব্রাউজার ডার্ক মোডে থাকলে ডার্ক */
+:root {
+  color-scheme: light dark; background: var(--bg);
+  --bg: #f3f8fa; --surface: #ffffff; --field: #f6fafb; --line: #cbdde4;
+  --ink: #102a36; --ink-soft: #4d6773; --tint: #e4f1f6; --glow: #d3ecf5;
+  --brand: #11698a; --brand-hover: #0d5570; --on-brand: #ffffff;
+  --good: #12704f; --ok-bg: #e5f6ee; --bad: #b4232f; --bad-bg: #fdecee;
+  --gold: #86631a; --placeholder: #6b838e; --shadow: 0 24px 60px -36px rgba(16,42,54,.45);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #07151d; --surface: #0d222d; --field: #081a23; --line: #21414f;
+    --ink: #eaf3f5; --ink-soft: #98b3bd; --tint: #12303d; --glow: #0f3c4f;
+    --brand: #4cc3e0; --brand-hover: #7ad6ec; --on-brand: #05222d;
+    --good: #4fd1a1; --ok-bg: #0e3329; --bad: #ff929b; --bad-bg: #3a1820;
+    --gold: #dcb96e; --placeholder: #66838f; --shadow: 0 30px 70px -30px #000;
+  }
+}
+
+body.uz-page {
+  --bs-body-color: var(--ink); --bs-secondary-color: var(--ink-soft);
+  min-height: 100vh; display: flex; flex-direction: column;
+  color: var(--ink); background: radial-gradient(900px 520px at 8% 0, var(--glow) 0, transparent 70%), var(--bg);
+  font-family: "Hind Siliguri";
+}
+.uz-page .text-muted { color: var(--ink-soft) !important; }
+.uz-page h1, .uz-page h2 { color: var(--ink); font-family: inherit; }
+
+.uz-header { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.uz-brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
+.uz-brand img { border-radius: 50%; background: #fff; object-fit: contain; border: 2px solid var(--gold); }
+.uz-brand b, .uz-brand small { display: block; line-height: 1.35; }
+.uz-brand small { font-size: .78rem; color: var(--ink-soft); }
+.uz-home { color: var(--ink); font-size: .85rem; font-weight: 700; text-decoration: none; padding: 7px 14px; border: 1px solid var(--line); border-radius: 10px; white-space: nowrap; }
+.uz-home:hover { border-color: var(--brand); color: var(--brand); }
+.uz-footer { margin-top: auto; padding: 20px; text-align: center; font-size: .82rem; color: var(--ink-soft); border-top: 1px solid var(--line); }
+
+.uz-layout { display: grid; gap: 28px; padding-top: 32px; padding-bottom: 48px; max-width: 680px; }
+@media (min-width: 992px) {
+  .uz-layout { max-width: 1100px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; padding-top: 56px; }
+  .uz-intro { position: sticky; top: 32px; }
+}
+.uz-tag { color: var(--gold); font-weight: 700; }
+.uz-intro h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); font-weight: 700; line-height: 1.35; margin: 8px 0 14px; }
+.uz-intro > p { color: var(--ink-soft); font-size: 1.05rem; line-height: 1.75; }
+/* মিহরাব আকৃতির প্যানেল ও আট-কোণা তারার নকশা */
+.uz-need {
+  margin-top: 28px; padding: 64px 28px 24px; border: 1px solid rgba(220,185,110,.35);
+  border-radius: 50% 50% 18px 18px / 110px 110px 18px 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' fill='none' stroke='%23dcb96e' stroke-opacity='.11'%3E%3Cpath d='M14 14h20v20H14zM24 10l14 14-14 14-14-14z'/%3E%3C/svg%3E"), var(--surface);
+}
+.uz-need h2 { font-size: 1.05rem; font-weight: 700; text-align: center; margin-bottom: 18px; }
+.uz-need ul { list-style: none; padding: 0; margin: 0; }
+.uz-need li { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.uz-need i { color: var(--gold); }
+@media (max-width: 991px) { .uz-need { display: none; } .uz-intro { text-align: center; } }
+
+.uz-page .uz-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
+
+/* দুই ধাপের নির্দেশক */
+.uz-steps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0; margin: 0 0 28px; }
+.uz-step { display: flex; align-items: center; gap: 9px; padding-top: 14px; border-top: 3px solid var(--line); color: var(--ink-soft); font-size: .9rem; font-weight: 700; }
+.uz-step span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); }
+.uz-step.active { color: var(--ink); border-color: var(--brand); }
+.uz-step.active span { background: var(--brand); color: var(--on-brand); }
+.uz-step.done { color: var(--good); border-color: var(--good); }
+.uz-step.done span { background: var(--good); color: var(--surface); }
+.uz-verified { background: var(--tint); border-left: 3px solid var(--good); border-radius: 10px; padding: 12px 16px; }
+.uz-code-input { letter-spacing: .45em; font-size: 1.5rem !important; font-weight: 700; text-align: center; max-width: 280px; margin: 0 auto; font-variant-numeric: tabular-nums; }
+
+.uz-page .form-label { font-size: .9rem !important; margin-bottom: 6px; }
+.uz-page .bg-tint { background-color: var(--field) !important; }
+.uz-page .form-control, .uz-page .form-select { color: var(--ink); border: 1px solid var(--line); border-radius: 12px !important; transition: border-color .15s, box-shadow .15s; }
+.uz-page .form-control::placeholder { color: var(--placeholder); }
+.uz-page .form-control:focus, .uz-page .form-select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(76,195,224,.22); }
+.uz-page .form-select:disabled { opacity: .5; }
+.uz-page .is-valid { border-color: var(--good); }
+.uz-page .is-invalid { border-color: var(--bad); }
+.uz-page .text-danger { color: var(--bad) !important; }
+.uz-page .error-msg:empty { margin: 0 !important; }
+.uz-page select option { background: var(--surface); color: var(--ink); }
+
+.uz-page .btn-gradient-primary { background: var(--brand); border: 0; color: var(--on-brand) !important; border-radius: 12px !important; box-shadow: none !important; font-size: 1.05rem; }
+.uz-page .btn-gradient-primary:hover { background: var(--brand-hover); }
+.uz-page .btn-gradient-primary:disabled { opacity: .65; }
+.uz-page .btn-link { color: var(--brand); }
+.uz-page .btn:focus-visible, .uz-page a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.uz-page .alert-success { background: var(--ok-bg); border-color: var(--good); color: var(--good); }
+.uz-page .alert-danger { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+
+/* ফোন ইনপুট ও দেশ-তালিকা (মেনুর রং/ফোকাস রিং শেয়ার্ড css/base/tokens.css-এ) */
+.uz-page .iti { width: 100%; }
+
+/* ইনভাইট কোড ইনপুট — বড় হাতের অক্ষরে দেখানো হয় */
+.uz-page .uz-invite-input { letter-spacing: .12em; text-transform: uppercase; }
+
+/* জেলা/উপজেলা — শেয়ার্ড BDGeo.searchPair কম্পোনেন্ট (স্টাইল bd-geo.js নিজেই যোগ করে);
+   এখানে শুধু এই পেজের ফিল্ড/থিমের সাথে মেলানো হচ্ছে */
+.uz-page .bdgeo-input { background: var(--field); border: 1px solid var(--line); border-radius: 12px; min-height: 52px; padding: 0 40px 0 16px; color: var(--ink); }
+.uz-page .bdgeo-input::placeholder { color: var(--placeholder); opacity: 1; }
+.uz-page .bdgeo-input.is-invalid { border-color: var(--bad); }
+.uz-page .bdgeo-input.is-valid { border-color: var(--good); }
+.uz-page .bdgeo-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(76,195,224,.22); }
+.uz-page .bdgeo-caret { border-color: var(--ink-soft); }
+.uz-page .bdgeo-list { background: var(--surface); border-color: var(--line); border-radius: 12px; }
+.uz-page .bdgeo-opt { color: var(--ink); }
+.uz-page .bdgeo-opt:hover, .uz-page .bdgeo-opt.active { background: var(--tint); color: var(--brand); }
+.uz-page .bdgeo-empty { color: var(--ink-soft); }
+
+@media (prefers-reduced-motion: reduce) { .uz-page * { transition: none !important; } }
+
+/* ব্রাউজারের ডার্ক মোড যেন রং নিজে থেকে না বদলায় */
+.uz-page input:-webkit-autofill,
+.uz-page select:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--field) inset;
+  caret-color: var(--ink);
+}
+
+/* ফন্ট ওজন: শুধু ৩০০ ও ৭০০ */
+body.uz-page, .uz-page *, .uz-page *::before, .uz-page *::after, .uz-page ::placeholder {
+  font-weight: 300 !important;
+}
+body.uz-page, .uz-page *:not(.bi):not(.iti__flag) { font-family: "Hind Siliguri" !important; }
+.uz-page :is(h1, h2, b, strong, .fw-bold, .uz-tag, .uz-home, .btn, .btn *, .uz-step, .uz-step span, .uz-code-input) {
+  font-weight: 700 !important;
+}
+/* Cloudflare Turnstile CAPTCHA — widget/error colours on this page */
+.uz-page .cf-turnstile-wrap { margin: 1.25rem 0 0; }
+.uz-page .cf-turnstile-err { color: var(--bad); }
+.uz-page .cf-turnstile-wrap.has-error .cf-turnstile { outline-color: var(--bad); }
+.uz-page .cf-turnstile-wrap.uz-submit-captcha { margin-bottom: 0; }
+
+/* ধাপ ১: CAPTCHA বাঁ পাশে, ছোট "যাচাইকরণ কোড পাঠান" বাটন ডান পাশে */
+.uz-page .cf-turnstile-wrap.uz-send-row {
+  flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 12px; margin: 1.25rem 0 0;
+}
+.uz-page .cf-turnstile-wrap.uz-send-row .cf-turnstile { margin-right: auto; }
+.uz-page .cf-turnstile-wrap.uz-send-row .cf-turnstile-err { flex: 1 1 100%; text-align: left; }
+.uz-page .btn-gradient-primary.uz-send-btn {
+  flex: 0 0 auto; font-size: .86rem; padding: .5rem 1.05rem;
+  border-radius: 999px !important; white-space: nowrap; line-height: 1.5;
+}
+@media (max-width: 420px) {
+  .uz-page .cf-turnstile-wrap.uz-send-row { justify-content: center; }
+  .uz-page .cf-turnstile-wrap.uz-send-row .cf-turnstile { margin-right: 0; }
+  .uz-page .btn-gradient-primary.uz-send-btn { flex: 1 1 100%; }
+}

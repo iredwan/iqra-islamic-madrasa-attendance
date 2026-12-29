@@ -5,11 +5,9 @@
   /* ============================================================
      ⚙️  কনফিগারেশন — Supabase URL ও publishable key এখানে বসান
      ============================================================ */
-  var CONFIG = {
-    url: 'https://virqmsvqbyzkufzqfjts.supabase.co',
-    key: 'sb_publishable_zgnj0H7H3CiG6knyyNvqFw_WrdbTwo8'
-  };
-  var ASSET_VERSION = '20261210f';
+  /* কেন্দ্রীয় কনফিগ: js/config.js (window.IIM_SUPABASE_CONFIG) */
+  var CONFIG = window.IIM_SUPABASE_CONFIG || { url: '', key: '' };
+  var ASSET_VERSION = '20261228z49';
 
   /* ============ App-open intro ============ */
   /* প্রতিটি পেজে প্রথমবার প্রবেশে .stage প্রিমিয়াম লোগো ইন্ট্রো একবার চলে
@@ -26,6 +24,9 @@
 
   /* ============ Constants ============ */
   var WEEKDAYS = ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
+  /* ডেটপিকারের ইংরেজি লেবেল (ডিজাইন অনুযায়ী সোমবার-প্রথম সপ্তাহ) */
+  var DATEPICKER_WEEKDAYS = ['Mo','Tu','We','Th','Fr','Sa','Su'];
+  var DATEPICKER_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var STREAK_WINDOW_DAYS = 120;
   var ALERT_STREAK = 3;
   var PAGE_SIZE = 1000;                      // Supabase/PostgREST default max rows per request
@@ -36,7 +37,7 @@
   var RETRY_BASE_MS = 400;
   var STUDENT_CACHE_PREFIX = 'att.students.';
   // Lightweight session columns (no heavy `marks` JSON) - enough for streaks & counts.
-  var SESSION_LIGHT_COLS = 'id,madrasa_id,batch_id,session_date,ustaza_name,present_ids,absent_ids,created_by,updated_at';
+  var SESSION_LIGHT_COLS = 'id,batch_id,session_date,ustaza_name,present_ids,absent_ids,created_by,updated_at';
 
   /* ============ localStorage helper ============ */
   var LS = {
@@ -55,6 +56,34 @@
   function fmtDate(s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
   function weekdayOf(s) { return WEEKDAYS[parseYmd(s).getDay()]; }
   function monthStart(s) { return s.slice(0,8) + '01'; }
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+  /* টাইপ করা টেক্সট থেকে তারিখ — 'DD/MM/YYYY', 'DDMMYYYY', 'DDMMYY' বা বাংলা সংখ্যায় */
+  function parseDateText(txt) {
+    var t = enDigits(String(txt == null ? '' : txt)).split(/\D+/).filter(Boolean);
+    if (t.length === 1 && t[0].length === 8) t = [t[0].slice(0,2), t[0].slice(2,4), t[0].slice(4)];
+    else if (t.length === 1 && t[0].length === 6) t = [t[0].slice(0,2), t[0].slice(2,4), '20' + t[0].slice(4)];
+    if (t.length !== 3) return null;
+    var dd = +t[0], mm = +t[1], yy = +t[2];
+    if (yy < 100) yy += 2000;
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || yy < 2000 || yy > 2100) return null;
+    var s = yy + '-' + pad(mm) + '-' + pad(dd);
+    var d = parseYmd(s);
+    if (d.getDate() !== dd || d.getMonth() !== (mm - 1)) return null;
+    return s;
+  }
+  function dateInRange(s, min, max) { return (!min || s >= min) && (!max || s <= max); }
+  /* দিন ৩১ বা মাস ১২-এর বেশি (বা সম্পূর্ণ তারিখ অবৈধ) হলে ফরম্যাট এরর */
+  function dateTextFormatError(txt) {
+    var t = enDigits(String(txt == null ? '' : txt)).split(/\D+/).filter(Boolean);
+    var dd, mm, hasYear;
+    if (t.length === 1 && (t[0].length === 8 || t[0].length === 6)) {
+      dd = +t[0].slice(0,2); mm = +t[0].slice(2,4); hasYear = true;
+    } else if (t.length >= 2) {
+      dd = +t[0]; mm = +t[1]; hasYear = t.length >= 3;
+    } else return false;
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return true;
+    return hasYear && !parseDateText(txt);
+  }
   function enDigits(s) { return String(s == null ? '' : s).replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); }); }
   function bnDigits(s) { return String(s == null ? '' : s).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'.charAt(+d); }); }
   function cleanText(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
@@ -69,16 +98,56 @@
   function validPhone(v) { return /^\+?\d{10,15}$/.test(v); }
   function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
   function waDigits(v) {
-    var d = cleanPhone(v).replace(/^\+/, '').replace(/^00/, '');
+    var raw = enDigits(String(v == null ? '' : v)).replace(/\s+[A-Za-z]{2}\s*$/, '');
+    var d = cleanPhone(raw).replace(/^\+/, '').replace(/^00/, '');
     if (d.indexOf('880') === 0) return d;
     if (d.charAt(0) === '0') return '88' + d;
     if (d.length === 10 && d.charAt(0) === '1') return '880' + d;
     return d;
   }
+  /* যোগাযোগের শেয়ার্ড লিংক হেল্পার — ফোন (ডায়ালার), WhatsApp (লোগো) ও Facebook */
+  function telDigits(v) {
+    var s = enDigits(String(v == null ? '' : v)).replace(/\s+[A-Za-z]{2}\s*$/, '').replace(/[^0-9+]/g, '');
+    if (!s) return '';
+    if (s.charAt(0) !== '+') {
+      s = s.replace(/^00/, '');
+      if (s.indexOf('880') === 0) s = '+' + s;
+      else if (s.charAt(0) === '0') s = '+88' + s;
+      else if (s.length === 10 && s.charAt(0) === '1') s = '+880' + s;
+    }
+    return s;
+  }
+  function contactTelLink(value) {
+    var d = telDigits(value);
+    return h('a', {
+      class:'contact-link', href:'tel:' + d,
+      title:'ফোন করুন', 'aria-label':'ফোন করুন: ' + value
+    }, ico('phone'), h('span', { text:value }));
+  }
+  function contactWhatsAppLink(value) {
+    return h('a', {
+      class:'contact-link', href:'https://wa.me/' + waDigits(value),
+      target:'_blank', rel:'noopener noreferrer',
+      title:'WhatsApp-এ মেসেজ করুন', 'aria-label':'WhatsApp খুলুন: ' + value
+    }, h('img', { class:'contact-wa-logo', src:'assets/icons/whatsapp.png', alt:'', 'aria-hidden':'true' }),
+      h('span', { text:value }));
+  }
+  function contactFacebookLink(value) {
+    var href = /^https?:\/\//i.test(value) ? value : ('https://' + value);
+    return h('a', {
+      class:'contact-link', href:href,
+      target:'_blank', rel:'noopener noreferrer',
+      title:'Facebook প্রোফাইল খুলুন'
+    }, h('span', { text:value }));
+  }
   function fmtTime(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '';
-    return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var h = d.getHours();
+    var meridiem = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear()
+      + ' ' + h + ':' + pad(d.getMinutes()) + ' ' + meridiem;
   }
   function fmtNoteDateTime(iso) {
     var d = new Date(iso);
@@ -151,6 +220,20 @@
     clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'
     ,trophy:'<path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4"/>'
     ,eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+    ,info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'
+    ,clipboard:'<path d="M9 4h6v3H9z"/><path d="M15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3"/><path d="M9 12h6M9 16h6"/>'
+    ,admission:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M19 8v6M22 11h-6"/>'
+    ,bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'
+    ,x:'<path d="M6 6l12 12M18 6L6 18"/>'
+    ,filterOff:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/><path d="M15.5 17.5l4 4M19.5 17.5l-4 4"/>'
+    ,megaphone:'<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M14 8a5 5 0 0 1 0 8M17 5a9 9 0 0 1 0 14"/>'
+    ,layers:'<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13.5l9 5 9-5"/>'
+    ,user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
+    ,mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>'
+    ,gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'
+    ,gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10.5 3 12 7.5 12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'
+    ,wallet:'<path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v3"/><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M16 13h2"/>'
+    ,handshake:'<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>'
 };
 
   function ico(name) {
@@ -186,12 +269,17 @@
     ov: { date: todayYmd(), mode: 'today' },
     att: { batchId: null, date: todayYmd(), ustaza: '', myMarks: {}, othersMarks: {}, existing: null, dirty: false, para: {}, paraDirty: false, paraMode: false, paraBase: {}, linkMarks: {}, linkDismissed: {} },
     rep: { ustazas: [], batchId: '', studentId: '', from: addDays(todayYmd(), -29), to: todayYmd() },
-    stu: { batchId: null, q: '' }
+    stu: { batchId: null, q: '' },
+    bat: { q: '' },
+    reg: { q: '' }
   };
 
   var MARKETING_LEADER_ROLE = 'marketing-leader';
+  var MARKETING_MEMBER_ROLE = 'marketing-member';
   function isAdmin() { return !!(S.madrasa && S.madrasa.role === 'admin'); }
   function isMarketingLeader() { return !!(S.madrasa && S.madrasa.role === MARKETING_LEADER_ROLE); }
+  function isMarketingMember() { return !!(S.madrasa && S.madrasa.role === MARKETING_MEMBER_ROLE); }
+  function isMarketingRole() { return isMarketingLeader() || isMarketingMember(); }
   function canAddStudents() { return isAdmin() || !!(S.madrasa && S.madrasa.role === 'ustaza'); }
   function isPrimaryUstaza(batchId) {
     var b = batchById(batchId);
@@ -201,6 +289,8 @@
     var normalized = String(role || '').toLowerCase();
     if (normalized === 'admin') return 'Admin';
     if (normalized === MARKETING_LEADER_ROLE) return 'মার্কেটিং লিডার';
+    if (normalized === MARKETING_MEMBER_ROLE) return 'মার্কেটিং মেম্বার';
+    if (normalized === 'staff') return 'স্টাফ';
     return 'উস্তাজা';
   }
   function memberById(uid) {
@@ -216,7 +306,7 @@
     S.students.forEach(function (s) { S.stuMap[s.id] = s; });
   }
   function studentCacheKey(batchId) {
-    return STUDENT_CACHE_PREFIX + (S.madrasa ? S.madrasa.id : 'none') + '.' + batchId;
+    return STUDENT_CACHE_PREFIX + batchId;
   }
   // Student rows contain phone numbers / PINs: never leave them on a shared device after logout.
   function clearPrivateCaches() {
@@ -249,47 +339,31 @@
     S.studentBatches[batchId] = { rows: rows || [], loadedAt: Date.now() };
     rebuildIndex();
   }
-  function persistStudentBatch(batchId) {
-    var entry = S.studentBatches[batchId];
-    if (!entry) return;
-    LS.set(studentCacheKey(batchId), JSON.stringify({ fetchedAt: entry.loadedAt, rows: entry.rows }));
-  }
+  /* স্টুডেন্ট ডাটা শুধু Supabase-ই (single source of truth) — এখানে শুধু
+     মেমোরি ক্যাশ S.studentBatches রাখা হয়; localStorage-এ পুরো সারি কপি
+     আর সংরক্ষণ করা হয় না (ফোন/পিনও ডিস্কে থাকে না)। পুরনো ভার্সনের রেখে
+     যাওয়া কপি clearPrivateCaches() মুছে দেয়। */
   function syncStudentBatchCache(batchId) {
     var entry = S.studentBatches[batchId];
     if (!entry) return;
     entry.rows = S.students.filter(function (s) { return s.batch_id === batchId; });
     entry.loadedAt = Date.now();
-    persistStudentBatch(batchId);
-  }
-  function readStudentBatchCache(batchId) {
-    try {
-      var cached = JSON.parse(LS.get(studentCacheKey(batchId)) || 'null');
-      if (!cached || !Array.isArray(cached.rows) || Date.now() - cached.fetchedAt > STUDENT_CACHE_TTL) return null;
-      replaceStudentBatch(batchId, cached.rows);
-      return cached.rows;
-    } catch (e) { return null; }
   }
   var studentInflight = {};
   async function loadStudentsForBatch(batchId, force) {
     if (!batchId || !S.madrasa) return [];
     var existing = S.studentBatches[batchId];
     if (!force && existing && Date.now() - existing.loadedAt <= STUDENT_CACHE_TTL) return existing.rows;
-    if (!force) {
-      var cached = readStudentBatchCache(batchId);
-      if (cached) return cached;
-    }
-    var mid = S.madrasa.id;
-    var key = mid + '|' + batchId;
+    var key = batchId;
     if (studentInflight[key]) return studentInflight[key];   // de-duplicate parallel callers
     var p = (async function () {
       // pagedSelect: a batch with >1000 students would otherwise be silently truncated.
       var rows = await pagedSelect('students', '*', function (q) {
-        return q.eq('madrasa_id', mid).eq('batch_id', batchId)
+        return q.eq('batch_id', batchId)
           .order('created_at', { ascending: true }).order('id');
       });
-      if (!S.madrasa || S.madrasa.id !== mid) return rows;  // logged out / switched while loading
+      if (!S.madrasa) return rows;  // logged out while loading
       replaceStudentBatch(batchId, rows);
-      persistStudentBatch(batchId);
       return rows;
     })();
     studentInflight[key] = p;
@@ -332,6 +406,7 @@
     if (!uid) return '';
     var m = memberById(uid);
     if (m && m.full_name) return m.full_name;
+    if (normalized === 'staff') return 'স্টাফ';
     return 'উস্তাজা';
   }
   function sessionUstazaNames(sess) {
@@ -416,30 +491,31 @@
   }
   function toastError(e, dupMsg) { toast(errText(e, dupMsg), true); }
 
+  var activeConfirmModal = null;
   function confirmBox(msg, okLabel, cb) {
-    var host = $('confirmHost');
-    host.textContent = '';
+    if (activeConfirmModal) activeConfirmModal.close();
     var cancel = h('button', { type:'button', class:'btn ghost', text:'না', onclick: closeConfirm });
     var ok = h('button', { type:'button', class:'btn danger', text: okLabel, onclick: function () { closeConfirm(); cb(); } });
-    host.appendChild(h('div', { class:'modal-card', role:'alertdialog', 'aria-modal':'true' },
-      h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: closeConfirm }),
-      h('p', { text: msg }), h('div', { class:'modal-actions' }, cancel, ok)));
-    host.classList.add('open');
+    var card = h('div', { class:'modal-card', role:'alertdialog', 'aria-modal':'true' },
+      h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'×', onclick: closeConfirm }),
+      h('p', { text: msg }), h('div', { class:'modal-actions' }, cancel, ok));
+    activeConfirmModal = openCenteredModal(card, {
+      onClose: function () { activeConfirmModal = null; }
+    });
     cancel.focus();
   }
   function closeConfirm() {
-    var host = $('confirmHost');
-    host.classList.remove('open');
-    host.textContent = '';
+    if (activeConfirmModal) activeConfirmModal.close();
   }
 
-  function openSheet(title, node) {
+  function openSheet(title, node, opts) {
     var host = $('sheetHost');
     host.textContent = '';
+    host.classList.toggle('center', !!(opts && opts.centered));
     host.appendChild(h('div', { class:'sheet-panel', role:'dialog', 'aria-modal':'true' },
       h('div', { class:'sheet-head' },
         h('h3', { text: title }),
-        h('button', { type:'button', 'aria-label':'বন্ধ করুন', text:'✕', onclick: closeSheet })),
+        h('button', { type:'button', 'aria-label':'বন্ধ করুন', text:'×', onclick: closeSheet })),
       node));
     host.classList.add('open');
     document.body.classList.add('noscroll');
@@ -449,6 +525,7 @@
   function closeSheet() {
     var host = $('sheetHost');
     host.classList.remove('open');
+    host.classList.remove('center');
     host.textContent = '';
     document.body.classList.remove('noscroll');
   }
@@ -477,7 +554,7 @@
     return ok;
   }
   function copyText(text) {
-    function done(ok) { toast(ok ? 'কপি হয়েছে ✓' : 'কপি করা যায়নি', !ok); }
+    function done(ok) { toast(ok ? 'কপি হয়েছে' : 'কপি করা যায়নি', !ok); }
     if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(
         function () { done(true); },
@@ -542,23 +619,74 @@
     if (r.error) throw r.error;
     S.memberships = r.data || [];
   }
+  /* সদস্যপদ না থাকলে: এই অ্যাকাউন্টের কোনো অপেক্ষমাণ (approved=false) ustaza বা
+     marketing মেম্বার রেজিস্ট্রেশন আছে কি না */
+  async function loadPendingApprovalProfile() {
+    try {
+      var r = await sb.from('ustaza_profiles')
+        .select('id, full_name, approved, created_at')
+        .eq('user_id', S.user.id)
+        .order('created_at', { ascending: false });
+      if (r && !r.error) {
+        var rows = r.data || [];
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].approved !== true) return rows[i];
+        }
+      }
+      try {
+        var sp = await sb.from('staff_profiles')
+          .select('id, full_name, approved, created_at')
+          .eq('user_id', S.user.id)
+          .order('created_at', { ascending: false });
+        if (sp && !sp.error) {
+          var srows = sp.data || [];
+          for (var k = 0; k < srows.length; k++) {
+            if (srows[k].approved !== true) return srows[k];
+          }
+        }
+      } catch (e2) {}
+
+      var m = await sb.from('marketing_members')
+        .select('id, full_name, approved, created_at')
+        .eq('user_id', S.user.id)
+        .order('created_at', { ascending: false });
+      if (m && !m.error) {
+        var mrows = m.data || [];
+        for (var j = 0; j < mrows.length; j++) {
+          if (mrows[j].approved !== true) return mrows[j];
+        }
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+
+  /* অ্যাডমিনের অনুমোদনের অপেক্ষা — ওয়ার্কস্পেস সেটআপ না দেখিয়ে এই স্ক্রিন */
+  function renderApprovalWait(profile) {
+    authShell('অনুমোদনের অপেক্ষায়', 'আপনার রেজিস্ট্রেশন এখনো অ্যাডমিনের অনুমোদনের অপেক্ষায় আছে', [
+      h('p', { class:'hint', style:'margin:0 0 14px',
+        text: (profile && profile.full_name ? profile.full_name + ' — ' : '') + 'অ্যাডমিন আপনার আবেদন অনুমোদন করলে নিচের বাটনে চাপ দিলেই সরাসরি ড্যাশবোর্ডে যেতে পারবেন।' }),
+      h('button', { type:'button', class:'btn', text:'আবার চেক করুন', onclick: function () { startApp(); } }),
+      h('a', { class:'text-link', href:'#', text:'লগআউট',
+        onclick: function (ev) { ev.preventDefault(); logout(); } })
+    ]);
+  }
+
   async function loadCurrentMadrasa() {
     if (!S.memberships.length) { S.madrasa = null; return; }
     var m = S.memberships[0];
     var r = await withRetry(function () {
-      return sb.from('madrasas').select('*').eq('id', m.madrasa_id).single();
+      return sb.from('institution').select('name').eq('id', 1).maybeSingle();
     });
     if (r.error) throw r.error;
     S.madrasa = {
-      id: r.data.id, name: r.data.name, invite_code: r.data.invite_code,
-      created_by: r.data.created_by, role: m.role
+      name: (r.data && r.data.name) || 'ইক্বরা ইসলামিক মাদরাসা',
+      role: m.role
     };
   }
   async function loadMembers() {
     if (!S.madrasa) return;
-    var mid = S.madrasa.id;
     var r = await withRetry(function () {
-      return sb.from('memberships').select('*').eq('madrasa_id', mid);
+      return sb.from('memberships').select('*');
     });
     if (r.error) throw r.error;
     S.members = r.data || [];
@@ -567,9 +695,8 @@
   }
   async function loadCore() {
     if (!S.madrasa) return;
-    var mid = S.madrasa.id;
     S.batches = await pagedSelect('batches', '*', function (q) {
-      return q.eq('madrasa_id', mid).order('created_at', { ascending: true }).order('id');
+      return q.order('created_at', { ascending: true }).order('id');
     });
     S.students = [];
     S.studentBatches = {};
@@ -597,18 +724,17 @@
     if (!S.madrasa) return [];
     opts = opts || {};
     var full = !opts.light;
-    var mid = S.madrasa.id;
     if (!opts.force && sessionRangeFresh(from, to, full)) return sessionsIn(from, to);
 
-    var key = mid + '|' + from + '|' + to + '|' + (full ? 'f' : 'l');
+    var key = from + '|' + to + '|' + (full ? 'f' : 'l');
     if (sessionInflight[key]) return sessionInflight[key];
 
     var p = (async function () {
       var rows = await pagedSelect('sessions', full ? '*' : SESSION_LIGHT_COLS, function (q) {
-        return q.eq('madrasa_id', mid).gte('session_date', from).lte('session_date', to)
+        return q.gte('session_date', from).lte('session_date', to)
           .order('session_date', { ascending: false }).order('id');
       });
-      if (!S.madrasa || S.madrasa.id !== mid) return rows;   // logged out / switched while loading
+      if (!S.madrasa) return rows;   // logged out while loading
       S.sessions = S.sessions.filter(function (s) { return s.session_date < from || s.session_date > to; }).concat(rows);
       var now = Date.now();
       sessionRanges = sessionRanges.filter(function (r) {
@@ -672,17 +798,383 @@
     for (var i = 1; i < arguments.length; i++) append(el, arguments[i]);
     return el;
   }
+
+  /* ============ রিইউজেবল ফর্ম ও UI উইজেট ============ */
+  /* ফর্ম ফিল্ড — লেবেল, কন্ট্রোল (প্রয়োজনে select-wrap), ঐচ্ছিক মার্কার ও
+     ইনলাইন এরর একই কাঠামোয় তৈরি করে। */
+  function formField(label, control, opts) {
+    opts = opts || {};
+    var labelEl;
+    if (label && label.nodeType) labelEl = label;
+    else {
+      labelEl = h('label', { class:'field-label', for: opts.for || null });
+      append(labelEl, label);
+      if (opts.optional) append(labelEl, [' ', h('span', { class:'opt', text:'(ঐচ্ছিক)' })]);
+      else if (opts.required !== false) append(labelEl, [' ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' })]);
+    }
+    var body = opts.select ? h('div', { class:'select-wrap' }, control) : control;
+    var children = [labelEl, body];
+    if (opts.error) children.push(opts.error);
+    return h('div', { class:'form-field' + (opts.className ? ' ' + opts.className : '') }, children);
+  }
+
+  /* ফর্মের সার্বিক এরর বার্তা — clear()/show(msg, focusEl) একসাথে সামলায় */
+  function formFeedback() {
+    var el = h('p', { class:'form-error', hidden:'' });
+    return {
+      el: el,
+      clear: function () { el.hidden = true; el.textContent = ''; },
+      show: function (msg, focusEl) {
+        el.textContent = msg || '';
+        el.hidden = !msg;
+        if (msg && focusEl) { try { focusEl.focus(); } catch (e) {} }
+      }
+    };
+  }
+
+  /* ফিল্ডের নিচের ইনলাইন এরর (field-error) + ইনপুটের input-invalid ক্লাস */
+  function fieldError(input) {
+    var el = h('p', { class:'field-error', 'aria-live':'polite', hidden:'' });
+    return {
+      el: el,
+      set: function (msg) {
+        el.textContent = msg || '';
+        el.hidden = !msg;
+        if (input) input.classList.toggle('input-invalid', !!msg);
+      }
+    };
+  }
+
+  /* সাবমিট বাটনের busy/idle অবস্থা — disabled ও লেবেল একসাথে বদলায়;
+     renderLabel দিলে আইকন-সহ কাস্টম লেবেলও আঁকা যায় */
+  function buttonState(btn, idleText, renderLabel) {
+    var idleLabel = idleText != null ? idleText : btn.textContent;
+    function paint(text) {
+      if (renderLabel) renderLabel(text);
+      else btn.textContent = text;
+    }
+    return {
+      busy: function (text) {
+        btn.disabled = true;
+        if (text != null) paint(text);
+      },
+      idle: function (text) {
+        btn.disabled = false;
+        paint(text != null ? text : idleLabel);
+      }
+    };
+  }
+
+  /* সার্চ ইনপুট — টেক্সট ইনপুট ক্লাস, প্লেসহোল্ডার ও input লিসেনার একসাথে */
+  function searchInput(opts) {
+    opts = opts || {};
+    var props = {
+      type:'search',
+      class:'text-input' + (opts.className ? ' ' + opts.className : ''),
+      placeholder: opts.placeholder || ''
+    };
+    if (opts.value != null) props.value = opts.value;
+    if (opts.autocomplete) props.autocomplete = opts.autocomplete;
+    if (opts.enterKeyHint) props.enterkeyhint = opts.enterKeyHint;
+    if (opts.ariaLabel) props['aria-label'] = opts.ariaLabel;
+    if (opts.id) props.id = opts.id;
+    if (opts.disabled) props.disabled = true;
+    var input = h('input', props);
+    if (opts.onInput) input.addEventListener('input', function () { opts.onInput(input.value, input); });
+    return input;
+  }
+
+  /* খালি অবস্থার বার্তা — ডিফল্ট .empty, muted:true হলে .muted-box */
+  function emptyState(children, opts) {
+    opts = opts || {};
+    var cls = opts.muted ? 'muted-box' : 'empty';
+    if (opts.className) cls += ' ' + opts.className;
+    var props = { class: cls };
+    if (opts.style) props.style = opts.style;
+    return h('div', props, children);
+  }
+
+  /* কাউন্ট-সহ সেকশন শিরোনাম (.h2) */
+  function countHeading(title, countEl, extra) {
+    var el = h('div', { class:'h2' }, h('span', {}, title, countEl));
+    if (extra) append(el, extra);
+    return el;
+  }
+
+  /* সেন্টারড মডাল (confirmHost) — ব্যাকড্রপ, Escape ও স্ক্রল-লক লাইফসাইকল */
+  function openCenteredModal(card, opts) {
+    opts = opts || {};
+    var host = $('confirmHost');
+    host.textContent = '';
+    host.appendChild(card);
+    host.classList.add('open');
+    if (opts.backdropClass) host.classList.add(opts.backdropClass);
+    if (opts.lockScroll) document.body.classList.add('noscroll');
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onEsc);
+      host.classList.remove('open');
+      if (opts.backdropClass) host.classList.remove(opts.backdropClass);
+      host.textContent = '';
+      if (opts.lockScroll) document.body.classList.remove('noscroll');
+      if (opts.onClose) opts.onClose();
+    }
+    function onEsc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onEsc);
+    return { host: host, card: card, close: close };
+  }
+
+  /* ============ রিইউজেবল ডেটপিকার (dateField) ============ */
+  /* NgbDatePicker-জাতীয় ক্যালেন্ডার পপআপসহ তারিখ ফিল্ড — যেসব জায়গায় তারিখ নেওয়া
+     হয় সবখানে এটিই ব্যবহার করুন (native <input type="date"> নয়)।
+     dateField({ value, min, max, allowClear, ariaLabel, onChange }) রিটার্ন করে
+     { el, get, set, open, close, toggle } — value সবসময় 'YYYY-MM-DD' বা ''। */
+  var dpPopup = null, dpOwner = null;
+  function closeDatePicker() {
+    if (dpOwner) dpOwner.el.classList.remove('dp-open');
+    if (dpPopup) dpPopup.remove();
+    dpPopup = null; dpOwner = null;
+    document.removeEventListener('mousedown', dpOutside, true);
+    document.removeEventListener('keydown', dpKeyClose, true);
+  }
+  function dpOutside(e) {
+    if (!dpOwner || dpOwner.el.contains(e.target)) return;
+    closeDatePicker();
+  }
+  function dpKeyClose(e) { if (e.key === 'Escape') closeDatePicker(); }
+
+  function dateField(opts) {
+    opts = opts || {};
+    var value = opts.value || '';
+    var min = opts.min || '';
+    var max = opts.max || '';
+    var allowClear = opts.allowClear !== false;
+    var onChange = opts.onChange || function () {};
+
+    var inp = h('input', {
+      type:'text', class:'text-input datefield-input', inputmode:'numeric',
+      autocomplete:'off', enterkeyhint:'go', placeholder:'DD/MM/YYYY',
+      'aria-label': opts.ariaLabel || 'তারিখ'
+    });
+    var iconBtn = h('button', { type:'button', class:'datefield-toggle', title:'ক্যালেন্ডার', 'aria-label':'ক্যালেন্ডার খুলুন' }, ico('calendar'));
+    var err = fieldError(inp);
+    var wrap = h('div', { class:'datefield' }, inp, iconBtn, err.el);
+    var view = null;
+    var DATE_FORMAT_ERROR = 'সঠিক ফরম্যাটের ডেট দিন';
+    function showFormatError(raw) {
+      var bad = dateTextFormatError(raw);
+      err.set(bad ? DATE_FORMAT_ERROR : '');
+      return bad;
+    }
+
+    function paint() { inp.value = value ? fmtDate(value) : ''; }
+    var reported = opts.value || '';   // শেষ যে মান onChange-এ জানানো হয়েছে
+    function fireChange() {
+      if (reported === value) return;
+      reported = value;
+      onChange(value);
+    }
+    function setValue(v, fire) {
+      value = v || '';
+      reported = value;
+      err.set('');
+      paint();
+      if (fire) onChange(value);
+    }
+    function committed(v) {
+      value = v;
+      err.set('');
+      paint();
+      fireChange();
+    }
+    /* টাইপ করা টেক্সট থেকে সম্পূর্ণ বৈধ তারিখ পার্স হলেই পপআপ-ক্যালেন্ডার
+       সেই মাসে গিয়ে দিনটি হাইলাইট করে। ইনপুটের লেখা কখনো বদলানো হয় না —
+       ব্যবহারকারী যা লিখেছে সেটিই থাকে (ক্যানোনিকাল ফরম্যাট হয় blur-এ)।
+       onChange এখানে ফায়ার করে না — সেটি blur/সিলেকশনে একবারই হয়। */
+    function syncFromText() {
+      var raw = inp.value;
+      showFormatError(raw);
+      if (!raw.trim()) return;
+      var v = parseDateText(raw);
+      if (!v || !dateInRange(v, min, max)) return;
+      value = v;
+      if (dpOwner === api && dpPopup) {
+        var p = v.split('-');
+        view = clampView(+p[0], +p[1]);
+        renderPopup();
+      }
+    }
+    function clampView(y, m) {
+      var minP = min ? min.split('-').map(Number) : null;
+      var maxP = max ? max.split('-').map(Number) : null;
+      if (minP && (y < minP[0] || (y === minP[0] && m < minP[1]))) { y = minP[0]; m = minP[1]; }
+      if (maxP && (y > maxP[0] || (y === maxP[0] && m > maxP[1]))) { y = maxP[0]; m = maxP[1]; }
+      return { y:y, m:m };
+    }
+
+    /* ইনপুটে ফোকাস করলে ক্যালেন্ডার খোলে; বের হলে বন্ধ হয় — তবে পপআপের
+       ভেতরে (মাস/বছর সিলেক্ট) ফোকাস গেলে খোলা থাকে। blur-এর পর টাইপ করা
+       বৈধ তারিখ কমিট হয় — পপআপ বাইরের ক্লিকে আগে বন্ধ হয়ে গেলেও। */
+    var blurSession = 0;
+    inp.addEventListener('focus', function () { open(); });
+    inp.addEventListener('blur', function () {
+      var session = ++blurSession;
+      setTimeout(function () {
+        if (session !== blurSession) return;                     // মাঝে আবার ফোকাস হলে পুরনো টাইমার বাতিল
+        var active = document.activeElement;
+        if (active && dpPopup && dpPopup.contains(active)) return;  // পপআপের ভেতরে ফোকাস — খোলা থাকুক
+        if (active === inp) return;                              // ফোকাস ফিরে এসেছে — focus-হ্যান্ডলার দেখবে
+        closeDatePicker();
+        var v = parseDateText(inp.value);
+        if (v && dateInRange(v, min, max)) committed(v);
+        else if (inp.value.trim() && showFormatError(inp.value)) fireChange();
+        else { err.set(''); paint(); fireChange(); }               // টেক্সট partial/invalid হলেও soft-কমিট হওয়া মান জানান হয়
+      }, 0);
+    });
+    /* ইতিমধ্যে ফোকাসড ইনপুটে আবার ক্লিক করলে focus ইভেন্ট হয় না — mousedown-এ পপআপ নিশ্চিত করুন */
+    inp.addEventListener('mousedown', function () {
+      if (dpOwner !== api) open();
+    });
+    /* টাইপ করা তারিখ বদলালে খোলা ক্যালেন্ডারও সাথে সাথে রিফ্লেক্ট করে */
+    inp.addEventListener('input', function () { syncFromText(); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+    /* আইকন বাটনে ক্লিক করলে ফোকাস না সরে টগল হয় */
+    iconBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    iconBtn.addEventListener('click', function () {
+      if (dpOwner === api) closeDatePicker();
+      else {
+        if (document.activeElement !== inp) inp.focus();
+        open();
+      }
+    });
+
+    function renderPopup() {
+      dpPopup.textContent = '';
+      var y = view.y, m = view.m;
+      var todayP = S.today.split('-');
+      var minP = min ? min.split('-').map(Number) : null;
+      var maxP = max ? max.split('-').map(Number) : null;
+      var canPrev = !minP || (y > minP[0] || (y === minP[0] && m > minP[1]));
+      var canNext = !maxP || (y < maxP[0] || (y === maxP[0] && m < maxP[1]));
+
+      var head = h('div', { class:'dp-head' });
+      head.appendChild(h('button', {
+        type:'button', class:'dp-nav', title:'আগের মাস', 'aria-label':'আগের মাস',
+        disabled: !canPrev,
+        onclick: function () { view = clampView(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1); renderPopup(); }
+      }, ico('left')));
+      var monthSel = h('select', { class:'dp-select', 'aria-label':'মাস' });
+      DATEPICKER_MONTHS.forEach(function (name, i) { monthSel.appendChild(h('option', { value:String(i + 1), text:name })); });
+      monthSel.value = String(m);
+      monthSel.addEventListener('change', function () { view = clampView(y, +monthSel.value); renderPopup(); });
+      head.appendChild(monthSel);
+      var todayY = +todayP[0];
+      var yFrom = minP ? minP[0] : todayY - 20;
+      var yTo = maxP ? maxP[0] : todayY + 5;
+      if (value) { yFrom = Math.min(yFrom, +value.split('-')[0]); yTo = Math.max(yTo, +value.split('-')[0]); }
+      yFrom = Math.min(yFrom, y); yTo = Math.max(yTo, y);
+      var yearSel = h('select', { class:'dp-select', 'aria-label':'বছর' });
+      for (var yy = yTo; yy >= yFrom; yy--) yearSel.appendChild(h('option', { value:String(yy), text:String(yy) }));
+      yearSel.value = String(y);
+      yearSel.addEventListener('change', function () { view = clampView(+yearSel.value, m); renderPopup(); });
+      head.appendChild(yearSel);
+      head.appendChild(h('button', {
+        type:'button', class:'dp-nav', title:'পরের মাস', 'aria-label':'পরের মাস',
+        disabled: !canNext,
+        onclick: function () { view = clampView(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1); renderPopup(); }
+      }, ico('right')));
+      dpPopup.appendChild(head);
+
+      var grid = h('div', { class:'dp-grid' });
+      DATEPICKER_WEEKDAYS.forEach(function (w) { grid.appendChild(h('div', { class:'dp-weekday', text:w })); });
+      var firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+      var total = daysInMonth(y, m);
+      var prevTotal = m === 1 ? daysInMonth(y - 1, 12) : daysInMonth(y, m - 1);
+      var i, d;
+      for (i = 0; i < firstDow; i++) {
+        grid.appendChild(h('button', { type:'button', class:'dp-day outside', text:String(prevTotal - firstDow + 1 + i), disabled:true, tabindex:'-1' }));
+      }
+      for (d = 1; d <= total; d++) {
+        (function (d) {
+          var ymd = y + '-' + pad(m) + '-' + pad(d);
+          var cls = 'dp-day' + (ymd === value ? ' selected' : '') + (ymd === S.today ? ' today' : '');
+          grid.appendChild(h('button', {
+            type:'button', class:cls, text:String(d),
+            disabled: !dateInRange(ymd, min, max),
+            onclick: function () { closeDatePicker(); committed(ymd); }
+          }));
+        })(d);
+      }
+      var trailing = (7 - ((firstDow + total) % 7)) % 7;
+      for (i = 1; i <= trailing; i++) {
+        grid.appendChild(h('button', { type:'button', class:'dp-day outside', text:String(i), disabled:true, tabindex:'-1' }));
+      }
+      dpPopup.appendChild(grid);
+
+      if (allowClear) {
+        dpPopup.appendChild(h('div', { class:'dp-foot' },
+          h('button', { type:'button', class:'dp-clear', text:'মুছুন', onclick: function () { closeDatePicker(); setValue('', true); } })));
+      }
+    }
+
+    function open() {
+      closeDatePicker();
+      dpOwner = api;
+      var base = value ? value.split('-') : S.today.split('-');
+      view = clampView(+base[0], +base[1]);
+      dpPopup = h('div', { class:'datefield-popup', role:'dialog', 'aria-label':'ক্যালেন্ডার' });
+      /* পপআপের বাটনে ক্লিকে ইনপুটের ফোকাস যেন না সরে (blur হলে পপআপ বন্ধ হয়ে যাবে);
+         মাস/বছর <select> বাদ — সেগুলোতে ফোকাস গেলে blur-হ্যান্ডলার নিজেই আটকে রাখে */
+      dpPopup.addEventListener('mousedown', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (btn) e.preventDefault();
+      });
+      renderPopup();
+      wrap.appendChild(dpPopup);
+      wrap.classList.add('dp-open');
+      requestAnimationFrame(function () {
+        if (!dpPopup) return;
+        var rect = wrap.getBoundingClientRect();
+        dpPopup.classList.toggle('up', window.innerHeight - rect.bottom < (dpPopup.offsetHeight || 340) + 8);
+        dpPopup.classList.toggle('align-right', rect.left + (dpPopup.offsetWidth || 288) > window.innerWidth - 8);
+      });
+      document.addEventListener('mousedown', dpOutside, true);
+      document.addEventListener('keydown', dpKeyClose, true);
+    }
+
+    var api = {
+      el: wrap,
+      /* এডিটিং-এর মাঝে সাবমিট হলেও (blur না হলে) টাইপ করা বৈধ তারিখ পড়া হয় */
+      get: function () {
+        if (document.activeElement === inp) {
+          var v = parseDateText(inp.value);
+          if (v && dateInRange(v, min, max)) return v;
+        }
+        return value;
+      },
+      set: function (v) { setValue(v, false); },
+      open: open,
+      close: closeDatePicker,
+      focusInput: function () { inp.focus(); },
+      isOpen: function () { return dpOwner === api; },
+      toggle: function () { if (dpOwner === api) closeDatePicker(); else open(); }
+    };
+    paint();
+    return api;
+  }
+
+  /* তারিখ বাছাইয়ের পর go() রি-রেন্ডারেও ফিল্ডটি খোলা থাকে — নতুন মান চোখে দেখা যায় */
+  var pickBarOpen = false;
   function dateBar(o) {
     var d = o.date;
     var isToday = d === S.today;
-    var picker = h('input', { type:'date', class:'date-input', 'aria-label':'তারিখ', value: d, max: S.today });
-    var pickWrap = h('div', { class:'pick' }, picker);
-    picker.addEventListener('change', function () {
-      var v = picker.value;
-      if (!v) return;
-      if (v > S.today) v = S.today;
-      o.onChange(v);
+    var picker = dateField({
+      value: d, max: S.today, allowClear:false, ariaLabel:'তারিখ',
+      onChange: function (v) { if (v) o.onChange(v); }
     });
+    var pickWrap = h('div', { class:'pick' + (pickBarOpen ? ' open' : '') }, picker.el);
     return h('div', { class:'datebar' },
       h('div', { class:'db-row' },
         h('button', { type:'button', class:'db-step', 'aria-label':'আগের দিন', onclick: function () { o.onChange(addDays(d,-1)); } }, ico('left')),
@@ -690,21 +1182,230 @@
           h('span', { class:'db-week', text: weekdayOf(d) + (isToday ? ' (আজ)' : '') }),
           h('span', { class:'db-date', text: bnDigits(fmtDate(d)) })),
         h('button', { type:'button', class:'db-step', 'aria-label':'পরের দিন', disabled: d >= S.today, onclick: function () { o.onChange(addDays(d,1)); } }, ico('right'))),
-      h('button', { type:'button', class:'db-pick', onclick: function () { pickWrap.classList.toggle('open'); } }, ico('calendar'), 'তারিখ বেছে নিন'),
+      h('button', { type:'button', class:'db-pick', onclick: function () {
+          pickBarOpen = !pickWrap.classList.contains('open');
+          pickWrap.classList.toggle('open', pickBarOpen);
+          if (pickBarOpen) picker.focusInput(); else picker.close();
+        } }, ico('calendar'), 'তারিখ বেছে নিন'),
       pickWrap);
   }
+  /* সার্চ-সহ সিলেক্ট (কম্বোবক্স) — লিখে খুঁজে একটি আইটেম বেছে নেওয়া যায়।
+     searchSelect({ options:[{value,label}], value, label, placeholder, emptyText,
+                    disabled, onChange }) → { el, input, getValue(), setValue(v),
+     setOptions([...]), setDisabled(bool) } */
+  function searchSelect(opts) {
+    opts = opts || {};
+    var options = (opts.options || []).slice();
+    var currentValue = '';
+    var currentLabel = '';
+    var disabled = !!opts.disabled;
+    var isOpen = false;
+    var filtered = [];
+    var active = -1;
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'search-input';
+    input.autocomplete = 'off';
+    input.placeholder = opts.placeholder || '';
+    if (opts.label) input.setAttribute('aria-label', opts.label);
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+
+    var caret = document.createElement('span');
+    caret.className = 'search-caret';
+    caret.setAttribute('aria-hidden', 'true');
+
+    var list = document.createElement('div');
+    list.className = 'search-list';
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+
+    var control = document.createElement('div');
+    control.className = 'search-select-control';
+    control.appendChild(input);
+    control.appendChild(caret);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'search-select';
+    wrap.appendChild(control);
+    wrap.appendChild(list);
+
+    function norm(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+    function labelOf(v) {
+      for (var i = 0; i < options.length; i++) {
+        if (String(options[i].value) === String(v)) return options[i].label;
+      }
+      return '';
+    }
+    function syncInput() { input.value = currentLabel; }
+    function setCurrent(v) {
+      currentValue = v == null ? '' : String(v);
+      currentLabel = labelOf(currentValue);
+      syncInput();
+    }
+    function close() {
+      isOpen = false; list.hidden = true; active = -1;
+      input.setAttribute('aria-expanded', 'false');
+    }
+    function render(q) {
+      var nq = norm(q);
+      filtered = options.filter(function (o) { return !nq || norm(o.label).indexOf(nq) !== -1; });
+      list.textContent = '';
+      if (!filtered.length) {
+        var empty = document.createElement('div');
+        empty.className = 'search-empty';
+        empty.textContent = opts.emptyText || 'কোনো ফলাফল নেই';
+        list.appendChild(empty);
+        return;
+      }
+      filtered.forEach(function (o, idx) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'search-opt' + (String(o.value) === currentValue ? ' on' : '') + (idx === active ? ' active' : '');
+        btn.setAttribute('role', 'option');
+        btn.textContent = o.label;
+        btn.addEventListener('pointerdown', function (e) { e.preventDefault(); choose(o); });
+        btn.addEventListener('click', function (e) { e.preventDefault(); choose(o); });
+        list.appendChild(btn);
+      });
+    }
+    function openList(q) {
+      if (disabled) return;
+      isOpen = true; list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      render(q);
+    }
+    function choose(o) {
+      var changed = String(o.value) !== currentValue;
+      setCurrent(o.value);
+      close();
+      if (changed && opts.onChange) opts.onChange(currentValue);
+    }
+    /* ক্লিক/ফোকাসে ইনপুট খালি হয়ে সব অপশন নিচে দেখায়; টাইপ করলে সেই লেখা
+       দিয়ে ফিল্টার হয়, আর কিছু না বেছলে ব্লারে আগের নির্বাচিত নাম ফিরে আসে */
+    input.addEventListener('focus', function () {
+      if (disabled) return;
+      input.value = '';
+      openList('');
+    });
+    input.addEventListener('click', function () {
+      if (disabled || isOpen) return;
+      input.value = '';
+      openList('');
+    });
+    input.addEventListener('input', function () {
+      if (disabled) return;
+      openList(input.value);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) openList(input.value);
+        if (filtered.length) { active = Math.min(active + 1, filtered.length - 1); render(input.value); }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) openList(input.value);
+        if (filtered.length) { active = Math.max(active - 1, 0); render(input.value); }
+      } else if (e.key === 'Enter') {
+        if (isOpen) {
+          e.preventDefault();
+          var pick = filtered[active >= 0 ? active : 0];
+          if (pick) choose(pick);
+        }
+      } else if (e.key === 'Escape') {
+        if (isOpen) { e.preventDefault(); e.stopPropagation(); close(); }
+      }
+    });
+    /* বাইরে ক্লিক/ফোকাস সরে গেলে তালিকা বন্ধ; হুবহু নাম লেখা থাকলে সেটিই নির্বাচিত,
+       নাহলে আগের নির্বাচিত আইটেমের নামে ফিরে যায় */
+    input.addEventListener('blur', function () {
+      setTimeout(function () {
+        var text = norm(input.value);
+        if (isOpen) close();
+        if (text) {
+          for (var i = 0; i < options.length; i++) {
+            if (norm(options[i].label) === text) { choose(options[i]); return; }
+          }
+        }
+        syncInput();
+      }, 120);
+    });
+
+    if (disabled) input.disabled = true;
+    setCurrent(opts.value != null ? opts.value : (options[0] ? options[0].value : ''));
+
+    return {
+      el: wrap,
+      input: input,
+      getValue: function () { return currentValue; },
+      setValue: function (v) { setCurrent(v); close(); },
+      setOptions: function (list) {
+        options = (list || []).slice();
+        if (labelOf(currentValue) === '') setCurrent(options[0] ? options[0].value : '');
+        else syncInput();
+        if (isOpen) render(input.value);
+      },
+      setDisabled: function (b) {
+        disabled = !!b;
+        input.disabled = disabled;
+        if (disabled) close();
+      }
+    };
+  }
+
+  /* রেফারেল কোডের নিচে রেফারেন্সকারীর নাম দেখায় — lookup_marketing_referrer RPC */
+  var referrerNameCache = {};
+  function withReferrerName(code) {
+    var wrap = h('div', { class:'ref-code-wrap' });
+    var val = code == null ? '' : String(code).trim();
+    wrap.appendChild(h('b', { text: val || '—' }));
+    if (!val) return wrap;
+    var nameEl = h('small', { class:'ref-name' });
+    wrap.appendChild(nameEl);
+    function paint(name) {
+      if (!name) { if (nameEl.parentNode) nameEl.remove(); return; }
+      nameEl.textContent = name;
+    }
+    var key = val.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(referrerNameCache, key)) {
+      paint(referrerNameCache[key]);
+      return wrap;
+    }
+    nameEl.textContent = '…';
+    try {
+      sb.rpc('lookup_marketing_referrer', { p_code: val }).then(function (r) {
+        var name = (!r.error && r.data && r.data.found) ? (r.data.name || '') : '';
+        referrerNameCache[key] = name;
+        paint(name);
+      }).catch(function () { paint(''); });
+    } catch (e) { paint(''); }
+    return wrap;
+  }
+
   function batchSelect(value, onChange, withAll) {
-    var sel = h('select', { class:'sel', 'aria-label':'ব্যাচ' });
-    if (withAll) sel.appendChild(h('option', { value:'', text:'সব ব্যাচ' }));
-    S.batches.forEach(function (b) { sel.appendChild(h('option', { value: b.id, text: b.name })); });
-    sel.value = value || '';
-    sel.addEventListener('change', function () { onChange(sel.value); });
-    return h('div', { class:'select-wrap' }, sel);
+    var options = [];
+    if (withAll) options.push({ value:'', label:'সব ব্যাচ' });
+    S.batches.forEach(function (b) { options.push({ value: b.id, label: b.name }); });
+    var initial = value || '';
+    var found = options.some(function (o) { return String(o.value) === String(initial); });
+    if (!found) initial = withAll ? '' : (options[0] ? options[0].value : '');
+    var comp = searchSelect({
+      options: options,
+      value: initial,
+      label: 'ব্যাচ',
+      placeholder: 'ব্যাচের নাম লিখে খুঁজুন',
+      emptyText: 'এই নামে কোনো ব্যাচ নেই',
+      onChange: function (v) { if (onChange) onChange(v); }
+    });
+    comp.el.searchSelect = comp;
+    return comp.el;
   }
   function contactLinks(st) {
     var out = [];
-    if (st.phone) out.push(h('a', { class:'mini', href:'tel:' + cleanPhone(st.phone), title:'কল করুন', 'aria-label': st.name + ' কে কল করুন' }, ico('phone')));
-    if (st.whatsapp) out.push(h('a', { class:'mini wa', href:'https://wa.me/' + waDigits(st.whatsapp), target:'_blank', rel:'noopener', title:'WhatsApp' }, ico('chat')));
+    if (st.phone) out.push(h('a', { class:'mini', href:'tel:' + telDigits(st.phone), title:'কল করুন', 'aria-label': st.name + ' কে কল করুন' }, ico('phone')));
+    if (st.whatsapp) out.push(h('a', { class:'mini wa', href:'https://wa.me/' + waDigits(st.whatsapp), target:'_blank', rel:'noopener noreferrer', title:'WhatsApp', 'aria-label': st.name + '-এর WhatsApp খুলুন' }, h('img', { class:'mini-wa-logo', src:'assets/icons/whatsapp.png', alt:'', 'aria-hidden':'true' })));
     return out;
   }
 
@@ -717,16 +1418,27 @@
     { id:'attendance', label:'হাজিরা গ্রহণ', icon:'tick', description:'ব্যাচ ও তারিখ অনুযায়ী হাজিরা নিন' },
     { id:'reports', label:'রিপোর্ট', icon:'file', description:'হাজিরার রিপোর্ট ও পরিসংখ্যান দেখুন' },
     { id:'students', label:'স্টুডেন্টস', icon:'users', description:'ব্যাচ অনুযায়ী স্টুডেন্ট লিস্ট দেখুন' },
+    { id:'batches', label:'ব্যাচ ম্যানেজমেন্ট', icon:'layers', description:'ব্যাচ তৈরি, নাম বদল, মুছে ফেলা ও রেজিস্ট্রেশন চালু/বন্ধ করুন' },
+    { id:'registrations', label:'রেজিস্ট্রেশন', icon:'clipboard', description:'ওয়েবসাইটের ফর্মে জমা হওয়া স্টুডেন্ট রেজিস্ট্রেশন দেখুন ও সম্পাদনা করুন' },
+    { id:'admissions', label:'ভর্তি', icon:'admission', description:'রেজিস্ট্রেশন থেকে ভর্তি প্রসেস করুন ও Admission ID তৈরি করুন' },
+    { id:'hadiya', label:'হাদিয়া', icon:'gift', description:'ওয়েবসাইট থেকে জমা হওয়া মাসিক হাদিয়া যাচাই ও নিয়ন্ত্রণ করুন' },
+    { id:'expenses', label:'হিসাব ও খরচ', icon:'wallet', description:'ভর্তি ও মাসিক হাদিয়ার আয়ের বণ্টন, শতাংশ ও অন্যান্য খাতের খরচ দেখুন' },
+    { id:'marketing', label:'মার্কেটিং', icon:'handshake', description:'মার্কেটিং আয়, উইথড্র ও রেফারেল লিংক দেখুন' },
+    { id:'marketing-members', label:'মার্কেটিং মেম্বার', icon:'user', description:'রেজিস্ট্রার্ড মার্কেটিং মেম্বারদের তালিকা দেখুন ও তথ্য সম্পাদনা করুন' },
+    { id:'notifications', label:'নোটিফিকেশন', icon:'bell', hidden:true, description:'সকল নোটিফিকেশন দেখুন' },
     { id:'results', label:'ফলাফল', icon:'trophy', description:'পরীক্ষার রেজাল্ট শিট তৈরি ও মার্ক এন্ট্রি করুন' },
     { id:'notes', label:'আমার নোট', icon:'book', description:'ব্যক্তিগত নোট লিখুন ও সংরক্ষণ করুন' },
-    { id:'admin', label:'Admin প্যানেল', icon:'shield', description:'সদস্য, ভূমিকা ও মাদ্রাসার সেটিংস পরিচালনা করুন' }
+    { id:'ustaza', label:'উস্তাজা', icon:'hijab', description:'উস্তাজাদের তথ্য অনুমোদন, সম্পাদনা ও মুছে ফেলুন' },
+    { id:'staff', label:'স্টাফ', icon:'user', description:'স্টাফদের তথ্য অনুমোদন, সম্পাদনা ও মুছে ফেলুন' },
+    { id:'admin', label:'Admin প্যানেল', icon:'shield', description:'সদস্য, ভূমিকা ও প্রতিষ্ঠানের সেটিংস পরিচালনা করুন' },
+    { id:'profile', label:'Profile', icon:'user', description:'নিজের নাম ও পাসওয়ার্ড পরিচালনা করুন' }
   ];
   function visibleTabs() {
-    var allowed = isMarketingLeader()
-      ? ['students', 'notes']
+    var allowed = isMarketingRole()
+      ? ['students', 'registrations', 'marketing', 'notes', 'notifications', 'profile']
       : isAdmin()
-      ? ['dashboard', 'overview', 'attendance', 'reports', 'students', 'results', 'notes', 'admin']
-      : ['dashboard', 'overview', 'attendance', 'reports', 'students', 'results', 'notes'];
+      ? ['dashboard', 'overview', 'attendance', 'reports', 'students', 'batches', 'registrations', 'admissions', 'hadiya', 'expenses', 'ustaza', 'staff', 'marketing', 'marketing-members', 'results', 'notes', 'notifications', 'admin', 'profile']
+      : ['dashboard', 'overview', 'attendance', 'reports', 'students', 'registrations', 'results', 'marketing', 'notes', 'notifications', 'profile'];
     return TABS.filter(function (tab) { return allowed.indexOf(tab.id) !== -1; });
   }
   function canAccessView(view) {
@@ -735,7 +1447,7 @@
   }
   function externalLinksList() {
     var links = [];
-    if (!isMarketingLeader()) {
+    if (!isMarketingRole()) {
       links.push({
         title:'হরফ স্লাইডার',
         description:'ইন্টারেক্টিভ হরফ শেখার ওয়েবসাইট',
@@ -761,11 +1473,22 @@
     overview:{ style:'dashboard/overview/overview.css', script:'dashboard/overview/overview.js' },
     attendance:{ style:'dashboard/attendance/attendance.css', script:'dashboard/attendance/attendance.js' },
     reports:{ style:'dashboard/reports/reports.css', script:'dashboard/reports/reports.js' },
-    students:{ style:'dashboard/students/students.css', script:'dashboard/students/students.js' },
+    students:{ style:'dashboard/students/students.css', script:'dashboard/students/students.js', deps:['js/phone-input.js'] },
+    batches:{ style:'dashboard/batches/batches.css', script:'dashboard/batches/batches.js' },
+    registrations:{ style:'dashboard/registrations/registrations.css', script:'dashboard/registrations/registrations.js', deps:['js/phone-input.js', 'js/bd-geo.js'] },
+    admissions:{ style:'dashboard/admissions/admissions.css', script:'dashboard/admissions/admissions.js', deps:['js/phone-input.js'] },
+    hadiya:{ style:'dashboard/hadiya/hadiya.css', script:'dashboard/hadiya/hadiya.js', deps:['js/bd-geo.js'] },
+    expenses:{ style:'dashboard/expenses/expenses.css', script:'dashboard/expenses/expenses.js' },
+    marketing:{ style:'dashboard/marketing/marketing.css', script:'dashboard/marketing/marketing.js' },
+    'marketing-members':{ style:'dashboard/marketing-members/marketing-members.css', script:'dashboard/marketing-members/marketing-members.js', deps:['js/phone-input.js', 'js/bd-geo.js'] },
+    notifications:{ style:'dashboard/notifications/notifications.css', script:'dashboard/notifications/notifications.js' },
     results:{ style:'dashboard/results/results.css', script:'dashboard/results/results.js', deps:['js/result-calc.js'] },
     'add-mark':{ style:'dashboard/results/add-mark/add-mark.css', script:'dashboard/results/add-mark/add-mark.js', deps:['js/result-calc.js'] },
     notes:{ style:'dashboard/notes/notes.css', script:'dashboard/notes/notes.js' },
-    admin:{ style:'dashboard/admin/admin.css', script:'dashboard/admin/admin.js' }
+    staff:{ style:'dashboard/staff/staff.css', script:'dashboard/staff/staff.js', deps:['js/phone-input.js', 'js/bd-geo.js'] },
+    ustaza:{ style:'dashboard/ustaza/ustaza.css', script:'dashboard/ustaza/ustaza.js', deps:['js/phone-input.js', 'js/bd-geo.js'] },
+    admin:{ style:'dashboard/admin/admin.css', script:'dashboard/admin/admin.js', deps:['js/phone-input.js', 'js/bd-geo.js'] },
+    profile:{ style:'dashboard/profile/profile.css', script:'dashboard/profile/profile.js', deps:['js/phone-input.js', 'js/bd-geo.js'] }
   };
   var loadedStyles = {};
   var loadedScripts = {};
@@ -814,11 +1537,11 @@
     var admin = isAdmin();
     main.appendChild(band('ড্যাশবোর্ড',
       h('p', { style:'margin:0;color:var(--band-soft)', text:admin
-        ? 'অ্যাডমিন হিসেবে মাদ্রাসার সব অপশন ব্যবহার করুন।'
+        ? 'অ্যাডমিন হিসেবে প্রতিষ্ঠানের সব অপশন ব্যবহার করুন।'
         : 'ওভারভিউ, হাজিরা, রিপোর্ট, স্টুডেন্টস ও নোটের কাজ শুরু করতে নিচের অপশনটি বেছে নিন।' })));
     var grid = h('div', { class:'dashboard-grid' });
     visibleTabs().forEach(function (tab) {
-      if (tab.id === 'dashboard') return;
+      if (tab.id === 'dashboard' || tab.id === 'profile' || tab.hidden) return;
       var description = tab.description;
       if (tab.id === 'students') {
         description = admin
@@ -876,12 +1599,73 @@
     document.body.classList.toggle('noscroll', !isOpen);
   }
 
+  /* ============ নোটিফিকেশন (বেল আইকন → নোটিফিকেশন পেজ + unread ব্যাজ) ============ */
+  var notifyBtnEl = null;
+  var notifyBadgeEl = null;
+  function updateNotifyButton() {
+    if (!notifyBtnEl) return;
+    var N = window.IIMNotify;
+    var st = N && typeof N.state === 'function'
+      ? N.state()
+      : { unread: 0 };
+    var count = Number(st.unread) || 0;
+    if (notifyBadgeEl) {
+      notifyBadgeEl.hidden = count <= 0;
+      notifyBadgeEl.textContent = count > 99 ? bnDigits('99') + '+' : bnDigits(String(count));
+    }
+    var label = count > 0
+      ? 'নোটিফিকেশন — ' + bnDigits(String(count)) + 'টি অপঠিত'
+      : 'সকল নোটিফিকেশন দেখুন';
+    notifyBtnEl.title = label;
+    notifyBtnEl.setAttribute('aria-label', label);
+  }
+  function openNotificationsPage() {
+    if (window.IIMNotify && window.IIMNotify.ensurePermission) {
+      try { window.IIMNotify.ensurePermission(); } catch (e) {}
+    }
+    go('notifications');
+  }
+  function makeNotifyButton() {
+    notifyBadgeEl = h('span', { class:'notify-badge', hidden:'' });
+    notifyBtnEl = h('button', {
+      type:'button', class:'icon-btn light notify-btn',
+      title:'সকল নোটিফিকেশন দেখুন', 'aria-label':'সকল নোটিফিকেশন দেখুন',
+      onclick: openNotificationsPage
+    }, ico('bell'), notifyBadgeEl);
+    updateNotifyButton();
+    return notifyBtnEl;
+  }
+  function stopNotifications() {
+    if (window.IIMNotify) { try { window.IIMNotify.stop(); } catch (e) {} }
+  }
+  function setupNotifications() {
+    if (!window.IIMNotify || !S.user || !S.madrasa) return;
+    window.IIMNotify.init({
+      sb: sb,
+      userId: S.user.id,
+      role: S.madrasa.role,
+      urlFor: viewPath,
+      iconUrl: new URL('assets/images/logo/Logo.png', document.baseURI).href
+    });
+    if (window.IIMNotify.onStateChange) window.IIMNotify.onStateChange(updateNotifyButton);
+    if (window.IIMNotify.onNotification) window.IIMNotify.onNotification(updateNotifyButton);
+    updateNotifyButton();
+  }
+
+  function updateBrandSubline() {
+    var sub = document.querySelector('.brand-sub');
+    if (!sub || !S.user || !S.madrasa) return;
+    var uname = currentUstazaName();
+    sub.textContent = S.madrasa.name + ' · ' + (uname || S.user.email) + ' · ' + roleLabel(S.madrasa.role);
+  }
+
   function renderShell() {
     var app = $('app');
     app.textContent = '';
     var uname = currentUstazaName();
     var subline = S.madrasa.name + ' · ' + (uname || S.user.email) + ' · ' + roleLabel(S.madrasa.role);
     var topActions = [];
+    topActions.push(makeNotifyButton());
     topActions.push(h('button', {
       type:'button', class:'menu-trigger', title:'মেনু',
       'aria-label':'মেনু', 'aria-expanded':'false', onclick: toggleDrawer
@@ -896,13 +1680,17 @@
       h('div', { class:'top-actions' }, topActions)));
 
     var backdrop = h('div', { id:'siteDrawerBackdrop', class:'drawer-backdrop', onclick: closeDrawer });
+    var drawerScroll = h('div', { class:'drawer-scroll' });
     var drawer = h('aside', { id:'siteDrawer', class:'site-drawer', role:'navigation', 'aria-label':'সাইট মেনু' },
       h('div', { class:'drawer-header' },
         h('strong', { text:'মেনু' }),
-        h('button', { type:'button', class:'drawer-close', text:'✕', 'aria-label':'মেনু বন্ধ', onclick: closeDrawer })));
+        h('button', { type:'button', class:'drawer-close', text:'×', 'aria-label':'মেনু বন্ধ', onclick: closeDrawer })),
+      drawerScroll);
 
     visibleTabs().forEach(function (t) {
-      drawer.appendChild(h('a', {
+      /* Profile সবসময় নিচে ফিক্সড থাকে, তাই স্ক্রল লিস্টে দেখানো হয় না */
+      if (t.hidden || t.id === 'profile') return;
+      drawerScroll.appendChild(h('a', {
         class:'drawer-item', 'data-tab': t.id, href:viewPath(t.id),
         onclick: function (ev) { ev.preventDefault(); go(t.id); }
       }, ico(t.icon), h('span', { text: t.label })));
@@ -910,19 +1698,28 @@
 
     var quickLinks = externalLinksList();
     if (quickLinks.length) {
-      drawer.appendChild(h('div', { class:'drawer-section-label', text:'কুইক অ্যাকসেস' }));
+      drawerScroll.appendChild(h('div', { class:'drawer-section-label', text:'কুইক অ্যাকসেস' }));
       quickLinks.forEach(function (item) {
-        drawer.appendChild(h('a', {
+        drawerScroll.appendChild(h('a', {
           class:'drawer-item', href:item.url, target:'_blank', rel:'noopener noreferrer',
           onclick: function () { closeDrawer(); }
         }, ico(item.icon), h('span', { text:item.title })));
       });
     }
 
-    drawer.appendChild(h('button', {
-      type:'button', class:'drawer-item danger drawer-logout',
-      onclick: function () { closeDrawer(); logout(); }
-    }, ico('logout'), h('span', { text: 'লগআউট' })));
+    /* নিচে ফিক্সড — বাকি আইটেমগুলো উপরে স্ক্রল করে। গিয়ার আইকনটি Profile
+       লেখার ঠিক পাশে থাকে; ডান পাশের জায়গায় থাকে লগআউট বাটন। */
+    var profileGear = ico('gear');
+    profileGear.classList.add('profile-gear');
+    drawer.appendChild(h('div', { class:'drawer-bottom' },
+      h('a', {
+        class:'drawer-item drawer-profile', 'data-tab':'profile', href:viewPath('profile'),
+        onclick: function (ev) { ev.preventDefault(); go('profile'); }
+      }, ico('user'), h('span', { text:'Profile' }), profileGear),
+      h('button', {
+        type:'button', class:'drawer-item danger drawer-logout drawer-logout-btn',
+        onclick: function () { closeDrawer(); logout(); }
+      }, ico('logout'), h('span', { text:'লগআউট' }))));
 
     app.appendChild(backdrop);
     app.appendChild(drawer);
@@ -958,7 +1755,7 @@
   }
   function go(view, replaceRoute) {
     if (view) S.view = view;
-    if (!canAccessView(S.view)) S.view = visibleTabs()[0].id;
+    if (!canAccessView(S.view)) S.view = isMarketingRole() ? 'marketing' : visibleTabs()[0].id;
     LS.set('att.view', S.view);
     var path = viewPath(S.view) + location.search;
     if (location.pathname !== path || location.search) {
@@ -968,6 +1765,7 @@
     S.rid++;
     closeSheet();
     closeConfirm();
+    closeDatePicker();
     closeDrawer();
     updateNav();
     document.body.classList.remove('att-locked');
@@ -1074,8 +1872,8 @@
   }
 
   function renderSetup(msg) {
-    var errBox = h('p', { class:'form-error', hidden: !msg ? '' : null, text: msg || '' });
-    if (msg) errBox.hidden = false;
+    var feedback = formFeedback();
+    feedback.show(msg || '');
     var urlIn = h('input', { class:'text-input', type:'url', placeholder:'https://xxxxxxxx.supabase.co' });
     var keyIn = h('input', { class:'text-input', type:'text', placeholder:'anon / publishable key' });
     var form = h('form', {},
@@ -1083,16 +1881,16 @@
         h('li', { text:'Supabase → SQL Editor → supabase-schema.sql চালান।' }),
         h('li', { text:'Authentication → Providers → Email চালু করুন।' }),
         h('li', { text:'Project Settings → API → URL ও anon key কপি করুন।' })),
-      errBox,
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'Project URL' }), urlIn),
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'anon key' }), keyIn),
+      feedback.el,
+      formField('Project URL', urlIn),
+      formField('anon key', keyIn),
       h('button', { type:'submit', class:'btn', text:'সংরক্ষণ করে শুরু করুন' }));
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var url = cleanText(urlIn.value).replace(/\/+$/,'');
       var key = cleanText(keyIn.value);
-      if (!/^https?:\/\/.+/i.test(url)) { errBox.textContent = 'সঠিক URL দিন'; errBox.hidden = false; return; }
-      if (key.length < 20) { errBox.textContent = 'সঠিক key দিন'; errBox.hidden = false; return; }
+      if (!/^https?:\/\/.+/i.test(url)) { feedback.show('সঠিক URL দিন'); return; }
+      if (key.length < 20) { feedback.show('সঠিক key দিন'); return; }
       LS.set('att.cfg', JSON.stringify({ url: url, key: key }));
       location.reload();
     });
@@ -1115,138 +1913,74 @@
   /* ============================================================
      Workspace Setup
      ============================================================ */
-  function renderWorkspaceSetup() {
+  async function renderWorkspaceSetup() {
     var app = $('app');
     app.textContent = '';
-    var mode = 'choice';
-    var createErrBox = h('p', { class:'form-error', hidden:'' });
-    var joinErrBox = h('p', { class:'form-error', hidden:'' });
 
-    var nameIn = h('input', { class:'text-input', type:'text', maxlength:'60', autocomplete:'off', placeholder:'মাদ্রাসার নাম' });
-    var codeIn = h('input', { class:'text-input', type:'text', maxlength:'12', autocomplete:'off', placeholder:'ইনভাইট কোড',
-      style:'text-transform:uppercase;letter-spacing:.12em;font-family:ui-monospace,monospace' });
+    /* একক প্রতিষ্ঠান: সেটআপ না থাকলে একবার নাম ঠিক করে প্রতিষ্ঠান চালু করা হয়;
+       তারপর নতুন সদস্যদের স্টাফ রেজিস্ট্রেশন ও অ্যাডমিন অনুমোদনের নির্দেশ দেখানো হয়। */
+    var status = { configured: true, name: '' };
+    try {
+      var st = await sb.rpc('institution_status');
+      if (st && !st.error && st.data) status = st.data;
+    } catch (e) { /* RPC না থাকলে পুরনো প্রতিষ্ঠান ধরে নেওয়া হয় */ }
 
-    var createBtn = h('button', { type:'submit', class:'btn', text:'মাদ্রাসা খুলুন' });
-    var joinBtn = h('button', { type:'submit', class:'btn', text:'কোড দিয়ে যোগ দিন' });
-
-    var createForm = h('form', { autocomplete:'off' },
-      createErrBox,
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'মাদ্রাসার নাম' }), nameIn),
-      h('p', { class:'hint', text:'আপনি স্বয়ংক্রিয়ভাবে এই মাদ্রাসার admin হবেন।' }),
-      createBtn);
-
-    var joinForm = h('form', { autocomplete:'off' },
-      joinErrBox,
-      h('div', { class:'form-field' }, h('label', { class:'field-label', text:'ইনভাইট কোড' }), codeIn),
-      h('p', { class:'hint', text:'আপনার মাদ্রাসার admin থেকে কোডটি নিন।' }),
-      joinBtn);
-
-    var switchBox = h('div', { class:'tabs-switch' });
-    var choiceBox = h('div', { class:'setup-choice' });
-    var choiceTitle = h('h2', { text:'আপনি কী করতে চান?' });
-    var choiceSub = h('p', { class:'hint', text:'আপনি কোনো মাদ্রাসায় যুক্ত নন। শুরু করার জন্য একটি অপশন বেছে নিন।' });
-    var createChoice = h('button', { type:'button', class:'setup-choice-btn', onclick: function () {
-      mode = 'create';
-      choiceBox.hidden = true;
-      switchBox.hidden = false;
-      createForm.hidden = false;
-      joinForm.hidden = true;
-      createErrBox.hidden = true;
-      joinErrBox.hidden = true;
-      nameIn.focus();
-    } }, ico('plus'), h('span', {}, h('b', { text:'নতুন মাদ্রাসা তৈরি করব' }), h('small', { text:'আপনি স্বয়ংক্রিয়ভাবে মেইন এডমিন হবেন' })));
-    var joinChoice = h('button', { type:'button', class:'setup-choice-btn', onclick: function () {
-      mode = 'join';
-      choiceBox.hidden = true;
-      switchBox.hidden = false;
-      createForm.hidden = true;
-      joinForm.hidden = false;
-      createErrBox.hidden = true;
-      joinErrBox.hidden = true;
-      codeIn.focus();
-    } }, ico('hijab'), h('span', {}, h('b', { text:'উস্তাজা হিসেবে যুক্ত হব' }), h('small', { text:'মাদ্রাসার ইনভাইট কোড দিয়ে যুক্ত হন' })));
-    choiceBox.appendChild(choiceTitle);
-    choiceBox.appendChild(choiceSub);
-    choiceBox.appendChild(createChoice);
-    choiceBox.appendChild(joinChoice);
-    function renderTabs() {
-      switchBox.textContent = '';
-      switchBox.appendChild(h('button', {
-        type:'button', class: mode === 'create' ? 'on' : '', text:'নতুন মাদ্রাসা',
-        onclick: function () {
-          mode = 'create'; renderTabs(); createErrBox.hidden = true; joinErrBox.hidden = true;
-          choiceBox.hidden = true; switchBox.hidden = false;
-          createForm.hidden = false; joinForm.hidden = true;
+    if (!status.configured) {
+      var feedback = formFeedback();
+      var nameIn = h('input', { class:'text-input', type:'text', maxlength:'60', autocomplete:'off', value:'ইক্বরা ইসলামিক মাদরাসা' });
+      var setupBtn = h('button', { type:'submit', class:'btn', text:'প্রতিষ্ঠান সেটআপ করুন' });
+      var setupState = buttonState(setupBtn);
+      var form = h('form', { autocomplete:'off' },
+        feedback.el,
+        formField('প্রতিষ্ঠানের নাম', nameIn),
+        h('p', { class:'hint', text:'একবারই প্রতিষ্ঠানের নাম ঠিক করুন — এরপর এই প্রতিষ্ঠানেই সব সদস্য যুক্ত হবেন।' }),
+        setupBtn);
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.clear();
+        var name = cleanText(nameIn.value);
+        if (!name) { feedback.show('প্রতিষ্ঠানের নাম লিখুন', nameIn); return; }
+        setupState.busy('সেটআপ হচ্ছে…');
+        try {
+          var r = await sb.rpc('setup_institution', { p_name: name });
+          if (r.error) throw r.error;
+          toast('প্রতিষ্ঠান সেটআপ সম্পন্ন হয়েছে');
+          await startApp();
+        } catch (err) {
+          feedback.show(errText(err));
+          setupState.idle();
         }
-      }));
-      switchBox.appendChild(h('button', {
-        type:'button', class: mode === 'join' ? 'on' : '', text:'কোড দিয়ে যোগ',
-        onclick: function () {
-          mode = 'join'; renderTabs(); createErrBox.hidden = true; joinErrBox.hidden = true;
-          choiceBox.hidden = true; switchBox.hidden = false;
-          createForm.hidden = true; joinForm.hidden = false;
-        }
-      }));
+      });
+      app.appendChild(h('div', { class:'auth' },
+        h('div', { class:'auth-card' },
+          h('div', { class:'auth-head' },
+            brandLogo(),
+            h('h1', { text:'প্রতিষ্ঠান সেটআপ' }),
+            h('p', { text:'একক প্রতিষ্ঠানের প্রাথমিক সেটআপ' })),
+          h('div', { class:'auth-body' },
+            h('p', { class:'hint', style:'margin:0 0 14px', text:'স্বাগতম, ' + (userDisplayName() || S.user.email) + '! প্রথম ব্যবহারকারী হিসেবে আপনি প্রতিষ্ঠানের Admin হবেন।' }),
+            form,
+            h('a', { class:'text-link muted', href:'#', text:'লগআউট',
+              onclick: function (ev) { ev.preventDefault(); logout(); } })))));
+      return;
     }
-    renderTabs();
-    switchBox.hidden = true;
-    joinForm.hidden = true;
-    createForm.hidden = true;
 
-    createForm.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      createErrBox.hidden = true;
-      var name = cleanText(nameIn.value);
-      if (!name) { createErrBox.textContent = 'মাদ্রাসার নাম লিখুন'; createErrBox.hidden = false; nameIn.focus(); return; }
-      createBtn.disabled = true;
-      createBtn.textContent = 'তৈরি হচ্ছে…';
-      try {
-        var r = await sb.rpc('create_madrasa', { p_name: name });
-        if (r.error) throw r.error;
-        if (!r.data) throw new Error('মাদ্রাসা তৈরি হয়নি');
-        toast('মাদ্রাসা তৈরি হয়েছে ✓');
-        await startApp();
-      } catch (err) {
-        createErrBox.textContent = errText(err);
-        createErrBox.hidden = false;
-        createBtn.disabled = false;
-        createBtn.textContent = 'মাদ্রাসা খুলুন';
-      }
-    });
-
-    joinForm.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      joinErrBox.hidden = true;
-      var code = cleanText(codeIn.value).toUpperCase();
-      if (!code) { joinErrBox.textContent = 'ইনভাইট কোড দিন'; joinErrBox.hidden = false; codeIn.focus(); return; }
-      joinBtn.disabled = true;
-      joinBtn.textContent = 'যোগ দেওয়া হচ্ছে…';
-      try {
-        var r = await sb.rpc('join_madrasa_by_code', { p_code: code });
-        if (r.error) throw r.error;
-        if (!r.data) throw new Error('যোগ দেওয়া যায়নি');
-        toast('মাদ্রাসায় যোগ দিয়েছেন ✓');
-        await startApp();
-      } catch (err) {
-        joinErrBox.textContent = errText(err);
-        joinErrBox.hidden = false;
-        joinBtn.disabled = false;
-        joinBtn.textContent = 'কোড দিয়ে যোগ দিন';
-      }
-    });
-
+    var regLink;
+    try { regLink = new URL('staff-register/', document.baseURI).href; } catch (e) { regLink = '../staff-register/'; }
+    var uzLink;
+    try { uzLink = new URL('ustaza-register/', document.baseURI).href; } catch (e) { uzLink = '../ustaza-register/'; }
     app.appendChild(h('div', { class:'auth' },
       h('div', { class:'auth-card' },
         h('div', { class:'auth-head' },
           brandLogo(),
-          h('h1', { text:'সেটআপ অপশন বেছে নিন' }),
-          h('p', { text:'শুরু করতে একটি মাদ্রাসা খুলুন বা কোড দিয়ে যোগ দিন' })),
+          h('h1', { text:'স্টাফ অ্যাক্সেসের অপেক্ষায়' }),
+          h('p', { text: status.name || 'ইক্বরা ইসলামিক মাদরাসা' })),
         h('div', { class:'auth-body' },
-          h('p', { class:'hint', style:'margin:0 0 14px', text:'স্বাগতম, ' + (userDisplayName() || S.user.email) + '!' }),
-          choiceBox,
-          switchBox,
-          createForm,
-          joinForm,
+          h('p', { class:'hint', style:'margin:0 0 14px', text:'স্বাগতম, ' + (userDisplayName() || S.user.email) + '! আপনি এখনো এই প্রতিষ্ঠানের স্টাফ হিসেবে অনুমোদিত নন। নতুন স্টাফ রেজিস্ট্রেশন জমা দিলে অ্যাডমিন যাচাই করে অনুমোদন করবেন।' }),
+          h('a', { class:'btn block', href:uzLink, text:'উস্তাজা রেজিস্ট্রেশন ফর্ম' }),
+          h('a', { class:'btn block', href:regLink, text:'স্টাফ রেজিস্ট্রেশন ফর্ম', style:'margin-top:8px' }),
+          h('button', { type:'button', class:'btn ghost block', style:'margin-top:8px', text:'আবার চেক করুন',
+            onclick: function () { startApp(); } }),
           h('a', { class:'text-link muted', href:'#', text:'লগআউট',
             onclick: function (ev) { ev.preventDefault(); logout(); } })))));
   }
@@ -1268,6 +2002,7 @@
   }
 
   async function logout() {
+    stopNotifications();
     S.user = null;
     try { await sb.auth.signOut(); } catch (e) {}
     purgeAuthTokens();
@@ -1298,7 +2033,12 @@
     markIntroSeen();
     try {
       await loadMemberships();
-      if (!S.memberships.length) { await closeIntro(); renderWorkspaceSetup(); fadeOutIntro(); return; }
+      if (!S.memberships.length) {
+        var pendingProfile = await loadPendingApprovalProfile();
+        await closeIntro();
+        if (pendingProfile) { renderApprovalWait(pendingProfile); fadeOutIntro(); return; }
+        await renderWorkspaceSetup(); fadeOutIntro(); return;
+      }
       await loadCurrentMadrasa();
       await Promise.all([loadMembers(), loadCore()]);
     } catch (e) {
@@ -1312,6 +2052,7 @@
     await closeIntro();
     try {
       renderShell();
+      setupNotifications();
       go(viewFromPath() || 'dashboard', true);
       fadeOutIntro();
     } catch (e) {
@@ -1333,6 +2074,7 @@
   }
 
   async function boot() {
+    clearPrivateCaches();   /* পুরনো ভার্সনের localStorage স্টুডেন্ট কপি পরিষ্কার */
     var cfg = getConfig();
     if (!cfg) { renderSetup(); return; }
     if (!window.supabase || typeof window.supabase.createClient !== 'function') {
@@ -1349,6 +2091,7 @@
 
     sb.auth.onAuthStateChange(function (event) {
       if (event === 'SIGNED_OUT' && S.user) {
+        stopNotifications();
         S.user = null;
         S.madrasa = null;
         S.sessions = [];

@@ -41,6 +41,13 @@ working behavior to match stale guidance.
 - Preserve current UI, routes, DOM IDs/classes, data contracts, attendance
   records, role behavior, and Supabase integration unless the user explicitly
   requests a change.
+- All modals must follow the shared registration-modal design used by the
+  **নতুন** / Register modal in `dashboard/registrations/registrations.js`:
+  `openCenteredModal` on `confirmHost` with `registration-backdrop` and scroll
+  lock, a `modal-card registration-modal` card with `.modal-close`, an `<h3>`
+  header, a `registration-modal-form` → scrollable `registration-modal-body`,
+  and a fixed `.modal-actions` footer outside the scrolling body. Do not build
+  custom modal cards or use sheets for modals.
 - App views use direct `/dashboard/<feature>/` paths; do not reintroduce
   hash-based view navigation. Preserve support for existing attendance-share
   links while generating new links without route hashes.

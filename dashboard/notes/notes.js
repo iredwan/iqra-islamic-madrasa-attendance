@@ -37,13 +37,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       });
       var saveButton = h('button', { type:'submit', class:'btn' }, ico('save'),
         note ? 'পরিবর্তন সংরক্ষণ' : 'নোট সংরক্ষণ');
+      var saveState = buttonState(saveButton);
       var form = h('form', {
         class:'note-modal-form',
-        onsubmit:function (ev) { saveNote(ev, note, titleInput, detailsInput, form, saveButton); }
+        onsubmit:function (ev) { saveNote(ev, note, titleInput, detailsInput, form, saveState); }
       },
-        h('label', { class:'field-label', for:'noteModalTitle', text:'টাইটেল' }),
+        h('label', { class:'field-label', for:'noteModalTitle' }, 'টাইটেল ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' })),
         titleInput,
-        h('label', { class:'field-label note-details-label', for:'noteModalDetails', text:'বিস্তারিত' }),
+        h('label', { class:'field-label note-details-label', for:'noteModalDetails' }, 'বিস্তারিত ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' })),
         detailsInput,
         h('fieldset', { class:'note-visibility' },
           h('legend', { text:'কারা দেখতে পারবে?' }),
@@ -95,10 +96,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     function renderNotes(notes) {
       list.textContent = '';
       if (!notes.length) {
-        list.appendChild(h('div', { class:'empty note-empty' },
+        list.appendChild(emptyState([
           h('span', { class:'note-empty-icon' }, ico('file')),
           h('strong', { text:'এখনো কোনো নোট নেই' }),
-          h('span', { text:'আপনার প্রথম নোটটি লিখে কাজ শুরু করুন।' })));
+          h('span', { text:'আপনার প্রথম নোটটি লিখে কাজ শুরু করুন।' })
+        ], { className:'note-empty' }));
         return;
       }
 
@@ -157,11 +159,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     async function loadNotes() {
       if (!isCurrent()) return;
       list.textContent = '';
-      list.appendChild(h('div', { class:'empty note-empty', text:'নোট লোড হচ্ছে…' }));
+      list.appendChild(emptyState('নোট লোড হচ্ছে…', { className:'note-empty' }));
       try {
         var result = await sb.from('user_notes')
-          .select('id,user_id,madrasa_id,title,details,visibility,created_at,updated_at')
-          .eq('madrasa_id', S.madrasa.id)
+          .select('id,user_id,title,details,visibility,created_at,updated_at')
+          
           .order('updated_at', { ascending:false });
         if (result.error) throw result.error;
         if (isCurrent()) renderNotes(result.data || []);
@@ -169,13 +171,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (!isCurrent()) return;
         toastError(e);
         list.textContent = '';
-        list.appendChild(h('div', { class:'empty note-empty' },
+        list.appendChild(emptyState([
           h('span', { text:'নোট লোড করা যায়নি।' }),
-          h('button', { type:'button', class:'link-btn', onclick:loadNotes }, 'আবার চেষ্টা করুন')));
+          h('button', { type:'button', class:'link-btn', onclick:loadNotes }, 'আবার চেষ্টা করুন')
+        ], { className:'note-empty' }));
       }
     }
 
-    async function saveNote(ev, noteBeingEdited, titleInput, detailsInput, form, saveButton) {
+    async function saveNote(ev, noteBeingEdited, titleInput, detailsInput, form, saveState) {
       ev.preventDefault();
       var title = titleInput.value.trim();
       var details = detailsInput.value;
@@ -186,16 +189,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       var selectedVisibility = form.querySelector('input[name="noteVisibility"]:checked');
       var visibility = selectedVisibility ? selectedVisibility.value : 'only_me';
-      saveButton.disabled = true;
-      saveButton.textContent = 'সংরক্ষণ হচ্ছে…';
+      saveState.busy('সংরক্ষণ হচ্ছে…');
       try {
         var query = noteBeingEdited
           ? sb.from('user_notes').update({
             title:title, details:details, visibility:visibility, updated_at:new Date().toISOString()
           }).eq('id', noteBeingEdited.id).eq('user_id', S.user.id)
           : sb.from('user_notes').insert({
-            user_id:S.user.id, madrasa_id:S.madrasa.id,
-            title:title, details:details, visibility:visibility
+            user_id:S.user.id, title:title, details:details, visibility:visibility
           });
         var result = await query;
         if (result.error) throw result.error;
@@ -205,8 +206,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       } catch (e) {
         toastError(e);
       } finally {
-        saveButton.disabled = false;
-        saveButton.textContent = noteBeingEdited ? 'পরিবর্তন সংরক্ষণ' : 'নোট সংরক্ষণ';
+        saveState.idle();
       }
     }
 

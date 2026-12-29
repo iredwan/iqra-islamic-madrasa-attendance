@@ -55,7 +55,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       wrap.appendChild(loader('ফলাফল হিসাব করা হচ্ছে…'));
       try {
         var request = await sb.from('result_sheets').select('*')
-          .eq('id', sheetId).eq('madrasa_id', S.madrasa.id).maybeSingle();
+          .eq('id', sheetId).maybeSingle();
         if (stale()) return;
         if (request.error) throw request.error;
         if (!request.data) { exitToList('রেজাল্ট শিট পাওয়া যায়নি'); return; }
@@ -102,7 +102,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (batchIds.length) {
           var sessionRequest = await sb.from('sessions')
             .select('batch_id,session_date,present_ids,para_marks')
-            .eq('madrasa_id', S.madrasa.id)
+            
             .gte('session_date', sheet.start_date).lte('session_date', sheet.end_date)
             .in('batch_id', batchIds);
           if (sessionRequest.error) throw sessionRequest.error;
@@ -146,25 +146,24 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       summary.appendChild(h('div', { class:'result-stat' }, h('b', { text:bn(oralMax) }), h('span', { text:'মৌখিকের পূর্ণমান' })));
       summary.appendChild(h('div', { class:'result-stat' }, h('b', { 'data-pending-count':'', text:bn(pendingCount) }), h('span', { text:'নম্বর বাকি' })));
 
-      var markSearch = h('input', {
-        type:'search',
-        class:'text-input result-mark-search',
+      var markSearch = searchInput({
+        className:'result-mark-search',
         placeholder:'নাম বা রোল দিয়ে শিক্ষার্থী খুঁজুন',
         autocomplete:'off',
-        'aria-label':'নাম বা রোল দিয়ে শিক্ষার্থী খুঁজুন'
-      });
-      markSearch.addEventListener('input', function () {
-        var query = calc.enDigits(markSearch.value).trim().toLowerCase();
-        var visible = 0;
-        Array.from(table.querySelectorAll('[data-row-id]')).forEach(function (rowEl) {
-          var row = state.rows.filter(function (item) { return item.id === rowEl.getAttribute('data-row-id'); })[0];
-          if (!row) return;
-          var haystack = calc.enDigits(String(row.name || '') + ' ' + String(row.roll || '')).toLowerCase();
-          rowEl.hidden = !!query && haystack.indexOf(query) === -1;
-          if (!rowEl.hidden) visible++;
-        });
-        searchWrap.querySelector('.result-mark-search-count').textContent =
-          (query ? bn(visible) + ' জন পাওয়া গেছে' : bn(state.rows.length) + ' জন');
+        ariaLabel:'নাম বা রোল দিয়ে শিক্ষার্থী খুঁজুন',
+        onInput: function (value) {
+          var query = calc.enDigits(value).trim().toLowerCase();
+          var visible = 0;
+          Array.from(table.querySelectorAll('[data-row-id]')).forEach(function (rowEl) {
+            var row = state.rows.filter(function (item) { return item.id === rowEl.getAttribute('data-row-id'); })[0];
+            if (!row) return;
+            var haystack = calc.enDigits(String(row.name || '') + ' ' + String(row.roll || '')).toLowerCase();
+            rowEl.hidden = !!query && haystack.indexOf(query) === -1;
+            if (!rowEl.hidden) visible++;
+          });
+          searchWrap.querySelector('.result-mark-search-count').textContent =
+            (query ? bn(visible) + ' জন পাওয়া গেছে' : bn(state.rows.length) + ' জন');
+        }
       });
       var searchWrap = h('div', { class:'result-mark-search-wrap' },
         markSearch,
@@ -216,8 +215,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
 
       function openMarkModal(row, returnFocus) {
-        var host = $('confirmHost');
-        host.textContent = '';
         var behaviorInput = h('input', {
           type:'number', class:'result-mark-input', min:'0', max:String(row.behavior_max),
           step:'0.5', inputmode:'decimal', value:row.behavior == null ? '' : String(row.behavior),
@@ -238,6 +235,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           save.appendChild(ico('save'));
           save.appendChild(document.createTextNode(' ' + text));
         }
+        var saveState = buttonState(save, 'সেভ করুন', setSaveLabel);
         var initialBehavior = row.behavior;
         var initialOral = row.oral;
         var initialAbsent = !!row.absent;
@@ -275,13 +273,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             totalPreview.textContent = bn(row.attendance_got + row.reading_got + marks.behavior + marks.oral);
           }
         }
-        function onKey(event) { if (event.key === 'Escape') close(); }
-        function close() {
-          document.removeEventListener('keydown', onKey);
-          host.classList.remove('open', 'result-mark-backdrop');
-          host.textContent = '';
-          if (returnFocus) { try { returnFocus.focus(); } catch (e) {} }
-        }
+        var modal = null;
+        function close() { if (modal) modal.close(); }
 
         save.addEventListener('click', async function () {
           var marks = readMarks();
@@ -298,8 +291,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             toast(validation, true);
             return;
           }
-          save.disabled = true;
-          setSaveLabel('সেভ হচ্ছে…');
+          saveState.busy('সেভ হচ্ছে…');
           var rpcArgs = {
             p_sheet_id:sheet.id, p_student_id:row.id,
             p_oral:saveOral && !marks.absent ? marks.oral : null,
@@ -316,13 +308,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             delete rpcArgs.p_oral_absent;
             if (rpcArgs.p_oral == null || rpcArgs.p_behavior == null) {
               toast('নতুন partial/অনুপস্থিত সেভ RPC চালানো হয়নি। sql/result-sheets.sql আবার চালান।', true);
-              save.disabled = false;
-              setSaveLabel('সেভ করুন');
+              saveState.idle('সেভ করুন');
               return;
             }
             request = await sb.rpc('upsert_result_mark', rpcArgs);
           }
-          if (request.error) { toastError(request.error); save.disabled = false; setSaveLabel('সেভ করুন'); return; }
+          if (request.error) { toastError(request.error); saveState.idle('সেভ করুন'); return; }
           if (saveOral) {
             row.absent = marks.absent;
             row.oral = marks.absent ? null : marks.oral;
@@ -350,8 +341,6 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             if (event.key === 'Enter') { event.preventDefault(); save.click(); }
           });
         });
-        document.addEventListener('keydown', onKey);
-
         var card = h('div', { class:'modal-card result-mark-modal', role:'dialog', 'aria-modal':'true' },
           h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick:close }),
           h('h3', { class:'result-mark-modal-title', text:row.name }),
@@ -368,8 +357,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('label', { class:'result-absent-row' }, absentCheck, h('span', { text:'মৌখিক পরীক্ষায় অনুপস্থিত' })),
           h('div', { class:'result-modal-total' }, h('span', { text:'মোট নম্বর' }), totalPreview),
           h('div', { class:'modal-actions' }, closeBtn, save));
-        host.appendChild(card);
-        host.classList.add('open', 'result-mark-backdrop');
+        modal = openCenteredModal(card, {
+          backdropClass:'result-mark-backdrop',
+          onClose: function () { if (returnFocus) { try { returnFocus.focus(); } catch (e) {} } }
+        });
         applyAbsentState();
         preview();
         behaviorInput.focus();
@@ -463,29 +454,31 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     function editSheet(sheet) {
       if (!isAdmin()) return;
+      var sheet = state.selected;
       var name = h('input', { type:'text', class:'text-input', value:sheet.name, maxlength:'120' });
-      var start = h('input', { type:'date', class:'text-input', value:sheet.start_date });
-      var end = h('input', { type:'date', class:'text-input', value:sheet.end_date });
+      var startF = dateField({ value:sheet.start_date, ariaLabel:'শুরুর তারিখ' });
+      var endF = dateField({ value:sheet.end_date, ariaLabel:'শেষ তারিখ' });
       var behavior = h('input', { type:'number', class:'text-input', min:'0', max:'100', step:'0.5', value:String(sheet.behavior_max) });
+      var submitBtn = h('button', { type:'submit', class:'btn', text:'সংরক্ষণ' });
+      var submitState = buttonState(submitBtn);
       var form = h('form', { class:'result-form' },
-        h('label', { class:'field-label', text:'পরীক্ষার নাম' }, name),
+        h('label', { class:'field-label' }, 'পরীক্ষার নাম ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), name),
         h('div', { class:'row-2' },
-          h('label', { class:'field-label', text:'শুরু' }, start),
-          h('label', { class:'field-label', text:'শেষ' }, end)),
-        h('label', { class:'field-label', text:'আচরণের পূর্ণমান' }, behavior),
-        h('button', { type:'submit', class:'btn', text:'সংরক্ষণ' }));
+          h('label', { class:'field-label' }, 'শুরু ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), startF.el),
+          h('label', { class:'field-label' }, 'শেষ ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), endF.el)),
+        h('label', { class:'field-label' }, 'আচরণের পূর্ণমান ', h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' }), behavior),
+        submitBtn);
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
         var examName = byText(name.value);
         var behaviorMax = calc.numberValue(behavior.value, -1);
-        var updated = { name:examName, start_date:start.value, end_date:end.value, behavior_max:behaviorMax };
+        var updated = { name:examName, start_date:startF.get(), end_date:endF.get(), behavior_max:behaviorMax };
         var error = calc.validateSheet(updated);
         if (!examName) error = 'পরীক্ষার নাম দিন';
         if (error) { toast(error, true); return; }
-        var submit = form.querySelector('button[type="submit"]');
-        submit.disabled = true;
+        submitState.busy();
         var request = await sb.from('result_sheets').update(updated).eq('id', sheet.id).select().single();
-        if (request.error) { toastError(request.error); submit.disabled = false; return; }
+        if (request.error) { toastError(request.error); submitState.idle(); return; }
         Object.assign(sheet, request.data);
         closeSheet();
         setHeader(sheet);
