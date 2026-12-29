@@ -569,6 +569,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
   function viewAttendance(main, token) {
     var A = S.att;
+    /* নোটিফিকেশন থেকে এলে date + batch প্রয়োগ (যেমন পিছনের তারিখের হাজিরা) */
+    var rp = takeRouteParams('attendance');
+    if (rp.batch && batchById(rp.batch)) A.batchId = rp.batch;
+    if (rp.date && /^\d{4}-\d{2}-\d{2}$/.test(rp.date)) A.date = rp.date;
     if (!S.batches.length) {
       main.appendChild(band('হাজিরা'));
       main.appendChild(h('div', { class:'content' },

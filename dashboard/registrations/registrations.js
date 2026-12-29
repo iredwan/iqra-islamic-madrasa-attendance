@@ -39,6 +39,19 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
     if (T.tab !== 'admitted' && T.tab !== 'pending') T.tab = 'pending';
     if (T.batch && !S.batches.some(function (b) { return b.id === T.batch; })) T.batch = '';
+    /* নোটিফিকেশন থেকে এলে batch / tab / q (রেজিস্ট্রেশন আইডি) প্রয়োগ */
+    var rp = takeRouteParams('registrations');
+    if (rp.batch && S.batches.some(function (b) { return b.id === rp.batch; })) {
+      T.batch = rp.batch;
+      T.batchInit = true;
+      T.page = 1;
+      LS.set(regBatchPrefKey(), T.batch);
+    }
+    if (rp.tab === 'admitted' || rp.tab === 'pending') {
+      T.tab = rp.tab;
+      LS.set('reg.lastTab', T.tab);
+    }
+    if (rp.q) { T.q = rp.q; T.page = 1; }
     var marketing = isMarketingRole();
 
     /* পরিধির বার্তা সার্ভারের উত্তর অনুযায়ী বদলায় (নিচে my_registration_scope) */

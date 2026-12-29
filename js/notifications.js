@@ -202,6 +202,13 @@
   /* ---------- নতুন নোটিফিকেশন (Realtime) ---------- */
   function allowedForRole(row) {
     if (!row) return false;
+    /* নির্দিষ্ট ব্যবহারকারীকে পাঠানো নোটিফিকেশন (user_ids) */
+    var uid = state.ctx && state.ctx.userId;
+    var targets = row.user_ids;
+    if (typeof targets === 'string') {
+      try { targets = JSON.parse(targets); } catch (e) { targets = targets.replace(/[{}]/g, '').split(','); }
+    }
+    if (Array.isArray(targets) && uid && targets.indexOf(uid) !== -1) return true;
     var aud = row.audience;
     if (!aud) return false;
     if (typeof aud === 'string') {

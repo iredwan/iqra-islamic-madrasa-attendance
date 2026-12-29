@@ -6,13 +6,24 @@
 --
 -- কী করে:
 --   • notifications টেবিল — সব নোটিফিকেশন সংরক্ষিত থাকে (টাইটেল, বডি, রুট, কোন
---     রোলে যাবে = audience)। ট্রিগারEvents:
---       - student_registrations INSERT → নতুন রেজিস্ট্রেশন (সবার জন্য)
---       - student_admissions INSERT    → নতুন ভর্তি (সবার জন্য)
---       - hadiya_submissions INSERT    → নতুন হাদিয়া জমা (শুধু admin)
+--     রোলে যাবে = audience, আর নির্দিষ্ট কাউকে পাঠাতে user_ids)। ইভেন্ট ও প্রাপক:
+--       - ustaza_profiles INSERT      → উস্তাজা রেজিস্ট্রেশন (শুধু admin)
+--       - marketing_members INSERT    → মার্কেটিং মেম্বার রেজিস্ট্রেশন (শুধু admin)
+--       - staff_profiles INSERT       → স্টাফ রেজিস্ট্রেশন (শুধু admin)
+--       - student_registrations INSERT → স্টুডেন্ট রেজিস্ট্রেশন ফরম পূরণ
+--                                       (admin, ustaza, যে মার্কেটিং মেম্বারের রেফারেল)
+--       - student_admissions INSERT    → স্টুডেন্ট ভর্তি ফরম পূরণ
+--                                       (admin; আর ustaza + রেফারেল মেম্বার → রেজিস্ট্রেশন পেজ)
+--       - hadiya_submissions INSERT    → হাদিয়া ফরম পূরণ (শুধু admin)
+--       - sessions INSERT/UPDATE       → হাজিরা জমা (শুধু admin; date+batch রুটে)
+--       - ustaza/marketing_withdrawal_requests INSERT → ব্যালেন্স ও উত্তোলন অনুরোধ (শুধু admin)
+--       - withdrawal request status approved → অনুমোদনের নোটিফিকেশন শুধু আবেদনকারীকে
 --       - result_sheets draft → published → ফলাফল প্রকাশ (admin + ustaza)
 --       - user_notes INSERT            → নতুন নোট (শুধু admin)
---       - sessions INSERT/UPDATE (ড্যাশবোর্ড থেকে হাজিরা জমা) → হাজিরা জমা হয়েছে (শুধু admin)
+--     রুটে query string থাকে (যেমন attendance?date=2026-12-28&batch=<id>), যাতে
+--     নোটিফিকেশনে ক্লিক করলে ঠিক ওই তারিখ/ব্যাচ/রেকর্ডের পেজ খোলে।
+--   • user_ids (uuid[]) — নির্দিষ্ট ব্যবহারকারীকে (রেফারেল মেম্বার, উত্তোলন
+--     আবেদনকারী) নোটিফিকেশন পাঠাতে; audience-এর সাথে যোগ (union) হিসেবে কাজ করে।
 --   • notification_reads টেবিল — কোন ইউজার কোন নোটিফিকেশন পড়েছে (unread count)।
 --   • RPC: my_notifications(), my_unread_notification_count(),
 --          mark_notifications_read(), mark_all_notifications_read()।
@@ -38,8 +49,13 @@ create table if not exists public.notifications (
   body        text not null default '',
   route       text,
   audience    text[] not null default array['admin', 'ustaza', 'marketing-leader'],
+  user_ids    uuid[] not null default '{}'::uuid[],
   created_at  timestamptz not null default now()
 );
+
+-- পুরনো টেবিলে user_ids কলাম যোগ (নির্দিষ্ট ব্যবহারকারীকে নোটিফিকেশন পাঠানোর জন্য)
+alter table public.notifications
+  add column if not exists user_ids uuid[] not null default '{}'::uuid[];
 
 create index if not exists notifications_created_idx
   on public.notifications (created_at desc);
@@ -54,16 +70,16 @@ create table if not exists public.notification_reads (
 create index if not exists notification_reads_user_idx
   on public.notification_reads (user_id, notification_id);
 
--- RLS: শুধু নিজের রোলের audience-এ থাকা নোটিফিকেশন পড়া যায়; ইনসার্ট শুধু
--- ট্রিগার/ফাংশনের মাধ্যমে। (আগে সব সদস্য সব সারি পড়তে পারত — admin-এর
--- হাদিয়া/হাজিরা/ফোন-সংক্রান্ত নোটিফিকেশনও মার্কেটিং সদস্যরা দেখত।)
+-- RLS: নিজের রোলের audience-এ থাকা, অথবা user_ids-এ নিজের id থাকা নোটিফিকেশন
+-- পড়া যায়; ইনসার্ট শুধু ট্রিগার/ফাংশনের মাধ্যমে।
 alter table public.notifications enable row level security;
 
 drop policy if exists "notifications read" on public.notifications;
 create policy "notifications read" on public.notifications
   for select to authenticated
   using (
-    exists (
+    auth.uid() = any (coalesce(notifications.user_ids, '{}'::uuid[]))
+    or exists (
       select 1 from public.memberships m
        where m.user_id = auth.uid()
          and m.role = any (notifications.audience)
@@ -101,17 +117,67 @@ grant select, insert, delete on public.notification_reads to authenticated;
 --         (security definer — কলকারীর RLS নির্বিশেষে ইনসার্ট হয়)
 -- ============================================================================
 
+-- রেফারেল কোড থেকে মার্কেটিং মেম্বার/লিডারের auth user id (না মিললে null)
+create or replace function public._notification_user_for_referral(p_code text)
+returns uuid language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_code text := lower(btrim(coalesce(p_code, '')));
+  v_uid  uuid;
+begin
+  if v_code = '' then return null; end if;
+  select mp.user_id into v_uid
+    from public.marketing_profiles mp
+   where lower(btrim(mp.referral_code)) = v_code
+   limit 1;
+  return v_uid;
+exception when others then
+  return null;
+end $$;
+revoke all on function public._notification_user_for_referral(text) from public, anon, authenticated;
+
+-- ব্যবহারকারীর নাম (memberships.full_name থেকে; না থাকলে খালি)
+create or replace function public._notification_member_name(p_uid uuid)
+returns text language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_name text := '';
+begin
+  if p_uid is null then return ''; end if;
+  select coalesce(nullif(btrim(m.full_name), ''), '') into v_name
+    from public.memberships m
+   where m.user_id = p_uid
+   limit 1;
+  return coalesce(v_name, '');
+exception when others then
+  return '';
+end $$;
+revoke all on function public._notification_member_name(uuid) from public, anon, authenticated;
+
+
 create or replace function public.notify_new_registration()
 returns trigger language plpgsql security definer
 set search_path = public, pg_catalog
 as $$
+declare
+  v_ref_uid uuid;
+  v_route   text;
 begin
-  insert into public.notifications (event, title, body, route, audience)
-  values ('registration.created', 'নতুন রেজিস্ট্রেশন', concat_ws(E'\n',
+  v_ref_uid := public._notification_user_for_referral(new.referral_id);
+  v_route := 'registrations?batch=' || coalesce(new.batch_id::text, '')
+    || '&q=' || coalesce(new.reg_id, '')
+    || '&tab=pending&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD');
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('registration.created', 'স্টুডেন্ট রেজিস্ট্রেশন ফরম পূরণ', concat_ws(E'\n',
       coalesce(nullif(btrim(new.full_name), ''), 'নতুন স্টুডেন্ট')
         || case when new.reg_id is not null then ' — ' || new.reg_id else '' end,
-      nullif(btrim(coalesce(new.phone, '')), '')
-    ), 'registrations', array['admin', 'ustaza', 'marketing-leader']);
+      nullif(btrim(coalesce(new.phone, '')), ''),
+      case when nullif(btrim(coalesce(new.referral_id, '')), '') is not null
+        then 'রেফারেল: ' || btrim(new.referral_id) end
+    ), v_route, array['admin', 'ustaza'],
+    case when v_ref_uid is not null then array[v_ref_uid] else '{}'::uuid[] end);
   return new;
 end $$;
 
@@ -126,22 +192,53 @@ returns trigger language plpgsql security definer
 set search_path = public, pg_catalog
 as $$
 declare
-  v_name text;
+  v_name     text;
+  v_reg_code text;
+  v_ref_code text;
+  v_ref_uid  uuid;
+  v_day      text;
+  v_body     text;
 begin
+  v_day := to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD');
   v_name := nullif(btrim(coalesce(new.full_name, '')), '');
-  if v_name is null and new.registration_id is not null then
-    select full_name into v_name from public.student_registrations where id = new.registration_id;
+  v_reg_code := nullif(btrim(coalesce(new.reg_id, '')), '');
+  v_ref_code := nullif(btrim(coalesce(new.referral_id, '')), '');
+  if new.registration_id is not null then
+    select coalesce(nullif(btrim(sr.full_name), ''), v_name),
+           coalesce(nullif(btrim(sr.reg_id), ''), v_reg_code),
+           coalesce(v_ref_code, nullif(btrim(coalesce(sr.referral_id, '')), ''))
+      into v_name, v_reg_code, v_ref_code
+      from public.student_registrations sr
+     where sr.id = new.registration_id;
   end if;
-  insert into public.notifications (event, title, body, route, audience)
-  values ('admission.created', 'নতুন ভর্তি', concat_ws(E'\n',
+  v_ref_uid := public._notification_user_for_referral(v_ref_code);
+
+  v_body := concat_ws(E'\n',
       concat_ws(' — ',
-        nullif(btrim(coalesce(v_name, '')), ''),
+        v_name,
         'Admission ID: ' || coalesce(new.admission_id, '—')
       ),
       case when new.amount is not null
         then 'হাদিয়া: ' || trim_scale(new.amount)::text || ' টাকা'
       end
-    ), 'admissions', array['admin', 'ustaza', 'marketing-leader']);
+    );
+
+  -- admin পায় ভর্তি পেজের নোটিফিকেশন
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('admission.created', 'স্টুডেন্ট ভর্তি ফরম পূরণ', v_body,
+    'admissions?batch=' || coalesce(new.batch_id::text, '')
+      || '&q=' || coalesce(new.admission_id, '')
+      || '&tab=complete&date=' || v_day,
+    array['admin'], '{}'::uuid[]);
+
+  -- ustaza ও রেফারেল মেম্বার পায় রেজিস্ট্রেশন পেজের নোটিফিকেশন
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('admission.created', 'স্টুডেন্ট ভর্তি ফরম পূরণ', v_body,
+    'registrations?batch=' || coalesce(new.batch_id::text, '')
+      || '&q=' || coalesce(v_reg_code, new.admission_id, '')
+      || '&tab=admitted&date=' || v_day,
+    array['ustaza'],
+    case when v_ref_uid is not null then array[v_ref_uid] else '{}'::uuid[] end);
   return new;
 end $$;
 
@@ -230,7 +327,8 @@ begin
       'উপস্থিত: ' || v_present || ' / ' || v_total
         || case when coalesce(btrim(new.ustaza_name), '') <> ''
             then ' — ' || btrim(new.ustaza_name) else '' end
-    ), 'attendance', array['admin']);
+    ), 'attendance?date=' || to_char(new.session_date, 'YYYY-MM-DD')
+       || '&batch=' || coalesce(new.batch_id::text, ''), array['admin']);
   return new;
 end $$;
 
@@ -263,7 +361,7 @@ begin
   end if;
 
   insert into public.notifications (event, title, body, route, audience)
-  values ('hadiya.created', 'নতুন হাদিয়া জমা হয়েছে', concat_ws(E'\n',
+  values ('hadiya.created', 'হাদিয়া ফরম পূরণ', concat_ws(E'\n',
       concat_ws(' — ',
         nullif(btrim(coalesce(v_name, '')), ''),
         coalesce(new.hadiya_id, '—')
@@ -276,7 +374,11 @@ begin
       'হাদিয়া: ' || trim_scale(new.amount)::text || ' টাকা'
         || case when coalesce(btrim(new.payment_method), '') <> ''
             then ' — ' || btrim(new.payment_method) else '' end
-    ), 'hadiya', array['admin']);
+    ), 'hadiya?tab=list'
+       || case when new.batch_id is not null then '&batch=' || new.batch_id::text else '' end
+       || case when coalesce(btrim(new.hadiya_id), '') <> '' then '&q=' || btrim(new.hadiya_id) else '' end
+       || '&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    array['admin']);
   return new;
 end $$;
 
@@ -287,6 +389,234 @@ begin
     create trigger hadiya_submissions_notify_trg
       after insert on public.hadiya_submissions
       for each row execute function public.notify_new_hadiya();
+  end if;
+end $$;
+
+
+-- ----------------------------------------------------------------------------
+-- নতুন রেজিস্ট্রেশন (উস্তাজা / স্টাফ / মার্কেটিং মেম্বার) — শুধু admin-কে জানানো হয়
+-- পাবলিক ফর্ম থেকে জমা হলে (auth.uid() admin নয়) নোটিফিকেশন যায়; admin নিজে
+-- প্যানেল থেকে তৈরি করলে (is_admin) যায় না।
+-- ----------------------------------------------------------------------------
+
+create or replace function public.notify_new_ustaza_registration()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_q text;
+begin
+  if coalesce(public.is_admin(), false) then return new; end if;
+  v_q := regexp_replace(coalesce(new.phone, ''), '[^0-9]', '', 'g');
+  insert into public.notifications (event, title, body, route, audience)
+  values ('ustaza.registered', 'উস্তাজা রেজিস্ট্রেশন', concat_ws(E'\n',
+      coalesce(nullif(btrim(new.full_name), ''), 'নতুন উস্তাজা'),
+      nullif(btrim(coalesce(new.phone, '')), ''),
+      nullif(concat_ws(', ', nullif(btrim(coalesce(new.upazila, '')), ''), nullif(btrim(coalesce(new.district, '')), '')), '')
+    ), 'ustaza?date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD')
+       || case when v_q <> '' then '&q=' || v_q else '' end,
+    array['admin'], '{}'::uuid[]);
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.ustaza_profiles') is not null then
+    drop trigger if exists ustaza_profiles_notify_trg on public.ustaza_profiles;
+    create trigger ustaza_profiles_notify_trg
+      after insert on public.ustaza_profiles
+      for each row execute function public.notify_new_ustaza_registration();
+  end if;
+end $$;
+
+
+create or replace function public.notify_new_staff_registration()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_q text;
+begin
+  if coalesce(public.is_admin(), false) then return new; end if;
+  v_q := regexp_replace(coalesce(new.phone, ''), '[^0-9]', '', 'g');
+  insert into public.notifications (event, title, body, route, audience)
+  values ('staff.registered', 'স্টাফ রেজিস্ট্রেশন', concat_ws(E'\n',
+      coalesce(nullif(btrim(new.full_name), ''), 'নতুন স্টাফ')
+        || case when nullif(btrim(coalesce(new.designation, '')), '') is not null
+            then ' — ' || btrim(new.designation) else '' end,
+      nullif(btrim(coalesce(new.phone, '')), ''),
+      nullif(concat_ws(', ', nullif(btrim(coalesce(new.upazila, '')), ''), nullif(btrim(coalesce(new.district, '')), '')), '')
+    ), 'staff?date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD')
+       || case when v_q <> '' then '&q=' || v_q else '' end,
+    array['admin'], '{}'::uuid[]);
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.staff_profiles') is not null then
+    drop trigger if exists staff_profiles_notify_trg on public.staff_profiles;
+    create trigger staff_profiles_notify_trg
+      after insert on public.staff_profiles
+      for each row execute function public.notify_new_staff_registration();
+  end if;
+end $$;
+
+
+create or replace function public.notify_new_marketing_registration()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_q text;
+begin
+  if coalesce(public.is_admin(), false) then return new; end if;
+  v_q := regexp_replace(coalesce(new.phone, ''), '[^0-9]', '', 'g');
+  insert into public.notifications (event, title, body, route, audience)
+  values ('marketing.registered', 'মার্কেটিং মেম্বার রেজিস্ট্রেশন', concat_ws(E'\n',
+      coalesce(nullif(btrim(new.full_name), ''), 'নতুন মার্কেটিং মেম্বার'),
+      nullif(btrim(coalesce(new.phone, '')), ''),
+      nullif(concat_ws(', ', nullif(btrim(coalesce(new.upazila, '')), ''), nullif(btrim(coalesce(new.district, '')), '')), '')
+    ), 'marketing-members?date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD')
+       || case when v_q <> '' then '&q=' || v_q else '' end,
+    array['admin'], '{}'::uuid[]);
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.marketing_members') is not null then
+    drop trigger if exists marketing_members_notify_trg on public.marketing_members;
+    create trigger marketing_members_notify_trg
+      after insert on public.marketing_members
+      for each row execute function public.notify_new_marketing_registration();
+  end if;
+end $$;
+
+
+-- ----------------------------------------------------------------------------
+-- ব্যালেন্স ও উত্তোলন: নতুন অনুরোধ → admin; অনুমোদন → শুধু আবেদনকারী
+-- ----------------------------------------------------------------------------
+
+create or replace function public.notify_ustaza_withdrawal_request()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_name text := public._notification_member_name(new.user_id);
+begin
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('withdrawal.requested', 'নতুন উত্তোলনের অনুরোধ (উস্তাজা)', concat_ws(E'\n',
+      coalesce(nullif(v_name, ''), 'উস্তাজা') || ' — ' || trim_scale(new.amount)::text || ' টাকা',
+      nullif(btrim(coalesce(new.note, '')), '')
+    ), 'hadiya?tab=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    array['admin'], '{}'::uuid[]);
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.ustaza_withdrawal_requests') is not null then
+    drop trigger if exists ustaza_withdrawal_requests_notify_ins_trg on public.ustaza_withdrawal_requests;
+    create trigger ustaza_withdrawal_requests_notify_ins_trg
+      after insert on public.ustaza_withdrawal_requests
+      for each row execute function public.notify_ustaza_withdrawal_request();
+  end if;
+end $$;
+
+
+create or replace function public.notify_marketing_withdrawal_request()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_name text := public._notification_member_name(new.user_id);
+  v_code text := '';
+begin
+  select coalesce(nullif(btrim(mp.referral_code), ''), '') into v_code
+    from public.marketing_profiles mp
+   where mp.user_id = new.user_id
+   limit 1;
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('withdrawal.requested', 'নতুন উত্তোলনের অনুরোধ (মার্কেটিং)', concat_ws(E'\n',
+      coalesce(nullif(v_name, ''), 'মার্কেটিং সদস্য')
+        || case when coalesce(v_code, '') <> '' then ' (' || v_code || ')' else '' end
+        || ' — ' || trim_scale(new.amount)::text || ' টাকা',
+      nullif(btrim(coalesce(new.note, '')), '')
+    ), 'marketing-members?section=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    array['admin'], '{}'::uuid[]);
+  return new;
+exception when others then
+  -- referral_code lookup ব্যর্থ হলেও admin-এর নোটিফিকেশন যাবে
+  insert into public.notifications (event, title, body, route, audience, user_ids)
+  values ('withdrawal.requested', 'নতুন উত্তোলনের অনুরোধ (মার্কেটিং)',
+    coalesce(nullif(v_name, ''), 'মার্কেটিং সদস্য') || ' — ' || trim_scale(new.amount)::text || ' টাকা',
+    'marketing-members?section=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    array['admin'], '{}'::uuid[]);
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.marketing_withdrawal_requests') is not null then
+    drop trigger if exists marketing_withdrawal_requests_notify_ins_trg on public.marketing_withdrawal_requests;
+    create trigger marketing_withdrawal_requests_notify_ins_trg
+      after insert on public.marketing_withdrawal_requests
+      for each row execute function public.notify_marketing_withdrawal_request();
+  end if;
+end $$;
+
+
+create or replace function public.notify_ustaza_withdrawal_approved()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  if new.status = 'approved' and coalesce(old.status, '') <> 'approved' then
+    insert into public.notifications (event, title, body, route, audience, user_ids)
+    values ('withdrawal.approved', 'আপনার উত্তোলনের অনুরোধ অনুমোদিত হয়েছে', concat_ws(E'\n',
+        'আপনার ' || trim_scale(new.amount)::text || ' টাকার উত্তোলনের অনুরোধ অনুমোদিত হয়েছে।',
+        case when coalesce(btrim(new.admin_note), '') <> '' then 'Admin: ' || btrim(new.admin_note) end
+      ), 'profile?income=withdraw&date=' || to_char(coalesce(new.processed_at, now()), 'YYYY-MM-DD'),
+      '{}'::text[], array[new.user_id]);
+  end if;
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.ustaza_withdrawal_requests') is not null then
+    drop trigger if exists ustaza_withdrawal_requests_notify_upd_trg on public.ustaza_withdrawal_requests;
+    create trigger ustaza_withdrawal_requests_notify_upd_trg
+      after update of status on public.ustaza_withdrawal_requests
+      for each row execute function public.notify_ustaza_withdrawal_approved();
+  end if;
+end $$;
+
+
+create or replace function public.notify_marketing_withdrawal_approved()
+returns trigger language plpgsql security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  if new.status = 'approved' and coalesce(old.status, '') <> 'approved' then
+    insert into public.notifications (event, title, body, route, audience, user_ids)
+    values ('withdrawal.approved', 'আপনার উত্তোলনের অনুরোধ অনুমোদিত হয়েছে', concat_ws(E'\n',
+        'আপনার ' || trim_scale(new.amount)::text || ' টাকার উত্তোলনের অনুরোধ অনুমোদিত হয়েছে।',
+        case when coalesce(btrim(new.admin_note), '') <> '' then 'Admin: ' || btrim(new.admin_note) end
+      ), 'marketing?tab=withdrawals&date=' || to_char(coalesce(new.processed_at, now()), 'YYYY-MM-DD'),
+      '{}'::text[], array[new.user_id]);
+  end if;
+  return new;
+end $$;
+
+do $$
+begin
+  if to_regclass('public.marketing_withdrawal_requests') is not null then
+    drop trigger if exists marketing_withdrawal_requests_notify_upd_trg on public.marketing_withdrawal_requests;
+    create trigger marketing_withdrawal_requests_notify_upd_trg
+      after update of status on public.marketing_withdrawal_requests
+      for each row execute function public.notify_marketing_withdrawal_approved();
   end if;
 end $$;
 
@@ -341,7 +671,8 @@ begin
            exists (select 1 from public.notification_reads r
                     where r.notification_id = n.id and r.user_id = v_uid) as is_read
       from public.notifications n
-     where v_role = any(n.audience)
+     where v_uid = any(coalesce(n.user_ids, '{}'::uuid[]))
+        or v_role = any(n.audience)
      order by n.created_at desc
      limit greatest(coalesce(p_limit, 100), 1);
 end $$;
@@ -367,7 +698,8 @@ begin
 
   select count(*) into v_count
     from public.notifications n
-   where v_role = any(n.audience)
+   where (v_uid = any(coalesce(n.user_ids, '{}'::uuid[]))
+          or v_role = any(n.audience))
      and not exists (select 1 from public.notification_reads r
                       where r.notification_id = n.id and r.user_id = v_uid);
   return coalesce(v_count, 0);
@@ -386,10 +718,13 @@ begin
   insert into public.notification_reads (notification_id, user_id)
   select n.id, v_uid from public.notifications n
    where n.id = any(coalesce(p_ids, array[]::uuid[]))
-     and exists (
-       select 1 from public.memberships m
-        where m.user_id = v_uid
-          and m.role = any (n.audience)
+     and (
+       v_uid = any(coalesce(n.user_ids, '{}'::uuid[]))
+       or exists (
+         select 1 from public.memberships m
+          where m.user_id = v_uid
+            and m.role = any (n.audience)
+       )
      )
   on conflict (notification_id, user_id) do nothing;
 
@@ -414,7 +749,8 @@ begin
 
   insert into public.notification_reads (notification_id, user_id)
   select n.id, v_uid from public.notifications n
-   where v_role = any(n.audience)
+   where (v_uid = any(coalesce(n.user_ids, '{}'::uuid[]))
+          or v_role = any(n.audience))
      and not exists (select 1 from public.notification_reads r
                       where r.notification_id = n.id and r.user_id = v_uid)
   on conflict (notification_id, user_id) do nothing;

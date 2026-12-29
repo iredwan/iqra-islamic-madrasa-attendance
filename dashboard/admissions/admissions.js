@@ -18,6 +18,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (VALID_TABS.indexOf(T.tab) === -1) {
       T.tab = VALID_TABS.indexOf(savedTab) !== -1 ? savedTab : 'apply';
     }
+    /* নোটিফিকেশন থেকে এলে batch / tab / q (Admission ID) প্রয়োগ */
+    var rp = takeRouteParams('admissions');
+    if (rp.batch && batchById(rp.batch)) { T.batch = rp.batch; LS.set('adm.lastBatch', T.batch); }
+    if (VALID_TABS.indexOf(rp.tab) !== -1) { T.tab = rp.tab; LS.set('adm.lastTab', T.tab); }
+    if (rp.q) T.q = rp.q;
 
     main.appendChild(band('ভর্তি (এডমিশন)',
       h('p', { style:'margin:0;color:var(--band-soft)', text:'রেজিস্ট্রেশন থেকে ভর্তি প্রসেস করুন। ভর্তি সম্পন্ন হলে স্টুডেন্ট সরাসরি ভর্তি চালু ব্যাচে যুক্ত হবে ও রেজিস্ট্রেশন তালিকা থেকে সরে যাবে।' }),

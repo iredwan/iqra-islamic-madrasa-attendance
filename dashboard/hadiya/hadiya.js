@@ -38,6 +38,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       T.reqMonth = HADIYA_MONTHS.indexOf(savedReqMonth) !== -1 ? savedReqMonth : '';
     }
     if (T.reqQ === undefined) T.reqQ = LS.get('had.lastReqQ') || '';
+    /* নোটিফিকেশন থেকে এলে batch / tab / q / month প্রয়োগ */
+    var rp = takeRouteParams('hadiya');
+    if (rp.batch && batchById(rp.batch)) { T.batch = rp.batch; LS.set('had.lastBatch', T.batch); }
+    if (rp.tab === 'list' || rp.tab === 'requests') { T.tab = rp.tab; LS.set('had.lastTab', T.tab); }
+    if (rp.q) T.q = rp.q;
+    if (rp.month && HADIYA_MONTHS.indexOf(rp.month) !== -1) { T.month = rp.month; LS.set('had.lastMonth', T.month); }
 
     main.appendChild(band('হাদিয়া',
       h('p', { style:'margin:0;color:var(--band-soft)', text:'ওয়েবসাইটের হাদিয়া ফর্ম থেকে জমা হওয়া মাসিক হাদিয়া যাচাই, সম্পাদনা ও নিয়ন্ত্রণ করুন।' }),

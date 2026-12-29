@@ -7,6 +7,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
      ============================================================ */
   function viewProfile(main, rid) {
     if (!S.user || !S.madrasa) return;
+    /* নোটিফিকেশন থেকে এলে (যেমন উত্তোলন অনুমোদন) আয়ের ট্যাব খোলা */
+    var profileRoute = takeRouteParams('profile');
+    var routeIncomeTab = (profileRoute.income === 'withdraw' || profileRoute.income === 'admission' || profileRoute.income === 'monthly')
+      ? profileRoute.income : '';
 
     var OP_LABELS = {
       bkash: 'বিকাশ (bKash)',
@@ -191,7 +195,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
         /* ---- ট্যাব: ভর্তি হাদিয়া / মাসিক হাদিয়া / উত্তোলন অনুরোধ ---- */
         var INCOME_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
-        var incomeTab = 'admission';
+        var incomeTab = routeIncomeTab || 'admission';
+        routeIncomeTab = '';
         var presentMonths = {};
         hadiyaByMonth.forEach(function (x) { if (x.month) presentMonths[x.month] = true; });
         var incomeMonth = '';
@@ -361,7 +366,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             if (amount > available) return feedback.show('তোলার জন্য প্রস্তুত টাকার (' + incomeMoney(available) + ') চেয়ে বেশি অনুরোধ করা যাবে না।', amountIn);
             submitState.busy('জমা হচ্ছে…');
             try {
-              var r = await sb.rpc('request_ustaza_withdrawal', {});
+              var r = await sb.rpc('request_ustaza_withdrawal', {
+                p_amount: amount,
+                p_note: cleanText(noteIn.value)
+              });
               if (r.error) throw r.error;
               modal.close();
               toast('টাকা তোলার অনুরোধ জমা হয়েছে ✓');

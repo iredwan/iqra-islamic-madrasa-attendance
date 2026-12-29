@@ -7,6 +7,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   function viewMarketingMembers(main, token) {
     if (!isAdmin()) { go('dashboard'); return; }
     var T = S.mm || (S.mm = { q: '' });
+    /* নোটিফিকেশন থেকে এলে q (ফোন) / section=requests প্রয়োগ */
+    var rp = takeRouteParams('marketing-members');
+    if (rp.q) T.q = rp.q;
+    var focusRequests = rp.section === 'requests';
 
     main.appendChild(band('মার্কেটিং মেম্বার',
       h('p', { style:'margin:0;color:var(--band-soft)', text:'মার্কেটিং রেজিস্ট্রেশন ফর্মে জমা হওয়া সদস্যদের তালিকা — বিস্তারিত দেখতে চোখের আইকনে চাপুন, Edit থেকে তথ্য সম্পাদনা করুন ও মুছতে Delete ব্যবহার করুন।' })));
@@ -46,6 +50,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         h('div', { style:'margin-top:10px' }, search)),
       h('div', { class:'section' }, listBox));
     content.appendChild(card);
+    if (focusRequests) {
+      setTimeout(function () {
+        try { if (reqCard.scrollIntoView) reqCard.scrollIntoView({ behavior:'smooth', block:'start' }); } catch (e) {}
+      }, 350);
+    }
 
     var rows = [];
     var profiles = [];

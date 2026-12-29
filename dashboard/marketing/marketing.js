@@ -12,6 +12,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (!S.user || !S.madrasa) { go('dashboard'); return; }
 
     var T = S.mkt || (S.mkt = { batch: '' });
+    /* নোটিফিকেশন থেকে এলে ট্যাব (যেমন উত্তোলন) খোলা */
+    var rp = takeRouteParams('marketing');
     /* ডিফল্ট: ভর্তি চলমান ব্যাচ (সবচেয়ে নতুনটি); কোনোটি না থাকলে ব্যবহারকারীর
        সর্বশেষ দেখা ব্যাচ */
     var openBatch = null;
@@ -48,7 +50,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var box = h('div');
     content.appendChild(box);
 
-    var activeTab = 'earnings';
+    var activeTab = (rp.tab === 'withdrawals' || rp.tab === 'earnings' || rp.tab === 'team') ? rp.tab : 'earnings';
     var currentData = null;
 
     function paint() {

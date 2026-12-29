@@ -5,6 +5,36 @@ history.
 
 ## [Unreleased]
 
+### Notification system: event-based recipients and exact-page navigation
+
+- `sql/notifications.sql`: `notifications.user_ids uuid[]` added for targeted
+  delivery; RLS read policy and `my_notifications`,
+  `my_unread_notification_count`, `mark_notifications_read`,
+  `mark_all_notifications_read` now match a role in `audience` **or** the
+  caller's id in `user_ids`. Re-run this file in Supabase SQL Editor.
+- Recipients per event: ustaza, staff and marketing-member registrations →
+  admin only; student registration and admission form submissions → admin,
+  ustaza and the marketing member whose referral code was used; hadiya form →
+  admin; attendance submitted → admin; ustaza/marketing withdrawal requests →
+  admin; approved withdrawal request → only the requester (ustaza opens
+  `profile?income=withdraw`, marketing opens `marketing?tab=withdrawals`);
+  starting a note → admin.
+- `js/main.js`: notification routes now keep query data (`route` like
+  `attendance?date=2026-12-28&batch=<id>`); `IIMOpenRoute`, `takeRouteParams`,
+  `notificationUrl` added; `go()` accepts the query and clears it on normal
+  navigation; boot and popstate restore query params. Feature views read their
+  params once: attendance sets date + batch (back-dated attendance opens that
+  exact date), admissions/registrations set batch/q/tab, hadiya sets
+  batch/q/tab/month, marketing-members sets q/section=requests, marketing sets
+  the tab, profile opens the income/withdraw tab.
+- `js/notifications.js`: realtime filter accepts rows targeted by `user_ids`.
+  Device notifications carry the exact URL with query, so clicking from the
+  notification page or from the device opens the same page/data.
+- `dashboard/notifications/notifications.js`: row click uses `IIMOpenRoute`;
+  icons added for attendance, notes, ustaza/staff/marketing registrations and
+  withdrawals; page subtitle updated.
+- `js/main.js` `ASSET_VERSION` bumped to `20261228z50` in all 21 shells.
+
 ### Real Cloudflare Turnstile site key placed
 
 - Replaced the always-pass test site key `1x00000000000000000000AA` with the

@@ -7,7 +7,7 @@
      ============================================================ */
   /* কেন্দ্রীয় কনফিগ: js/config.js (window.IIM_SUPABASE_CONFIG) */
   var CONFIG = window.IIM_SUPABASE_CONFIG || { url: '', key: '' };
-  var ASSET_VERSION = '20261228z49';
+  var ASSET_VERSION = '20261228z50';
 
   /* ============ App-open intro ============ */
   /* প্রতিটি পেজে প্রথমবার প্রবেশে .stage প্রিমিয়াম লোগো ইন্ট্রো একবার চলে
@@ -1644,7 +1644,7 @@
       sb: sb,
       userId: S.user.id,
       role: S.madrasa.role,
-      urlFor: viewPath,
+      urlFor: notificationUrl,
       iconUrl: new URL('assets/images/logo/Logo.png', document.baseURI).href
     });
     if (window.IIMNotify.onStateChange) window.IIMNotify.onStateChange(updateNotifyButton);
@@ -1740,6 +1740,65 @@
     if (view === 'add-mark') return new URL('dashboard/results/add-mark/', document.baseURI).pathname;
     return new URL('dashboard/' + (view === 'dashboard' ? '' : view + '/'), document.baseURI).pathname;
   }
+
+  /* ============ নোটিফিকেশন রুট (query string সহ) ============
+     নোটিফিকেশনের route-এ যেমন 'attendance?date=2026-12-28&batch=<id>'
+     থাকে; ক্লিক করলে query param-সহ সেই ভিউ খোলে আর ভিউটি প্রথম
+     রেন্ডারে takeRouteParams('attendance') দিয়ে মানগুলো নিয়ে প্রয়োগ করে। */
+  var pendingRouteParams = null;
+  function splitRoute(route) {
+    var s = String(route == null ? '' : route).trim();
+    if (!s) return { view:'', query:'' };
+    var qi = s.indexOf('?');
+    var view = (qi >= 0 ? s.slice(0, qi) : s).toLowerCase();
+    var query = qi >= 0 ? s.slice(qi + 1) : '';
+    if (!/^[a-z0-9-]+$/.test(view)) view = '';
+    var parts = [];
+    try {
+      new URLSearchParams(query).forEach(function (v, k) {
+        if (/^[a-z0-9_-]+$/i.test(k) && v !== '') {
+          parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+        }
+      });
+    } catch (e) {}
+    return { view:view, query:parts.join('&') };
+  }
+  function routeParamsObject(query) {
+    var out = {};
+    if (!query) return out;
+    try {
+      new URLSearchParams(query).forEach(function (v, k) { out[k] = v; });
+    } catch (e) {}
+    return out;
+  }
+  function takeRouteParams(view) {
+    if (!pendingRouteParams || pendingRouteParams.view !== view) return {};
+    var p = pendingRouteParams.params || {};
+    pendingRouteParams = null;
+    return p;
+  }
+  function notificationUrl(route) {
+    var r = splitRoute(route);
+    if (!r.view) return '';
+    var path = viewPath(r.view) + (r.query ? '?' + r.query : '');
+    try { return new URL(path, location.origin).href; } catch (e) { return path; }
+  }
+  function openNotificationRoute(route) {
+    var r = splitRoute(route);
+    if (!r.view) return false;
+    if (!VIEW_ASSETS[r.view] && !VIEWS[r.view]) return false;
+    if (!canAccessView(r.view)) {
+      if (r.view === 'admissions') {
+        /* ustaza ও মার্কেটিং রেফারেল মেম্বারের জন্য রেজিস্ট্রেশন পেজ */
+        r.view = 'registrations';
+        if (!canAccessView(r.view)) return false;
+      } else return false;
+    }
+    go(r.view, false, r.query);
+    return true;
+  }
+  window.IIMOpenRoute = openNotificationRoute;
+  window.IIMTakeRouteParams = takeRouteParams;
   function viewFromPath() {
     var parts = location.pathname.toLowerCase().split('/').filter(Boolean);
     var dashboardIndex = parts.lastIndexOf('dashboard');
@@ -1753,12 +1812,19 @@
     if (candidate === 'dashboard' || VIEW_ASSETS[candidate] || VIEWS[candidate]) return candidate;
     return 'dashboard';
   }
-  function go(view, replaceRoute) {
+  function go(view, replaceRoute, search) {
     if (view) S.view = view;
     if (!canAccessView(S.view)) S.view = isMarketingRole() ? 'marketing' : visibleTabs()[0].id;
     LS.set('att.view', S.view);
-    var path = viewPath(S.view) + location.search;
-    if (location.pathname !== path || location.search) {
+    var qs = '';
+    if (typeof search === 'string' && search) {
+      var sr = splitRoute('route?' + search.replace(/^\?/, ''));
+      qs = sr.query ? '?' + sr.query : '';
+    }
+    pendingRouteParams = qs ? { view:S.view, params:routeParamsObject(qs.slice(1)) } : null;
+    var base = viewPath(S.view);
+    var path = base + qs;
+    if (location.pathname !== base || (location.search || '') !== qs) {
       if (replaceRoute) history.replaceState(history.state, '', path);
       else history.pushState(null, '', path);
     }
@@ -2053,7 +2119,7 @@
     try {
       renderShell();
       setupNotifications();
-      go(viewFromPath() || 'dashboard', true);
+      go(viewFromPath() || 'dashboard', true, location.search);
       fadeOutIntro();
     } catch (e) {
       reportError('render', e);
@@ -2157,7 +2223,7 @@
   window.addEventListener('popstate', function () {
     if (!S.user || !$('main')) return;
     var view = viewFromPath() || 'dashboard';
-    if (view !== S.view) go(view, true);
+    go(view, true, location.search);
   });
   setInterval(checkDayRollover, 60000);
 

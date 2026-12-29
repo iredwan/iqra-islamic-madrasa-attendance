@@ -7,7 +7,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
      ============================================================ */
   function viewNotifications(main, token) {
     main.appendChild(band('নোটিফিকেশন',
-      h('p', { style:'margin:0;color:var(--band-soft)', text:'নতুন রেজিস্ট্রেশন, ভর্তি, হাদিয়া ও ফলাফল প্রকাশের সকল আপডেট।' })));
+      h('p', { style:'margin:0;color:var(--band-soft)', text:'রেজিস্ট্রেশন, ভর্তি, হাদিয়া, হাজিরা, উত্তোলন ও ফলাফলের সকল আপডেট।' })));
 
     var content = h('div', { class:'content' });
     main.appendChild(content);
@@ -35,6 +35,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       if (ev === 'admission.created') return 'admission';
       if (ev === 'hadiya.created') return 'gift';
       if (ev === 'result.published') return 'trophy';
+      if (ev === 'attendance.submitted') return 'tick';
+      if (ev === 'note.created') return 'book';
+      if (ev === 'ustaza.registered') return 'hijab';
+      if (ev === 'staff.registered') return 'user';
+      if (ev === 'marketing.registered') return 'handshake';
+      if (ev === 'withdrawal.requested' || ev === 'withdrawal.approved') return 'wallet';
       return 'bell';
     }
 
@@ -68,7 +74,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       if (window.IIMNotify && !n.is_read) {
         try { window.IIMNotify.markRead([n.id]); } catch (e) {}
       }
-      if (n.route && canAccessView(n.route)) go(n.route);
+      if (!n.route) return;
+      /* route-এ query string থাকতে পারে (যেমন attendance?date=...&batch=...) */
+      if (typeof window.IIMOpenRoute === 'function') {
+        window.IIMOpenRoute(n.route);
+        return;
+      }
+      var view = String(n.route).split('?')[0];
+      if (view && canAccessView(view)) go(view);
     }
 
     (async function () {
