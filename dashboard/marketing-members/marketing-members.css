@@ -1,14 +1,33 @@
 /* মার্কেটিং মেম্বার — মেম্বার/উত্তোলন ট্যাব, ফিল্টার ও সার্ভার-সাইড পেজিনেশন */
-/* ট্যাব (মেম্বার / উত্তোলন) — হাদিয়া পেজের ট্যাবের মতোই ডিজাইন */
+/* ট্যাব (মেম্বার / উত্তোলন / ব্যাচ আয়) — হাদিয়া পেজের ট্যাবের মতোই ডিজাইন */
 .mm-tabs-card{border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;overflow:visible;margin-bottom:14px}
-.mm-tabs{display:flex;justify-content:center;align-items:stretch;gap:10px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
-.mm-tab{flex:1 1 0;max-width:220px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;white-space:nowrap;cursor:pointer}
+.mm-tabs{display:flex;justify-content:center;align-items:stretch;gap:10px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0;flex-wrap:wrap}
+.mm-tab{flex:1 1 0;max-width:220px;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;white-space:nowrap;cursor:pointer}
 .mm-tab.on{background:var(--bg);color:var(--ink)}
 .mm-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
 @media(max-width:440px){
   .mm-tabs{gap:6px}
   .mm-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
 }
+/* ব্যাচ আয় ট্যাব */
+.mm-filters.mm-filters-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mm-e-total{font-size:.86rem;font-weight:700;color:var(--brand);white-space:nowrap}
+.mm-e-note{color:var(--ink-soft)}
+.mm-e-list .member.record-row{margin-bottom:8px}
+.mm-e-row{gap:10px}
+.mm-e-rank{flex:0 0 30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--surface-2);color:var(--ink-soft);font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
+.mm-e-rank.top{background:var(--brand-soft);color:var(--brand)}
+.mm-e-amt{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.mm-e-amt b{font-size:.98rem;color:var(--good);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mm-e-amt small{font-size:.74rem;color:var(--ink-soft)}
+@media(max-width:640px){
+  .mm-filters.mm-filters-2{grid-template-columns:1fr}
+}
+@media(max-width:440px){
+  .mm-e-amt{width:100%;align-items:flex-start;text-align:left}
+}
+/* উত্তোলনের অনুরোধের সারিতে ওই সদস্যের বর্তমান ব্যালেন্স */
+.mm-withdraw-balance{color:var(--brand);font-weight:700}
 .mm-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
 .mm-filter{display:flex;flex-direction:column;gap:4px;min-width:0}
 .mm-filter-search{grid-column:1 / -1}

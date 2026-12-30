@@ -21,7 +21,7 @@
 .mkt-stat b{font-size:1.2rem;font-variant-numeric:tabular-nums}
 .mkt-stat span{font-size:.78rem;color:var(--ink-soft)}
 .mkt-stat.good b{color:var(--good)}
-.mkt-stat.brand b{color:var(--brand)}
+.mkt-stat.accent b{color:var(--brand)}
 .mkt-stat.warn b{color:var(--warn)}
 .mkt-withdraw-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .mkt-withdraw-info{flex:1 1 220px;min-width:0}
@@ -55,3 +55,11 @@
 .mkt-admin-row{align-items:center;flex-wrap:wrap}
 .mkt-admin-actions{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 @media(max-width:480px){.mkt-row{flex-wrap:wrap}.mkt-amount{margin-left:auto}.mkt-admin-actions{width:100%;justify-content:flex-end}}
+/* মোবাইলে রেফারেল লিংক: ইনপুট উপরে পুরো প্রস্থ, কপি/খুলুন বাটন নিচে মাঝখানে */
+@media(max-width:560px){
+  .mkt-link-row{justify-content:center}
+  .mkt-link-input{flex:1 1 100%}
+  /* নির্বাচিত ব্যাচের সামারি কার্ড ও লেখা মাঝখানে */
+  .mkt-stat{align-items:center;text-align:center}
+  .mkt-batch-note{text-align:center}
+}

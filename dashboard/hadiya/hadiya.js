@@ -5,12 +5,19 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
      দেখা, যাচাই/বাতিল, সম্পাদনা ও মুছে ফেলা (sql/hadiya.sql)।
      ============================================================ */
   var HADIYA_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  /* মাসের তালিকায় অতিরিক্ত বিকল্প — বেছে নিলে Admission ID লাগে না (ব্যাচ ছাড়া এন্ট্রি) */
+  var HADIYA_OTHER_MONTH = 'অন্য';
+  function hadiyaOtherMonth(m) { return btrimStr(m) === HADIYA_OTHER_MONTH; }
+  function btrimStr(s) { return String(s == null ? '' : s).trim(); }
+  function hadiyaMonthValid(m) {
+    return hadiyaOtherMonth(m) || HADIYA_MONTHS.indexOf(btrimStr(m)) !== -1;
+  }
   var HADIYA_STATUS_LABEL = { pending:'অপেক্ষমাণ', verified:'যাচাইকৃত', rejected:'বাতিল' };
 
   function viewHadiya(main, token) {
     if (!isAdmin()) { go('dashboard'); return; }
     var T = S.had || (S.had = { q: '', batch: '', tab: '', month: '' });
-    var VALID_TABS = ['list', 'requests'];
+    var VALID_TABS = ['list'];
     var VALID_REQ_FILTERS = ['all', 'pending', 'approved', 'rejected'];
     var VALID_STATUSES = ['pending', 'verified', 'rejected'];
     var savedBatch = LS.get('had.lastBatch') || '';
@@ -27,9 +34,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       T.reqFilter = 'pending';
     }
     if (T.month === undefined) {
-      T.month = HADIYA_MONTHS.indexOf(savedMonth) !== -1 ? savedMonth : '';
+      T.month = hadiyaMonthValid(savedMonth) ? savedMonth : '';
     }
-    if (T.month && HADIYA_MONTHS.indexOf(T.month) === -1) T.month = '';
+    if (T.month && !hadiyaMonthValid(T.month)) T.month = '';
     if (VALID_STATUSES.indexOf(T.status) === -1) {
       T.status = VALID_STATUSES.indexOf(savedStatus) !== -1 ? savedStatus : 'pending';
     }
@@ -41,9 +48,16 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     /* নোটিফিকেশন থেকে এলে batch / tab / q / month প্রয়োগ */
     var rp = takeRouteParams('hadiya');
     if (rp.batch && batchById(rp.batch)) { T.batch = rp.batch; LS.set('had.lastBatch', T.batch); }
-    if (rp.tab === 'list' || rp.tab === 'requests') { T.tab = rp.tab; LS.set('had.lastTab', T.tab); }
+    if (rp.tab === 'list' || rp.tab === 'requests') {
+      T.tab = 'list';
+      LS.set('had.lastTab', 'list');
+      if (rp.tab === 'requests') {
+        go('expenses', true, 'tab=withdrawals');
+        return;
+      }
+    }
     if (rp.q) T.q = rp.q;
-    if (rp.month && HADIYA_MONTHS.indexOf(rp.month) !== -1) { T.month = rp.month; LS.set('had.lastMonth', T.month); }
+    if (rp.month && hadiyaMonthValid(rp.month)) { T.month = rp.month; LS.set('had.lastMonth', T.month); }
 
     main.appendChild(band('হাদিয়া',
       h('p', { style:'margin:0;color:var(--band-soft)', text:'ওয়েবসাইটের হাদিয়া ফর্ম থেকে জমা হওয়া মাসিক হাদিয়া যাচাই, সম্পাদনা ও নিয়ন্ত্রণ করুন।' }),
@@ -80,6 +94,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     HADIYA_MONTHS.forEach(function (m) {
       monthSel.appendChild(h('option', { value:m, text:m }));
     });
+    monthSel.appendChild(h('option', { value:HADIYA_OTHER_MONTH, text:HADIYA_OTHER_MONTH }));
     monthSel.value = T.month || '';
     monthSel.addEventListener('change', function () {
       T.month = monthSel.value || '';
@@ -101,12 +116,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       type:'button', class:'had-tab', 'aria-pressed':'false', text:'হাদিয়া তালিকা',
       onclick: function () { setTab('list'); }
     });
-    var tabReqBtn = h('button', {
-      type:'button', class:'had-tab', 'aria-pressed':'false', text:'উত্তোলন অনুরোধ',
-      onclick: function () { setTab('requests'); }
-    });
     var tabsBar = h('div', { class:'had-tabbar', role:'tablist', 'aria-label':'হাদিয়া' },
-      tabListBtn, tabReqBtn);
+      tabListBtn);
     var tabPanel = h('div', { class:'had-tab-panel', role:'tabpanel' });
     var statusTabsBar = h('div', { class:'had-status-tabs', role:'tablist', 'aria-label':'হাদিয়ার অবস্থা' });
     var listView = h('div', {},
@@ -155,15 +166,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       h('div', { class:'had-search-field' }, reqSearch));
     var reqView = h('div', {}, reqFilters, ustReqBox);
     tabPanel.appendChild(listView);
-    tabPanel.appendChild(reqView);
 
     content.appendChild(tabsBar);
     content.appendChild(tabPanel);
 
     function paintTab() {
       var tabs = [
-        { key:'list', btn:tabListBtn, label:'হাদিয়া তালিকা' },
-        { key:'requests', btn:tabReqBtn, label:'উত্তোলন অনুরোধ' }
+        { key:'list', btn:tabListBtn, label:'হাদিয়া তালিকা' }
       ];
       tabs.forEach(function (t) {
         var on = T.tab === t.key;
@@ -172,19 +181,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (on) tabPanel.setAttribute('aria-label', t.label);
       });
       listView.hidden = T.tab !== 'list';
-      reqView.hidden = T.tab !== 'requests';
     }
     function setTab(tab) {
-      T.tab = tab === 'requests' ? 'requests' : 'list';
+      T.tab = 'list';
       LS.set('had.lastTab', T.tab);
       paintTab();
-      if (T.tab === 'requests') {
-        renderUstRequests();
-        ensureRequestsLoaded(T.reqFilter);
-      } else {
-        renderStats();
-        loadList();
-      }
+      renderStats();
+      loadList();
     }
 
     /* ব্যাচ + মাসভিত্তিক ক্যাশ — সামারি সংখ্যা আলাদা সার্ভার কোয়েরি থেকে,
@@ -229,7 +232,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
     function fetchVerifiedAmount(batchId, month) {
       return pagedSelect('hadiya_submissions', 'amount', function (q) {
-        q = q.eq('batch_id', batchId).eq('status', 'verified');
+        if (batchId) q = q.eq('batch_id', batchId);
+        q = q.eq('status', 'verified');
         if (month) q = q.eq('month', month);
         return q.order('id');
       }).then(function (list) {
@@ -240,13 +244,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
     function summaryCount(batchId, month, mod) {
       return fetchCount('hadiya_submissions', function (q) {
-        q = q.eq('batch_id', batchId);
+        if (batchId) q = q.eq('batch_id', batchId);
         if (month) q = q.eq('month', month);
         return mod ? mod(q) : q;
       });
     }
     function ensureSummaryLoaded(batchId, month) {
-      if (!batchId) return;
+      if (!batchId && !hadiyaOtherMonth(month)) return;
       var key = summaryCacheKey(batchId, month);
       if (summaryCache[key] || summaryLoading[key]) return;
       var viewToken = token;
@@ -279,8 +283,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     function renderStats() {
       statsEl.textContent = '';
       var month = T.month || '';
-      if (T.batch) ensureSummaryLoaded(T.batch, month);
-      var s = summaryCache[summaryCacheKey(T.batch, month)] || null;
+      /* মাস 'অন্য' — ব্যাচ ছাড়া এন্ট্রি, তাই সামারি সংখ্যাও ব্যাচ ফিল্টার ছাড়াই */
+      var statBatch = hadiyaOtherMonth(month) ? '' : T.batch;
+      if (statBatch || hadiyaOtherMonth(month)) ensureSummaryLoaded(statBatch, month);
+      var s = summaryCache[summaryCacheKey(statBatch, month)] || null;
       function num(v) { return v == null ? '…' : bnDigits(String(v)); }
       function amt(v) { return v == null ? '…' : fmtAmount(v) + ' টাকা'; }
       statsEl.appendChild(h('div', { class:'had-stat' },
@@ -333,6 +339,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     /* শিক্ষার্থীর নাম/ফোন দিয়ে মিলে যাওয়া Admission ID খুঁজে আনে (নির্বাচিত ব্যাচে) */
     function searchStudentAdmissionIds(batchId, safe, digits) {
+      if (!batchId) return Promise.resolve([]);
       var parts = ['full_name.ilike.%' + safe + '%'];
       if (digits) parts.push('phone.ilike.%' + digits + '%');
       return withRetry(function () {
@@ -377,8 +384,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       return buildSearchOr(batchId).then(function (parts) {
         if (parts && !parts.length) return { rows: [], info: {} };
         return pagedSelect('hadiya_submissions', '*', function (q) {
-          q = q.eq('batch_id', batchId);
-          if (month) q = q.eq('month', month);
+          /* মাস 'অন্য' — ব্যাচ/Admission ছাড়া এন্ট্রি, তাই ব্যাচ ফিল্টার ছাড়াই দেখানো হয় */
+          if (hadiyaOtherMonth(month)) {
+            q = q.eq('month', HADIYA_OTHER_MONTH);
+          } else {
+            q = q.eq('batch_id', batchId);
+            if (month) q = q.eq('month', month);
+          }
           if (status) q = q.eq('status', status);
           if (parts) q = q.or(parts.join(','));
           return q.order('created_at', { ascending: false }).order('id');
@@ -404,7 +416,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     async function loadList(force) {
       if (token !== S.rid) return;
-      if (!T.batch) {
+      if (!T.batch && !hadiyaOtherMonth(T.month)) {
         listData = { rows: [], info: {} };
         listLoaded = true;
         listError = null;
@@ -474,7 +486,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     function renderList() {
       var q = enDigits(T.q).trim();
-      if (!T.batch) {
+      if (!T.batch && !hadiyaOtherMonth(T.month)) {
         countEl.textContent = '0';
         listBox.textContent = '';
         listBox.appendChild(emptyState('কোনো ব্যাচ নেই।'));
@@ -495,7 +507,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       var list = listData.rows || [];
       var month = T.month || '';
-      var sum = summaryCache[summaryCacheKey(T.batch, month)] || null;
+      var listBatch = hadiyaOtherMonth(month) ? '' : T.batch;
+      var sum = summaryCache[summaryCacheKey(listBatch, month)] || null;
       countEl.textContent = bnDigits(q && sum && typeof sum.total === 'number' && list.length !== sum.total
         ? list.length + '/' + sum.total
         : String(list.length));
@@ -638,6 +651,22 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       HADIYA_MONTHS.forEach(function (m) {
         monthSel.appendChild(h('option', { value:m, text:m, selected: m === (T.month || '') }));
       });
+      monthSel.appendChild(h('option', { value:HADIYA_OTHER_MONTH, text:HADIYA_OTHER_MONTH, selected: hadiyaOtherMonth(T.month) }));
+
+      /* মাস 'অন্য' হলে Admission ID-এর পুরো ফিল্ডটাই (label + input) লুকিয়ে যায় —
+         ব্যাচ/শিক্ষার্থী ছাড়া এন্ট্রি; অন্য মাসে ফিল্ডটি দেখায় ও আবশ্যক থাকে */
+      var admReqMark = h('span', { class:'req-mark', text:'*', 'aria-hidden':'true' });
+      var admLabelEl = h('label', { class:'field-label' }, 'Admission ID', ' ', admReqMark);
+      var admField = formField(admLabelEl, admissionIn);
+      function paintAdmissionRequired() {
+        var other = hadiyaOtherMonth(monthSel.value);
+        admReqMark.hidden = other;
+        admField.hidden = other;
+        admissionIn.placeholder = 'যেমন: IIM-ADM-0000001';
+        if (other) admissionIn.value = '';
+      }
+      monthSel.addEventListener('change', paintAdmissionRequired);
+      paintAdmissionRequired();
 
       var paySel = h('select', { class:'sel', 'aria-label':'পেমেন্ট মাধ্যম' });
       paySel.appendChild(h('option', { value:'', text:'— পেমেন্ট মাধ্যম নির্বাচন করুন —' }));
@@ -675,8 +704,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
         h('div', { class:'registration-modal-body' },
           feedback.el,
-          formField('Admission ID', admissionIn),
+          /* আগে মাস, তারপর Admission ID — মাস 'অন্য' হলে Admission ID ফিল্ডই থাকে না */
           formField('মাস', monthSel, { select:true }),
+          admField,
           formField('পেমেন্ট মাধ্যম', paySel, { select:true }),
           payNameField,
           formField('যে নাম্বার থেকে টাকা পাঠানো হয়েছে', accountIn),
@@ -697,7 +727,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var trx = cleanText(trxIn.value);
         var amount = Number(enDigits(amountIn.value).replace(/[^0-9]/g, ''));
         var opinion = cleanText(opinionIn.value);
-        if (!admCode) return feedback.show('Admission ID লিখুন', admissionIn);
+        /* মাস 'অন্য' হলে Admission ID লাগে না; অন্য মাস হলে আবশ্যক */
+        if (!hadiyaOtherMonth(month) && !admCode) return feedback.show('Admission ID লিখুন', admissionIn);
         if (!month) return feedback.show('মাস নির্বাচন করুন', monthSel);
         if (!pay) return feedback.show('পেমেন্ট মাধ্যম নির্বাচন করুন', paySel);
         if (pay === 'অন্য' && !payName) return feedback.show('পেমেন্ট মাধ্যমের নাম লিখুন', payNameIn);
@@ -753,7 +784,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       HADIYA_MONTHS.forEach(function (m) {
         monthSel.appendChild(h('option', { value:m, text:m }));
       });
-      if (r.month && HADIYA_MONTHS.indexOf(r.month) === -1) {
+      monthSel.appendChild(h('option', { value:HADIYA_OTHER_MONTH, text:HADIYA_OTHER_MONTH }));
+      if (r.month && !hadiyaMonthValid(r.month)) {
         monthSel.appendChild(h('option', { value:r.month, text:r.month }));
       }
       monthSel.value = r.month || '';
@@ -997,6 +1029,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var list = h('div', { class:'had-ustreq-list' });
         shown.forEach(function (q) {
           var meta = h('div', { class:'ab-meta' },
+            /* অনুরোধের সাথেই ওই উস্তাজার বর্তমান হিসাবের ব্যালেন্স */
+            h('span', { class:'had-ustreq-balance', text:'বর্তমান ব্যালেন্স: ' + fmtAmount(q.balance) + ' টাকা' }),
             h('span', { text:'টাকা পাঠানোর তথ্য: ' + payoutText(q.payout_operator, q.payout_number, q.payout_details) }),
             q.note ? h('span', { text:'নোট: ' + q.note }) : null,
             h('span', { text:'সময়: ' + bnDigits(fmtTime(q.created_at)) }),
@@ -1043,13 +1077,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     paintTab();
-    if (T.tab === 'requests') {
-      renderUstRequests();
-      ensureRequestsLoaded(T.reqFilter);
-    } else {
-      renderStats();
-      loadList();
-    }
+    renderStats();
+    loadList();
   }
 
 window.AttendanceFeatureViews.hadiya = viewHadiya;

@@ -5,6 +5,253 @@ history.
 
 ## [Unreleased]
 
+### Profile: withdrawal request tab no longer duplicates a request; rows open details
+
+- `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
+  `ustaza_withdrawal_requests UNION ALL marketing_withdrawal_requests`, so a
+  request recorded in both tables (or mirrored between them) appeared twice.
+  The marketing rows are now added only when no ustaza request with the same
+  `(user_id, amount, created_at)` exists (whatever its status — so an approved
+  ustaza row also hides the stale pending marketing duplicate); approved paid
+  `withdrawals` are deduplicated the same way on `(user_id, amount,
+  withdrawn_at)`. `admin_process_ustaza_withdrawal_request` also mirrors
+  approve/reject onto a pending `marketing_withdrawal_requests` row with the
+  same `(user_id, amount, created_at)` (status, admin note, processed time) so
+  the stale duplicate does not keep showing as অপেক্ষমাণ. Re-run
+  `sql/expenses.sql` in Supabase.
+- `dashboard/profile/profile.js`: the উত্তোলন অনুরোধ tab shows each request
+  once (client-side dedupe on `amount|status|created_at` as well); each request
+  is now a clickable row showing amount, time and status badge, and clicking
+  opens the shared `registration-modal` **উত্তোলনের অনুরোধের বিস্তারিত** with
+  amount, status (অপেক্ষমাণ / সম্পন্ন / প্রত্যাখ্যাত), request time, note,
+  processed time and admin note.
+- `dashboard/profile/profile.css`: `.profile-income-req`, `.profile-income-req-main`,
+  `.profile-income-req-side`, `.profile-income-req-more` styles for the
+  clickable rows.
+- `dashboard/profile/profile.js`: the separate "দেওয়া হয়েছে" list
+  (`d.withdrawals`) was removed from the উত্তোলন অনুরোধ tab — an approved
+  request already appears once as **সম্পন্ন** in the request list, so the extra
+  section showed the same payout a second time; that section duplicated the
+  request row and is no longer rendered.
+
+### Withdrawal requests moved to accounts and spending
+
+- Marketing-member and ustaza withdrawal requests are no longer rendered on
+  their feature pages. New requests now open from notifications in the
+  **হিসাব ও খরচ** page under **উত্তোলন অনুরোধ**.
+- The approved withdrawal RPCs now also create an
+  `expense_other_spends` entry with the withdrawal type, member name and any
+  request/admin note, so the expense remains visible under the **খরচ** tab.
+- The **খরচ** tab now shows a dated ledger table with **বিবরণ**, **আয়** and
+  **ব্যয়** columns. Received admission hadiya, verified monthly hadiya and
+  expense entries appear as individual rows, and approved withdrawal requests
+  are also included through the expense ledger.
+
+### Hadiya dashboard modal: month select moved above Admission ID
+
+- `dashboard/hadiya/hadiya.js`: in the নতুন হাদিয়া modal the **মাস** select is
+  now the first field of the form and Admission ID comes right after it, matching
+  the landing হাদিয়া form. The সম্পাদনা modal already had মাস first, so nothing
+  changed there.
+
+### Hadiya form: month select moved above Admission ID
+
+- `index.html`: in the landing হাদিয়া form the **মাস সিলেক্ট করুণ** select field
+  is now the first field of the form and the Admission ID field follows it
+  (before: Admission ID first). Everything else in the form — payment method,
+  account number, Trx ID, amount, opinion — keeps its order. No JS change was
+  needed: the fields are looked up by id, not by position.
+
+### Hadiya: “অন্য” option in the month list (no Admission ID needed)
+
+- `index.html` + `js/landing.js`: the হাদিয়া form's month select has a new
+  **অন্য** option. When it is selected the Admission ID field is optional (its
+  required `*` is hidden and the placeholder says so); for any real month the
+  Admission ID is still required and validated. `.is-valid`/`.is-invalid`
+  states update when the month changes.
+- `dashboard/hadiya/hadiya.js`: the নতুন হাদিয়া and সম্পাদনা modals, the month
+  filter and the URL/localStorage month checks accept **অন্য**
+  (`HADIYA_OTHER_MONTH`, `hadiyaMonthValid()`); the add modal makes Admission ID
+  optional for **অন্য**, and the list + summary counts drop the batch filter for
+  **অন্য** entries (they have no batch).
+- `sql/hadiya.sql`: `register_hadiya` and `admin_register_hadiya` accept
+  `p_month = 'অন্য'` without an Admission ID (rows are stored with
+  `admission_id = ''`, no `admission_row_id` and no batch); any other month
+  still raises `Admission ID আবশ্যক।`. Re-run `sql/hadiya.sql` in Supabase.
+
+### Ustaza page: spacing in the total-earnings list, summary cards two-per-row on mobile
+
+- `dashboard/ustaza/ustaza.css`: the total-earnings rows are rendered inside
+  `.uz-inc-items`, which had no styles, while `.uz-inc-list .member.record-row`
+  zeroed their `margin-bottom` — so the rows sat flush against each other. Added
+  `.uz-inc-items{display:grid;gap:10px}` to restore spacing between items.
+- `dashboard/ustaza/ustaza.css` (`max-width:440px`): `.uz-stat` is now
+  `flex:1 1 calc(50% - 5px)` with `align-items:center;text-align:center` and a
+  smaller amount size, so the four summary cards show two per row on phones with
+  centered text.
+
+### Ustaza page: new "মোট আয়" tab — per-ustaza total income list
+
+- `sql/expenses.sql` (re-run in Supabase SQL Editor): new admin-only RPC
+  `admin_ustaza_income_list(p_month, p_search)` — for every ustaza (and admins
+  assigned to a batch as primary/assistant ustaza) returns the sum she will get
+  from her batches: admission hadiya share (`ustaza_income_rows()`, received
+  admissions), monthly hadiya share (`ustaza_hadiya_month_rows()`, verified
+  monthly hadiya) and her marketing bonus (`marketing_ledger()`, received
+  admissions of the admission-open batch highlighted separately). Returns
+  `{ rows: [{ user_id, name, payout_operator, payout_number, admission_earning,
+  hadiya_earning, marketing_earning, marketing_active_earning, total }],
+  total_amount, total_admission, total_hadiya, total_marketing,
+  total_marketing_active, active_batch_name, active_batch_open, month }`.
+  `p_month` filters by month (`''` = all months and all admission/marketing);
+  when a month is selected, only that month's monthly hadiya is shown, plus —
+  only if a batch has admission open — that batch's admission hadiya and
+  marketing bonus; with no open batch, no admission/marketing data is shown.
+  `p_search` searches by name.
+- `dashboard/ustaza/`: the page now has two tabs — **উস্তাজা তালিকা** and
+  **মোট আয়**. The new tab shows summary cards (all ustazas total, admission
+  hadiya share, monthly hadiya share, marketing bonus), a month filter
+  (`সব মাস` + 12 Bengali months) and name search (350 ms debounced), and a list
+  per ustaza with payout info, breakdown (admission / monthly / marketing and
+  the admission-open batch's marketing part) and combined total. When a month
+  is selected and no batch has admission open, the admission hadiya and
+  marketing bonus cards/columns are hidden and only the month's monthly hadiya
+  is shown. Route params `section=income` / `month` open the tab.
+- `dashboard/ustaza/ustaza.css`: tab bar (Hadia-style), `.uz-stats`,
+  `.uz-inc-*` styles for the new tab.
+
+### Marketing Member page: new "ব্যাচ আয়" tab (per-batch member earnings)
+
+- `sql/marketing.sql` (re-run in Supabase SQL Editor): new admin-only RPC
+  `admin_marketing_batch_earnings_page(p_batch_id, p_search, p_limit,
+  p_offset)` — aggregates `marketing_ledger()` (received admissions) per member
+  for the selected batch (`''` = all batches), returning `{ total,
+  total_amount, rows: [{ user_id, name, referral_code, role_kind, commission,
+  entries }] }` sorted by commission desc. Supports name/referral-code search
+  and limit/offset paging (max 100 per page).
+- `dashboard/marketing-members/`: the page now has three tabs — **মেম্বার**,
+  **উত্তোলন** and **ব্যাচ আয়**. The new tab has a searchable ব্যাচ selector
+  (`searchSelect`, default = the latest `admission_open` batch; if none is
+  open, the newest batch; `সব ব্যাচ` remains selectable manually; the last
+  picked batch is remembered in `LS` under `mm.lastEarningBatch`), member
+  search, ranked list (name, code, role, entry count, commission) with a total
+  amount line and the shared pager; data is fetched per page through the new
+  RPC. Notification route params `section=earnings` (optional `batch`,
+  `search`/`q`) open this tab.
+- `dashboard/marketing-members/marketing-members.css`: tab bar wraps for three
+  tabs; `.mm-filters-2`, `.mm-e-total`, `.mm-e-list`, `.mm-e-row`,
+  `.mm-e-rank`, `.mm-e-amt` styles for the new tab.
+
+### Withdrawal requests now show the requester's current account balance
+
+- `sql/expenses.sql`: new internal helper `_user_account_balance(uuid)` —
+  (admission + hadiya + marketing earnings) − (withdrawn + pending requests),
+  floored at 0, using `_ustaza_income_totals()`. For a marketing-only member it
+  therefore reduces to their marketing commission minus withdrawals.
+  Requires `sql/expenses.sql` to be re-run.
+- `sql/hadiya.sql`: `admin_ustaza_withdrawal_requests` now returns `balance` for
+  each request; `sql/marketing.sql`: `admin_marketing_withdrawals_page` does the
+  same. Re-run both files in Supabase.
+- `dashboard/hadiya/hadiya.js` + `hadiya.css`: the উত্তোলন অনুরোধ tab of the
+  হাদিয়া page shows “বর্তমান ব্যালেন্স: … টাকা” under the name on every ustaza
+  request (`.had-ustreq-balance`).
+- `dashboard/marketing-members/marketing-members.js` + `.css`: the উত্তোলন tab
+  shows the same line for each marketing member/leader request
+  (`.mm-withdraw-balance`).
+
+### Accounts & Expenses: monthly hadiya entries by month, tab totals kept separate
+
+- `sql/expenses.sql` (`admin_expense_report`): new `hadiya_entries` array — every
+  verified `hadiya_submissions` row (id, hadiya_id, admission_id, student name,
+  batch, month, amount, created_at), filtered by the same batch/month arguments
+  as the rest of the report. Re-run `sql/expenses.sql` in Supabase.
+- `dashboard/expenses/expenses.js`: the মাসিক হাদিয়া tab now lists those
+  entries in a "মাসিক হাদিয়ার এন্ট্রি" card, so each contribution shows the
+  month it was paid for, its batch, admission/hadiya id and amount. The tab
+  summary cards are now labelled per tab — "ভর্তি হাদিয়ার মোট আয়" /
+  "মাসিক হাদিয়ার মোট আয়" — and the pooled card reads
+  "অন্যান্য খাতের অবশিষ্ট (সব মিলিয়ে)", so it is clear the admission total never
+  includes monthly hadiya (and vice versa).
+- `dashboard/expenses/expenses.css`: `.exp-entry-list` / `.exp-entry-row` /
+  `.exp-entry-main` styles for the new entry list.
+
+### Accounts & Expenses page (mobile): summary cards in one row, expense row buttons no longer clipped
+
+- `dashboard/expenses/expenses.css`: at `max-width:440px` the tab summary cards
+  (মোট আয় / অন্যান্য খাতের অবশিষ্ট — the same block is used in the ভর্তি হাদিয়া
+  and মাসিক হাদিয়া tabs) are now `flex:1 1 calc(50% - 5px)` with `padding:10px 12px`
+  instead of `flex:1 1 100%`, so both cards sit in one row on phones; the text
+  inside them is center-aligned on mobile
+  (`align-items:center;text-align:center`).
+- `dashboard/expenses/expenses.css`: `.exp-spend-row` now sets `min-width:0`. The
+  row is a grid child (`.exp-spend-list{display:grid}`) whose automatic minimum
+  width was driven by `.stu-acts{flex:1 0 100%}`, so with a long description the
+  row grew wider than the card and the খরচ tab's 👁/✎/🗑 action buttons were
+  pushed off the right edge of the screen. With `min-width:0` the row fits the
+  card and the buttons stay visible, right-aligned under the row.
+
+### Marketing page (mobile): referral link buttons and batch summary layout
+
+- `dashboard/marketing/marketing.css` (new `max-width:560px` block): the referral
+  link field now takes the full first row (`.mkt-link-input{flex:1 1 100%}`) and
+  the কপি / খুলুন buttons wrap below it, centered
+  (`.mkt-link-row{justify-content:center}`). The selected-batch summary cards
+  get centered text (`.mkt-stat{align-items:center;text-align:center}`) and the
+  batch summary line (`.mkt-batch-note{text-align:center}`) is centered too.
+- `dashboard/marketing/marketing.js`: the batch summary hint line now carries the
+  `mkt-batch-note` class; the বর্তমান ব্যালেন্স stat card's color modifier was
+  renamed `brand` → `accent` (and `.mkt-stat.accent b` in CSS) because the
+  global `.brand` rule in `css/main.css` leaked `align-items:center` into that
+  card and centered its text on desktop as well.
+
+### Profile page (mobile): income summary shown two cards per row
+
+- `dashboard/profile/profile.css` (`max-width:639px`): `.profile-income-stat`
+  is now `flex:1 1 calc(50% - 5px)` instead of `flex:1 1 100%`, so the four
+  income summary cards (মোট আয় / তোলা হয়েছে / তোলার জন্য প্রস্তুত /
+  অপেক্ষমাণ অনুরোধ) sit two per row on phones, with slightly tighter padding
+  (`10px 12px`) and a smaller amount size (`1.05rem`) to fit. The text inside
+  each card is center-aligned on mobile (`align-items:center;text-align:center`),
+  like the হাদিয়া summary cards. Desktop is unchanged.
+
+### Profile page (mobile): name and email no longer slide under the সম্পাদনা button
+
+- `dashboard/profile/profile.css`: at `max-width:639px` the hero now gives the
+  name/email/badge block the full first row (`.profile-hero-main{flex:1 1 0}`)
+  and the **সম্পাদনা** button its own full-width second row
+  (`.profile-edit-btn{margin-left:0;flex:1 1 100%;justify-content:center}`),
+  so the button can no longer overlap or push the long name and email; the
+  email also gets `overflow-wrap:anywhere` so a long address wraps instead of
+  overflowing. Desktop layout (button right of the hero) is unchanged.
+
+### Profile page: "তোলার জন্য প্রস্তুত" stat card alignment
+
+- The third income stat card (`তোলার জন্য প্রস্তুত`) was centered instead of
+  left-aligned: its modifier class was `brand`, which collided with the global
+  `.brand` rule in `css/main.css` (`display:flex;align-items:center;gap:10px`),
+  so `align-items:center` leaked onto the card and centered the amount and its
+  label (most visible on mobile, where the card is full width).
+- `dashboard/profile/profile.js`: the card's modifier class is now `accent`;
+  `dashboard/profile/profile.css` colours `.profile-income-stat.accent b` with
+  `var(--brand)` instead of `.profile-income-stat.brand b`.
+
+### Notifications page: dates shown as dd/mm/yyyy
+
+- `dashboard/notifications/notifications.js`: `notifTimeBn` (relative time —
+  এইমাত্র / মিনিট আগে / ঘণ্টা আগে / গতকাল, then `dd/mm/yyyy`) is replaced by
+  `notifDateBn`, which always shows the notification date as `dd/mm/yyyy` in
+  Bengali digits via `bnDigits(fmtDate(...))`, matching the date format used
+  elsewhere in the app. Invalid or missing `created_at` renders nothing.
+- `sql/notifications.sql`: the হাজিরা notification body now formats the session
+  date as `dd/mm/yyyy` (`to_char(new.session_date, 'DD/MM/YYYY')`) instead of
+  `YYYY-MM-DD`; the route (`attendance?date=...`) still uses `YYYY-MM-DD`
+  because the app parses it. Re-run `sql/notifications.sql` in Supabase.
+- `dashboard/notifications/notifications.js`: `notifBodyText()` rewrites any
+  leftover `YYYY-MM-DD` date inside a stored notification body to `dd/mm/yyyy`
+  on display, so already-saved notifications read correctly without a data
+  migration. IDs such as `A-2021-0001` are left alone.
+- Asset version bumped to `20261230c` in `js/main.js` and the page shells.
+
 ### Marketing Member page: tab design aligned with the Hadia page tabs
 
 - `dashboard/marketing-members/marketing-members.css`: the মেম্বার / উত্তোলন tab

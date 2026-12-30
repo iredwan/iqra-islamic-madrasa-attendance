@@ -69,6 +69,8 @@
 .had-ustreq-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .had-ustreq-info{min-width:0;flex:1 1 220px}
 .had-ustreq-info b{display:block;font-size:.95rem}
+/* উত্তোলনের অনুরোধের সাথেই ওই সদস্যের বর্তমান ব্যালেন্স */
+.had-ustreq-balance{color:var(--brand);font-weight:700}
 .had-ustreq-actions{display:flex;gap:6px;flex-wrap:wrap}
 
 /* হাদিয়া তালিকার অবস্থা-ট্যাব (অপেক্ষমাণ / যাচাইকৃত / বাতিল) */

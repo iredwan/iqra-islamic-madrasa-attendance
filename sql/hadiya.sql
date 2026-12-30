@@ -85,28 +85,33 @@ declare
   v_batch    public.batches%rowtype;
   v_hadiya_id text;
   v_row_id   uuid;
+  /* মাসের তালিকায় 'অন্য' বেছে নিলে Admission ID লাগে না (ব্যাচ/শিক্ষার্থী ছাড়া
+     এন্ট্রি); অন্য কোনো মাস বেছে নিলে Admission ID আবশ্যক। */
+  v_other    boolean := (v_month = 'অন্য');
 begin
   -- CAPTCHA টোকেন সার্ভারে যাচাই (sql/registration-security.sql)
   perform public._turnstile_verify(p_turnstile_token);
 
-  if v_adm_code = '' then
+  if not v_other and v_adm_code = '' then
     raise exception 'Admission ID আবশ্যক।';
   end if;
 
-  select * into v_adm
-    from public.student_admissions
-   where upper(btrim(admission_id)) = v_adm_code
-   limit 1;
-  if v_adm.id is null then
-    raise exception 'এই Admission ID খুঁজে পাওয়া যায়নি — সঠিক Admission ID দিন।';
-  end if;
+  if v_adm_code <> '' then
+    select * into v_adm
+      from public.student_admissions
+     where upper(btrim(admission_id)) = v_adm_code
+     limit 1;
+    if v_adm.id is null then
+      raise exception 'এই Admission ID খুঁজে পাওয়া যায়নি — সঠিক Admission ID দিন।';
+    end if;
 
-  -- একই Admission ID থেকে ১০ মিনিটে সর্বোচ্চ ৫টি হাদিয়া জমা
-  if public._throttle_limit('had:' || v_adm.id::text, 5, interval '10 minutes') then
-    raise exception 'এই Admission ID থেকে খুব বেশি হাদিয়া জমা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।';
-  end if;
+    -- একই Admission ID থেকে ১০ মিনিটে সর্বোচ্চ ৫টি হাদিয়া জমা
+    if public._throttle_limit('had:' || v_adm.id::text, 5, interval '10 minutes') then
+      raise exception 'এই Admission ID থেকে খুব বেশি হাদিয়া জমা হয়েছে — কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+    end if;
 
-  select * into v_batch from public.batches where id = v_adm.batch_id;
+    select * into v_batch from public.batches where id = v_adm.batch_id;
+  end if;
 
   if v_month = '' then
     raise exception 'মাস নির্বাচন করুন।';
@@ -146,13 +151,13 @@ begin
   insert into public.hadiya_submissions
     (hadiya_id, admission_row_id, admission_id, batch_id, batch_name, month, payment_method, payment_method_name, account_number, trx_id, amount, opinion)
   values
-    (v_hadiya_id, v_adm.id, v_adm.admission_id, v_adm.batch_id, coalesce(v_batch.name, ''), v_month, v_method, nullif(v_method_name, ''), v_account, nullif(v_trx, ''), v_amount, v_opinion)
+    (v_hadiya_id, v_adm.id, coalesce(v_adm.admission_id, ''), v_adm.batch_id, coalesce(v_batch.name, ''), v_month, v_method, nullif(v_method_name, ''), v_account, nullif(v_trx, ''), v_amount, v_opinion)
   returning id into v_row_id;
 
   return jsonb_build_object(
     'status', 'success',
     'hadiyaId', v_hadiya_id,
-    'admissionId', v_adm.admission_id,
+    'admissionId', coalesce(v_adm.admission_id, ''),
     'batch_name', coalesce(v_batch.name, ''),
     'whatsapp_group_link', v_batch.whatsapp_group_link,
     'messenger_group_link', v_batch.messenger_group_link
@@ -299,18 +304,21 @@ declare
   v_adm      public.student_admissions%rowtype;
   v_batch    public.batches%rowtype;
   v_hadiya_id text;
+  /* মাস 'অন্য' হলে Admission ID লাগে না — অন্য মাস হলে আবশ্যক */
+  v_other boolean := (v_month = 'অন্য');
 begin
   if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
   if not public.is_admin() then
     raise exception 'হাদিয়া যোগ করার অধিকার শুধু admin-এর';
   end if;
-  if v_adm_code = '' then raise exception 'Admission ID আবশ্যক।'; end if;
+  if not v_other and v_adm_code = '' then raise exception 'Admission ID আবশ্যক।'; end if;
 
-  select * into v_adm from public.student_admissions
-   where upper(btrim(admission_id)) = v_adm_code limit 1;
-  if v_adm.id is null then raise exception 'এই Admission ID খুঁজে পাওয়া যায়নি — সঠিক Admission ID দিন।'; end if;
-
-  select * into v_batch from public.batches where id = v_adm.batch_id;
+  if v_adm_code <> '' then
+    select * into v_adm from public.student_admissions
+     where upper(btrim(admission_id)) = v_adm_code limit 1;
+    if v_adm.id is null then raise exception 'এই Admission ID খুঁজে পাওয়া যায়নি — সঠিক Admission ID দিন।'; end if;
+    select * into v_batch from public.batches where id = v_adm.batch_id;
+  end if;
 
   if v_month = '' then raise exception 'মাস নির্বাচন করুন।'; end if;
   if char_length(v_month) > 40 then raise exception 'মাসের নাম সঠিক নয়।'; end if;
@@ -335,7 +343,7 @@ begin
      payment_method, payment_method_name, account_number, trx_id, amount, opinion,
      status, verified_at, verified_by)
   values
-    (v_hadiya_id, v_adm.id, v_adm.admission_id, v_adm.batch_id, coalesce(v_batch.name, ''), v_month,
+    (v_hadiya_id, v_adm.id, coalesce(v_adm.admission_id, ''), v_adm.batch_id, coalesce(v_batch.name, ''), v_month,
      v_method, nullif(v_method_name, ''), v_account, nullif(v_trx, ''), v_amount, v_opinion,
      v_status,
      case when v_status = 'verified' then now() else null end,
@@ -344,7 +352,7 @@ begin
   return jsonb_build_object(
     'status', 'success',
     'hadiyaId', v_hadiya_id,
-    'admissionId', v_adm.admission_id,
+    'admissionId', coalesce(v_adm.admission_id, ''),
     'batch_name', coalesce(v_batch.name, '')
   );
 end $$;
@@ -619,7 +627,11 @@ begin
         select coalesce(sum(w.amount), 0)
           from public.ustaza_withdrawals w
          where w.user_id = q.user_id
-      ), 2)
+      ), 2),
+      -- অনুরোধের সময় ওই সদস্যের বর্তমান হিসাবের ব্যালেন্স (sql/expenses.sql-এর
+      -- _user_account_balance — হাদিয়া+ভর্তি+মার্কেটিং আয় থেকে উত্তোলন ও
+      -- অপেক্ষমাণ অনুরোধ বাদ)
+      'balance', public._user_account_balance(q.user_id)
     ) order by (case when q.status = 'pending' then 0 else 1 end), q.created_at desc), '[]'::jsonb)
     into v_requests
     from public.ustaza_withdrawal_requests q

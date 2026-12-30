@@ -18,16 +18,21 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     content.appendChild(listBox);
     listBox.appendChild(loader('নোটিফিকেশন লোড হচ্ছে…'));
 
-    function notifTimeBn(iso) {
+    /* নোটিফিকেশনের তারিখ সবসময় dd/mm/yyyy ফরম্যাটে (বাংলা সংখ্যায়) */
+    function notifDateBn(iso) {
       if (!iso) return '';
       var d = new Date(iso);
       if (isNaN(d.getTime())) return '';
-      var diff = Math.max(0, (Date.now() - d.getTime()) / 1000);
-      if (diff < 60) return 'এইমাত্র';
-      if (diff < 3600) return bnDigits(String(Math.floor(diff / 60))) + ' মিনিট আগে';
-      if (diff < 86400) return bnDigits(String(Math.floor(diff / 3600))) + ' ঘণ্টা আগে';
-      if (diff < 172800) return 'গতকাল';
       return bnDigits(fmtDate(String(iso).slice(0, 10)));
+    }
+
+    /* বডির ভিতরে পুরোনো নোটিফিকেশনে YYYY-MM-DD তারিখ থাকতে পারে — সেটাও
+       dd/mm/yyyy করে দেখানো হয় (নতুন নোটিফিকেশনে SQL থেকেই dd/mm/yyyy আসে) */
+    function notifBodyText(body) {
+      return String(body == null ? '' : body)
+        .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m, y, mo, d) {
+          return d + '/' + mo + '/' + y;
+        });
     }
 
     function eventIcon(ev) {
@@ -62,8 +67,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('span', { class:'notif-icon' }, ico(eventIcon(n.event))),
           h('span', { class:'notif-copy' },
             h('span', { class:'notif-title', text: n.title || 'নোটিফিকেশন' }),
-            n.body ? h('span', { class:'notif-body', text: n.body }) : null,
-            h('span', { class:'notif-time', text: notifTimeBn(n.created_at) })),
+            n.body ? h('span', { class:'notif-body', text: notifBodyText(n.body) }) : null,
+            h('span', { class:'notif-time', text: notifDateBn(n.created_at) })),
           unread ? h('span', { class:'notif-dot', 'aria-label':'অপঠিত' }) : null);
         list.appendChild(row);
       });

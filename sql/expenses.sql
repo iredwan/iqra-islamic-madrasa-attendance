@@ -144,6 +144,9 @@ as $$
     from (
       select distinct u.x
         from unnest(coalesce(p_assistants, array[]::uuid[])) as u(x)
+        join public.memberships m
+          on m.user_id = u.x
+         and m.role in ('ustaza', 'admin')
        where u.x is not null
          and u.x is distinct from p_primary
     ) s;
@@ -180,7 +183,7 @@ declare
   v_hp numeric;
   v_ha numeric;
 begin
-  if p_user_id is null then return; end if;
+  if p_user_id is null or not public._expense_is_ustaza(p_user_id) then return; end if;
 
   select e.admission_primary_percent, e.admission_assistant_percent,
          e.hadiya_primary_percent, e.hadiya_assistant_percent
@@ -198,9 +201,8 @@ begin
            (b.primary_ustaza_id = p_user_id) as is_lead,
            public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst
       from public.batches b
-     where coalesce(b.status, 'running') <> 'completed'
-       and (b.primary_ustaza_id = p_user_id
-            or p_user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[])))
+     where b.primary_ustaza_id = p_user_id
+        or p_user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[]))
   ),
   adm_rows as (
     select mb.id, mb.name, mb.is_lead,
@@ -327,6 +329,23 @@ $$;
 
 revoke all on function public._ustaza_income_totals(uuid) from public, anon, authenticated;
 
+-- একজন সদস্যের বর্তমান হিসাবের ব্যালেন্স (হাদিয়া + ভর্তি + মার্কেটিং আয় থেকে
+-- মোট উত্তোলন ও অপেক্ষমাণ অনুরোধ বাদ) — উত্তোলনের অনুরোধের তালিকায় admin-কে
+-- দেখানোর জন্য। ustaza_income_rows() শুধু উস্তাজাদের জন্য আয় দেয়, তাই শুধু
+-- মার্কেটিং সদস্যের ক্ষেত্রে এতে শুধু মার্কেটিং কমিশনই আসে।
+create or replace function public._user_account_balance(p_user_id uuid)
+returns numeric language sql stable security definer
+set search_path = public, pg_catalog
+as $$
+  select greatest(round(
+           coalesce(t.admission_earnings, 0) + coalesce(t.hadiya_earnings, 0)
+           + coalesce(t.marketing_earnings, 0)
+           - coalesce(t.withdrawn, 0) - coalesce(t.pending_requests, 0), 2), 0)::numeric
+    from public._ustaza_income_totals(p_user_id) t;
+$$;
+
+revoke all on function public._user_account_balance(uuid) from public, anon, authenticated;
+
 -- আমার (উস্তাজার) আয় ও উত্তোলনের সারসংক্ষেপ — শুধু নিজের পাওনা অংশ
 create or replace function public.ustaza_hadiya_month_rows(p_user_id uuid)
 returns table (
@@ -342,7 +361,7 @@ declare
   v_hp numeric;
   v_ha numeric;
 begin
-  if p_user_id is null then return; end if;
+  if p_user_id is null or not public._expense_is_ustaza(p_user_id) then return; end if;
 
   select e.hadiya_primary_percent, e.hadiya_assistant_percent
     into v_hp, v_ha
@@ -356,9 +375,8 @@ begin
            (b.primary_ustaza_id = p_user_id) as is_lead,
            public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst
       from public.batches b
-     where coalesce(b.status, 'running') <> 'completed'
-       and (b.primary_ustaza_id = p_user_id
-            or p_user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[])))
+     where b.primary_ustaza_id = p_user_id
+        or p_user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[]))
   ),
   had_rows as (
     select mb.id, mb.name, mb.is_lead, h.month,
@@ -538,6 +556,10 @@ begin
       'pending_withdrawals', round(coalesce(v_pending, 0), 2),
       'available', v_available
     ),
+    -- প্রতিটি উত্তোলনের একটাই সচল অনুরোধ দেখানো হয়: ustaza_withdrawal_requests-এর
+    -- প্রতিটি অনুরোধ (source = 'hadiya'); marketing_withdrawal_requests থেকে
+    -- শুধু সেগুলো যুক্ত হয় যেগুলোর (user_id, amount, created_at) হাদিয়ার তালিকায়
+    -- নেই (পুরনো/marketing পেজ থেকে করা ডুপ্লিকেট অনুরোধ একবারই দেখানোর জন্য)।
     'requests', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note, 'status', x.status,
@@ -554,8 +576,16 @@ begin
                q.processed_at, 'marketing'::text as source
           from public.marketing_withdrawal_requests q
          where q.user_id = v_uid
+           and not exists (
+             select 1 from public.ustaza_withdrawal_requests uq
+              where uq.user_id = v_uid
+                and uq.amount = q.amount
+                and uq.created_at = q.created_at
+           )
       ) x
     ), '[]'::jsonb),
+    -- প্রদত্ত উত্তোলনও একবারই দেখানো হয়: একই (amount, withdrawn_at) দুই
+    -- সিস্টেমে থাকলে marketing-এর সারিটি বাদ।
     'withdrawals', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note,
@@ -569,6 +599,12 @@ begin
         select w.id, w.amount, w.note, w.withdrawn_at, 'marketing'::text as source
           from public.marketing_withdrawals w
          where w.user_id = v_uid
+           and not exists (
+             select 1 from public.ustaza_withdrawals uw
+              where uw.user_id = v_uid
+                and uw.amount = w.amount
+                and uw.withdrawn_at = w.withdrawn_at
+           )
       ) x
     ), '[]'::jsonb)
   );
@@ -653,6 +689,7 @@ declare
   v_other_pend numeric := 0;
   v_available  numeric := 0;
   v_wid        uuid;
+  v_name       text := '';
 begin
   if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
   select * into v_req
@@ -686,10 +723,42 @@ begin
     values (v_req.user_id, v_req.amount, nullif(btrim(concat_ws(' · ', v_req.note, v_note)), ''), auth.uid())
     returning id into v_wid;
 
+    select coalesce(nullif(btrim(m.full_name), ''),
+                    nullif(btrim(u.email), ''),
+                    'উস্তাজা')
+      into v_name
+      from auth.users u
+      left join public.memberships m on m.user_id = u.id
+     where u.id = v_req.user_id
+     limit 1;
+
+    insert into public.expense_other_spends (amount, description, spent_on, created_by)
+    values (
+      v_req.amount,
+      left('উস্তাজা উত্তোলন — ' || v_name
+        || case when nullif(btrim(coalesce(v_req.note, '')), '') is not null
+                then ' · ' || btrim(v_req.note) else '' end
+        || case when v_note is not null then ' · Admin: ' || v_note else '' end, 300),
+      (now() at time zone 'Asia/Dhaka')::date,
+      auth.uid()
+    );
+
     update public.ustaza_withdrawal_requests
        set status = 'approved', admin_note = v_note,
            processed_by = auth.uid(), processed_at = now()
      where id = v_req.id;
+
+    -- একই অনুরোধের সম্ভাব্য ডুপ্লিকেট marketing সারি থাকলে তাও approved ও একই
+    -- admin নোট/সময় দিয়ে হালনাগাদ — যাতে প্রোফাইলে "সম্পন্ন" একবারই দেখায়।
+    if to_regclass('public.marketing_withdrawal_requests') is not null then
+      update public.marketing_withdrawal_requests
+         set status = 'approved', admin_note = v_note,
+             processed_by = auth.uid(), processed_at = now()
+       where user_id = v_req.user_id
+         and status = 'pending'
+         and amount = v_req.amount
+         and created_at = v_req.created_at;
+    end if;
 
     return jsonb_build_object('status', 'success', 'request_status', 'approved', 'withdrawal_id', v_wid);
   elsif v_action = 'reject' then
@@ -697,6 +766,15 @@ begin
        set status = 'rejected', admin_note = v_note,
            processed_by = auth.uid(), processed_at = now()
      where id = v_req.id;
+    if to_regclass('public.marketing_withdrawal_requests') is not null then
+      update public.marketing_withdrawal_requests
+         set status = 'rejected', admin_note = v_note,
+             processed_by = auth.uid(), processed_at = now()
+       where user_id = v_req.user_id
+         and status = 'pending'
+         and amount = v_req.amount
+         and created_at = v_req.created_at;
+    end if;
     return jsonb_build_object('status', 'success', 'request_status', 'rejected');
   else
     raise exception 'অজানা অ্যাকশন: approve অথবা reject দিন';
@@ -820,15 +898,14 @@ begin
     select a.id, a.batch_id, a.amount,
            case when public._expense_is_ustaza(b.primary_ustaza_id)
                 then b.primary_ustaza_id end as primary_id,
-           public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst
+           public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst,
+           (p_batch_id is null or a.batch_id = p_batch_id) as in_filter
       from public.student_admissions a
       join public.batches b on b.id = a.batch_id
      where a.payment_status = 'received'
-       and coalesce(b.status, 'running') <> 'completed'
-       and (p_batch_id is null or a.batch_id = p_batch_id)
   ),
   a_calc as (
-    select ab.id, ab.batch_id,
+    select ab.id, ab.batch_id, ab.in_filter,
            round(ab.amount * 100)::bigint as total_c,
            coalesce(mk.marketing_c, 0)::bigint as marketing_c,
            floor(ab.amount * c.admission_it_percent)::bigint as it_c,
@@ -841,21 +918,20 @@ begin
       cross join cfg c
   ),
   a_final as (
-    select id, batch_id, total_c, marketing_c, it_c, primary_c, assistant_c,
+    select id, batch_id, in_filter, total_c, marketing_c, it_c, primary_c, assistant_c,
            total_c - marketing_c - it_c - primary_c - assistant_c as other_c
       from a_calc
   ),
   h_base as (
-    select h.id, h.batch_id, h.amount,
+    select h.id, h.batch_id, h.amount, h.month,
            case when b.id is not null and public._expense_is_ustaza(b.primary_ustaza_id)
                 then b.primary_ustaza_id end as primary_id,
-           public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst
+           public._expense_assistants(b.primary_ustaza_id, b.assistant_ustaza_ids) as asst,
+           (p_batch_id is null or h.batch_id = p_batch_id) as batch_ok,
+           (btrim(coalesce(p_month, '')) = '' or h.month = btrim(p_month)) as month_ok
       from public.hadiya_submissions h
       left join public.batches b on b.id = h.batch_id
      where h.status = 'verified'
-       and coalesce(b.status, 'running') <> 'completed'
-       and (p_batch_id is null or h.batch_id = p_batch_id)
-       and (btrim(coalesce(p_month, '')) = '' or h.month = btrim(p_month))
   ),
   h_calc as (
     select hb.id, hb.batch_id,
@@ -864,12 +940,13 @@ begin
            case when hb.primary_id is not null
                 then floor(hb.amount * c.hadiya_primary_percent)::bigint else 0 end as primary_c,
            case when cardinality(hb.asst) > 0
-                then floor(hb.amount * c.hadiya_assistant_percent)::bigint else 0 end as assistant_c
+                then floor(hb.amount * c.hadiya_assistant_percent)::bigint else 0 end as assistant_c,
+           (coalesce(hb.batch_ok, false) and hb.month_ok) as in_filter
       from h_base hb
       cross join cfg c
   ),
   h_final as (
-    select id, batch_id, total_c, it_c, primary_c, assistant_c,
+    select id, batch_id, in_filter, total_c, it_c, primary_c, assistant_c,
            total_c - it_c - primary_c - assistant_c as other_c
       from h_calc
   ),
@@ -882,6 +959,7 @@ begin
            coalesce(sum(assistant_c), 0)::bigint as assistant_c,
            coalesce(sum(other_c), 0)::bigint as other_c
       from a_final
+     where in_filter
   ),
   had_tot as (
     select count(*)::int as cnt,
@@ -891,18 +969,29 @@ begin
            coalesce(sum(assistant_c), 0)::bigint as assistant_c,
            coalesce(sum(other_c), 0)::bigint as other_c
       from h_final
+     where in_filter
   ),
   a_batch as (
     select batch_id,
            sum(total_c) as total_c, sum(marketing_c) as marketing_c, sum(it_c) as it_c,
            sum(primary_c) as primary_c, sum(assistant_c) as assistant_c, sum(other_c) as other_c
-      from a_final group by batch_id
+      from a_final
+     where in_filter
+     group by batch_id
   ),
   h_batch as (
     select batch_id,
            sum(total_c) as total_c, sum(it_c) as it_c, sum(primary_c) as primary_c,
            sum(assistant_c) as assistant_c, sum(other_c) as other_c
-      from h_final group by batch_id
+      from h_final
+     where in_filter
+     group by batch_id
+  ),
+  fund as (
+    -- অন্যান্য খাতের বরাদ্দ ও মোট খরচ সবসময় সব ব্যাচ/সব মাসের (ফিল্টার-নিরপেক্ষ)
+    select (coalesce((select sum(other_c) from a_final), 0)::bigint
+            + coalesce((select sum(other_c) from h_final), 0)::bigint) as allocated_c,
+           coalesce((select sum(s.amount) from public.expense_other_spends s), 0) as spent
   ),
   b_keys as (
     select batch_id from a_batch
@@ -947,7 +1036,7 @@ begin
              'id', s.id, 'amount', s.amount, 'description', s.description,
              'spent_on', s.spent_on, 'created_at', s.created_at
            ) order by s.spent_on desc, s.created_at desc), '[]'::jsonb) as j,
-           coalesce(sum(s.amount), 0) as total
+           coalesce(sum(s.amount), 0) as filtered_total
       from public.expense_other_spends s
      where (btrim(coalesce(p_search, '')) = ''
             or s.description ilike '%' || btrim(p_search) || '%')
@@ -968,6 +1057,54 @@ begin
                    when 'ডিসেম্বর' then 12
                    else null
                  end)::int)
+  )
+  , a_entries as (
+    -- Received ভর্তি হাদিয়ার প্রতিটি এন্ট্রি — খরচের টেবিলে আয় হিসাবে দেখানো হবে
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', x.id,
+             'admission_id', x.admission_id,
+             'student_name', x.full_name,
+             'batch_id', x.batch_id,
+             'batch_name', x.batch_name,
+             'amount', x.amount,
+             'created_at', x.created_at
+           ) order by x.created_at desc), '[]'::jsonb) as j
+      from (
+        select a.id, a.admission_id, a.batch_id, a.amount, a.created_at,
+               coalesce(nullif(btrim(a.full_name), ''), 'ভর্তি শিক্ষার্থী') as full_name,
+               coalesce(b.name, 'ব্যাচ নেই') as batch_name
+          from public.student_admissions a
+          left join public.batches b on b.id = a.batch_id
+         where a.payment_status = 'received'
+           and (p_batch_id is null or a.batch_id = p_batch_id)
+           and btrim(coalesce(p_month, '')) = ''
+      ) x
+  )
+  , h_entries as (
+    -- মাসিক হাদিয়ার প্রতিটি যাচাইকৃত এন্ট্রি — যে মাসের জন্য টাকা এসেছে (month)
+    -- সেই সূত্র ধরে দেখানো হয়; ব্যাচ ও মাস ফিল্টার এখানেও প্রযোজ্য
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', x.id, 'hadiya_id', x.hadiya_id, 'admission_id', x.admission_id,
+             'student_name', x.student_name, 'batch_id', x.batch_id,
+             'batch_name', x.batch_name, 'month', x.month, 'amount', x.amount,
+             'created_at', x.created_at
+           ) order by x.created_at desc), '[]'::jsonb) as j,
+           count(*)::int as cnt,
+           coalesce(sum(x.amount), 0) as total
+      from (
+        select h.id, h.hadiya_id, h.admission_id, h.month, h.amount, h.created_at,
+               h.batch_id,
+               coalesce(nullif(btrim(a.full_name), ''),
+                        nullif(btrim(r.full_name), ''), '') as student_name,
+               coalesce(b.name, nullif(btrim(h.batch_name), ''), 'ব্যাচ নেই') as batch_name
+          from public.hadiya_submissions h
+          left join public.student_admissions a on a.id = h.admission_row_id
+          left join public.student_registrations r on r.id = a.registration_id
+          left join public.batches b on b.id = h.batch_id
+         where h.status = 'verified'
+           and (p_batch_id is null or h.batch_id = p_batch_id)
+           and (btrim(coalesce(p_month, '')) = '' or h.month = btrim(p_month))
+      ) x
   )
   select jsonb_build_object(
     'settings', jsonb_build_object(
@@ -1008,11 +1145,14 @@ begin
       'other', round((at.other_c + ht.other_c)::numeric / 100.0, 2)
     ),
     'other_fund', jsonb_build_object(
-      'allocated', round((at.other_c + ht.other_c)::numeric / 100.0, 2),
-      'spent', round(sp.total, 2),
-      'balance', round((at.other_c + ht.other_c)::numeric / 100.0 - sp.total, 2)
+      'allocated', round(fd.allocated_c::numeric / 100.0, 2),
+      'spent', round(fd.spent, 2),
+      'balance', round(fd.allocated_c::numeric / 100.0 - fd.spent, 2),
+      'filtered_spent', round(sp.filtered_total, 2)
     ),
     'batches', bj.j,
+    'admission_entries', ae.j,
+    'hadiya_entries', he.j,
     'spends', sp.j
   )
   into v_result
@@ -1020,13 +1160,178 @@ begin
   cross join adm_tot at
   cross join had_tot ht
   cross join batches_json bj
-  cross join spends sp;
+  cross join spends sp
+  cross join h_entries he
+  cross join a_entries ae
+  cross join fund fd;
 
   return v_result;
 end $$;
 
 revoke all on function public.admin_expense_report(uuid, text, text) from public, anon;
 grant execute on function public.admin_expense_report(uuid, text, text) to authenticated;
+
+-- admin — উস্তাজার মোট আয়ের তালিকা (উস্তাজা পেজের নতুন ট্যাব):
+--   প্রতিটি উস্তাজা তাঁর ব্যাচগুলো থেকে যা পাবেন, সব মিলিয়ে —
+--     • ভর্তি হাদিয়া (payment_status = 'received') — ustaza_income_rows()-এর
+--       নিয়মেই (প্রধান %, সহ-উস্তাজাদের সমান ভাগ)
+--     • মাসিক হাদিয়া (status = 'verified') — একই নিয়মে, মাস অনুযায়ী ফিল্টারযোগ্য
+--     • মার্কেটিং বোনাস — marketing_ledger() থেকে তাঁর (earner_id) কমিশন;
+--       ভর্তি চলমান (admission_open) ব্যাচের ভর্তির কমিশন।
+--   p_month : '' = সব মাস (মাসিক হাদিয়া সব মাস + সব ভর্তি হাদিয়া + সব মার্কেটিং
+--       বোনাস); নাহলে শুধু ওই মাসের মাসিক হাদিয়া + (ভর্তি চালু ব্যাচ থাকলে)
+--       ওই ব্যাচের ভর্তি হাদিয়া ও মার্কেটিং বোনাস — ভর্তি চালু না থাকলে
+--       ভর্তিবিষয়ক কোনো ডাটা (ভর্তি হাদিয়া/মার্কেটিং) দেখানো হয় না।
+--   p_search: উস্তাজার নাম দিয়ে সার্চ।
+--   ফেরত দেয় { rows, total_amount, total_admission, total_hadiya, total_marketing,
+--   total_marketing_active, active_batch_name, active_batch_open }।
+create or replace function public.admin_ustaza_income_list(
+  p_month  text default '',
+  p_search text default ''
+)
+returns jsonb language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_month       text := btrim(coalesce(p_month, ''));
+  v_search      text := lower(btrim(coalesce(p_search, '')));
+  v_open_batch  uuid;
+  v_open_name   text;
+  v_month_no    int;
+  v_rows        jsonb := '[]'::jsonb;
+  v_total       numeric := 0;
+  v_admission   numeric := 0;
+  v_hadiya      numeric := 0;
+  v_marketing   numeric := 0;
+  v_mkt_active  numeric := 0;
+begin
+  if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
+  if not public.is_admin() then
+    raise exception 'উস্তাজার আয় দেখার অধিকার শুধু admin-এর';
+  end if;
+
+  v_month_no := case v_month
+    when 'জানুয়ারি' then 1 when 'ফেব্রুয়ারি' then 2 when 'মার্চ' then 3
+    when 'এপ্রিল' then 4 when 'মে' then 5 when 'জুন' then 6
+    when 'জুলাই' then 7 when 'আগস্ট' then 8 when 'সেপ্টেম্বর' then 9
+    when 'অক্টোবর' then 10 when 'নভেম্বর' then 11 when 'ডিসেম্বর' then 12
+    else null end;
+
+  select b.id, b.name into v_open_batch, v_open_name
+    from public.batches b
+   where b.admission_open
+   order by b.created_at desc, b.id desc
+   limit 1;
+
+  with ustazas as (
+    select m.user_id,
+           coalesce(nullif(btrim(m.full_name), ''), 'উস্তাজা') as name,
+           coalesce(nullif(btrim(p.payout_operator), ''), '') as payout_operator,
+           coalesce(nullif(btrim(p.payout_number), ''), '') as payout_number,
+           exists (
+             select 1 from public.batches b
+              where b.primary_ustaza_id = m.user_id
+                 or m.user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[]))
+           ) as has_batch
+      from public.memberships m
+      left join lateral (
+        select x.payout_operator, x.payout_number
+          from public.ustaza_profiles x
+         where x.user_id = m.user_id
+         limit 1
+      ) p on true
+     where m.role = 'ustaza'
+        or (
+          m.role = 'admin'
+          and exists (
+            select 1 from public.batches b
+             where b.primary_ustaza_id = m.user_id
+                or m.user_id = any(coalesce(b.assistant_ustaza_ids, array[]::uuid[]))
+          )
+        )
+  ),
+  had as (
+    select u.user_id,
+           coalesce(sum(case when v_month_no is null or r.batch_id = v_open_batch
+                             then coalesce(r.admission_earning, 0) else 0 end), 0)::numeric as admission_earning,
+           coalesce(sum(case when v_month_no is null
+                             then coalesce(r.hadiya_earning, 0) else 0 end), 0)::numeric as hadiya_earning
+      from ustazas u
+      left join lateral public.ustaza_income_rows(u.user_id) r on true
+     group by u.user_id
+  ),
+  had_month as (
+    select u.user_id,
+           coalesce(sum(coalesce(mr.earning, 0)), 0)::numeric as hadiya_month_earning
+      from ustazas u
+      left join lateral public.ustaza_hadiya_month_rows(u.user_id) mr
+        on (v_month_no is null or mr.month = v_month)
+     group by u.user_id
+  ),
+  mkt as (
+    select u.user_id,
+           coalesce(sum(case when v_month_no is null or l.batch_id = v_open_batch
+                             then coalesce(l.commission, 0) else 0 end), 0)::numeric as marketing_earning,
+           coalesce(sum(case when v_open_batch is not null and l.batch_id = v_open_batch
+                             then coalesce(l.commission, 0) else 0 end), 0)::numeric as marketing_active_earning
+      from ustazas u
+      left join lateral public.marketing_ledger() l on l.earner_id = u.user_id
+     group by u.user_id
+  ),
+  combined as (
+    select u.user_id,
+           u.name,
+           u.payout_operator,
+           u.payout_number,
+           h.admission_earning,
+           case when v_month_no is null then h.hadiya_earning else hm.hadiya_month_earning end as hadiya_earning,
+           mk.marketing_earning,
+           mk.marketing_active_earning
+      from ustazas u
+      join had h on h.user_id = u.user_id
+      join had_month hm on hm.user_id = u.user_id
+      join mkt mk on mk.user_id = u.user_id
+     where (u.has_batch or h.admission_earning > 0 or h.hadiya_earning > 0
+            or mk.marketing_earning > 0)
+       and (v_search = ''
+            or u.name ilike '%' || v_search || '%')
+  )
+  select
+    coalesce(jsonb_agg(jsonb_build_object(
+      'user_id', c.user_id,
+      'name', c.name,
+      'payout_operator', c.payout_operator,
+      'payout_number', c.payout_number,
+      'admission_earning', round(c.admission_earning, 2),
+      'hadiya_earning', round(c.hadiya_earning, 2),
+      'marketing_earning', round(c.marketing_earning, 2),
+      'marketing_active_earning', round(c.marketing_active_earning, 2),
+      'total', round(c.admission_earning + c.hadiya_earning + c.marketing_earning, 2)
+    ) order by c.name), '[]'::jsonb),
+    round(coalesce(sum(c.admission_earning + c.hadiya_earning + c.marketing_earning), 0), 2),
+    round(coalesce(sum(c.admission_earning), 0), 2),
+    round(coalesce(sum(c.hadiya_earning), 0), 2),
+    round(coalesce(sum(c.marketing_earning), 0), 2),
+    round(coalesce(sum(c.marketing_active_earning), 0), 2)
+  into v_rows, v_total, v_admission, v_hadiya, v_marketing, v_mkt_active
+  from combined c;
+
+  return jsonb_build_object(
+    'month', v_month,
+    'active_batch_id', v_open_batch,
+    'active_batch_name', coalesce(v_open_name, ''),
+    'active_batch_open', (v_open_batch is not null),
+    'rows', coalesce(v_rows, '[]'::jsonb),
+    'total_amount', coalesce(v_total, 0),
+    'total_admission', coalesce(v_admission, 0),
+    'total_hadiya', coalesce(v_hadiya, 0),
+    'total_marketing', coalesce(v_marketing, 0),
+    'total_marketing_active', coalesce(v_mkt_active, 0)
+  );
+end $$;
+
+revoke all on function public.admin_ustaza_income_list(text, text) from public, anon;
+grant execute on function public.admin_ustaza_income_list(text, text) to authenticated;
 
 -- admin — অন্যান্য খাতের খরচ যোগ করা (অবশিষ্টের বেশি নয়)
 create or replace function public.admin_add_expense_other_spend(

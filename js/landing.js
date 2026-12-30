@@ -1001,10 +1001,50 @@ function validateAdmissionOpinion() {
   return true;
 }
 
+/* মাসের তালিকায় “অন্য” বেছে নিলে Admission ID লাগে না — অন্য মাস হলে আবশ্যক */
+function isHadiyaOtherMonth() {
+  const sel = document.getElementById("hadiyaMonth");
+  return !!sel && sel.value.trim() === "অন্য";
+}
+
+/* মাস “অন্য” হলে Admission ID-এর পুরো ফিল্ডটাই (label, input, hint, error) লুকিয়ে যায়,
+   অন্য কোনো মাস হলে ফিল্ডটি আগের মতোই দেখায় ও আবশ্যক থাকে */
+function updateHadiyaAdmissionRequired() {
+  const field = document.getElementById("hadiyaAdmissionIdField");
+  const req = document.getElementById("hadiyaAdmissionIdReq");
+  const input = document.getElementById("hadiyaAdmissionId");
+  const err = document.getElementById("err-hadiyaAdmissionId");
+  const hint = document.getElementById("hadiyaAdmissionIdName");
+  const other = isHadiyaOtherMonth();
+  if (field) field.hidden = other;
+  if (req) req.hidden = other;
+  if (input) input.placeholder = "যেমন: IIM-ADM-0000001";
+  if (other) {
+    if (input) {
+      input.value = "";
+      input.classList.remove("is-valid", "is-invalid");
+    }
+    if (err) err.textContent = "";
+    if (hint) {
+      hint.textContent = "";
+      hint.hidden = true;
+    }
+    hideHadiyaIdSuggestions();
+  }
+}
+
 function validateHadiyaAdmissionId() {
   const input = document.getElementById("hadiyaAdmissionId");
   const err = document.getElementById("err-hadiyaAdmissionId");
   if (!input) return true;
+  if (isHadiyaOtherMonth()) {
+    if (err) err.textContent = "";
+    input.classList.remove("is-invalid");
+    if (!input.value.trim()) {
+      input.classList.remove("is-valid");
+      return true;
+    }
+  }
   const val = input.value.trim();
   if (!val) {
     if (err) err.textContent = "Admission ID আবশ্যক।";
@@ -1175,7 +1215,14 @@ function initFormValidation() {
   }
 
   if (hadiyaAdmissionId) hadiyaAdmissionId.addEventListener("blur", validateHadiyaAdmissionId);
-  if (hadiyaMonth) hadiyaMonth.addEventListener("change", validateHadiyaMonth);
+  if (hadiyaMonth) {
+    hadiyaMonth.addEventListener("change", () => {
+      validateHadiyaMonth();
+      updateHadiyaAdmissionRequired();
+      validateHadiyaAdmissionId();
+    });
+    updateHadiyaAdmissionRequired();
+  }
   hadiyaPaymentRadios.forEach(r => {
     r.addEventListener("change", () => {
       validateHadiyaPaymentMethod();

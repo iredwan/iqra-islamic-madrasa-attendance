@@ -9,7 +9,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (!isAdmin()) { go('dashboard'); return; }
 
     var T = S.exp || (S.exp = { tab: '' });
-    var VALID_TABS = ['admission', 'monthly', 'spends'];
+    var VALID_TABS = ['admission', 'monthly', 'spends', 'withdrawals'];
     var savedTab = LS.get('exp.lastTab') || '';
     var savedBatch = LS.get('exp.lastBatch') || '';
     var savedMonth = LS.get('exp.lastMonth') || '';
@@ -23,6 +23,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (T.q === undefined) T.q = '';
     if (T.month === undefined || (T.month && EXP_MONTHS.indexOf(T.month) === -1)) {
       T.month = EXP_MONTHS.indexOf(savedMonth) !== -1 ? savedMonth : '';
+    }
+    var rp = takeRouteParams('expenses');
+    if (rp.tab && VALID_TABS.indexOf(rp.tab) !== -1) {
+      T.tab = rp.tab;
+      LS.set('exp.lastTab', T.tab);
     }
 
     function setBatch(v) {
@@ -63,12 +68,17 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       type:'button', class:'exp-tab', 'aria-pressed':'false', text:'খরচ',
       onclick: function () { setTab('spends'); }
     });
+    var tabWithdrawalsBtn = h('button', {
+      type:'button', class:'exp-tab', 'aria-pressed':'false', text:'উত্তোলন অনুরোধ',
+      onclick: function () { setTab('withdrawals'); }
+    });
     var tabsBar = h('div', { class:'exp-tabbar', role:'tablist', 'aria-label':'হিসাব ও খরচ' },
-      tabAdmissionBtn, tabMonthlyBtn, tabSpendsBtn);
+      tabAdmissionBtn, tabMonthlyBtn, tabSpendsBtn, tabWithdrawalsBtn);
     var tabPanel = h('div', { class:'exp-tab-panel', role:'tabpanel' });
     var admissionRoot = h('div');
     var monthlyRoot = h('div');
     var spendsRoot = h('div');
+    var withdrawalsRoot = h('div');
 
     function makeMonthSelect(id) {
       var sel = h('select', { class:'sel', id:id });
@@ -107,9 +117,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('div', { class:'select-wrap' }, spendsMonthSel)),
         h('div', { class:'exp-search-field' }, search)),
       spendsRoot);
+    var withdrawalsView = h('div', {}, withdrawalsRoot);
     tabPanel.appendChild(admissionView);
     tabPanel.appendChild(monthlyView);
     tabPanel.appendChild(spendsView);
+    tabPanel.appendChild(withdrawalsView);
     content.appendChild(h('div', { class:'exp-toolbar' },
       h('button', { type:'button', class:'btn small', onclick: openSettingsModal }, ico('gear'), ' শতাংশ পরিবর্তন'),
       h('span', { class:'hint', style:'margin:0', text:'শতাংশ বদলালে সব হিসাব সাথে সাথে নতুন নিয়মে হবে।' })));
@@ -175,7 +187,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var tabs = [
         { key:'admission', btn:tabAdmissionBtn, label:'ভর্তি হাদিয়া' },
         { key:'monthly', btn:tabMonthlyBtn, label:'মাসিক হাদিয়া' },
-        { key:'spends', btn:tabSpendsBtn, label:'খরচ' }
+        { key:'spends', btn:tabSpendsBtn, label:'খরচ' },
+        { key:'withdrawals', btn:tabWithdrawalsBtn, label:'উত্তোলন অনুরোধ' }
       ];
       tabs.forEach(function (t) {
         var on = T.tab === t.key;
@@ -186,9 +199,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       admissionView.hidden = T.tab !== 'admission';
       monthlyView.hidden = T.tab !== 'monthly';
       spendsView.hidden = T.tab !== 'spends';
+      withdrawalsView.hidden = T.tab !== 'withdrawals';
     }
     function setTab(tab) {
-      T.tab = (tab === 'monthly' || tab === 'spends') ? tab : 'admission';
+      T.tab = ['monthly', 'spends', 'withdrawals'].indexOf(tab) !== -1 ? tab : 'admission';
       LS.set('exp.lastTab', T.tab);
       paintTab();
       renderActive();
@@ -292,7 +306,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     function load() { invalidateData(); }
 
     function renderActive() {
-      if (T.tab === 'spends') renderSpendsTab();
+      if (T.tab === 'withdrawals') renderWithdrawalsTab();
+      else if (T.tab === 'spends') renderSpendsTab();
       else if (T.tab === 'monthly') renderMonthlyTab();
       else renderAdmissionTab();
     }
@@ -304,12 +319,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var sum = sumEntry ? sumEntry.data : null;
       if (!sum) ensureSummaryLoaded('');
       var sumOf = (sum && sum.other_fund) || {};
-      var categoryTotal = T.tab === 'monthly'
+      var isMonthly = T.tab === 'monthly';
+      var categoryTotal = isMonthly
         ? ((data.hadiya || {}).total)
         : ((data.admission || {}).total);
+      /* প্রথম কার্ড শুধুই ওই ট্যাবের টাকা (ভর্তি নয় মাসিক, মাসিক নয় ভর্তি);
+         দ্বিতীয় কার্ডটি সব খাতের সমন্বিত অন্যান্য খাতের অবশিষ্ট — লেবেলে তা স্পষ্ট */
       root.appendChild(h('div', { class:'exp-stats' },
-        statCard('মোট আয়', money(categoryTotal), 'brand'),
-        statCard('অন্যান্য খাতের অবশিষ্ট', sum ? money(sumOf.balance) : '…', sum && Number(sumOf.balance) < 0 ? 'bad' : 'ok')));
+        statCard(isMonthly ? 'মাসিক হাদিয়ার মোট আয়' : 'ভর্তি হাদিয়ার মোট আয়', money(categoryTotal), 'brand'),
+        statCard('অন্যান্য খাতের অবশিষ্ট (সব মিলিয়ে)', sum ? money(sumOf.balance) : '…', sum && Number(sumOf.balance) < 0 ? 'bad' : 'ok')));
     }
 
     function renderAdmissionTab() {
@@ -427,6 +445,29 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             headRow('আই টি', cfg.hadiya_it_percent, hb.it),
             headRow('অন্যান্য খাত', hadOtherPct, hb.other, 'বাকি টাকা')))));
 
+      /* ---------- মাসিক হাদিয়ার এন্ট্রি — কোন মাসের জন্য কত টাকা এসেছে ---------- */
+      var entries = Array.isArray(data.hadiya_entries) ? data.hadiya_entries : [];
+      if (entries.length) {
+        var entryList = h('div', { class:'exp-entry-list' });
+        entries.forEach(function (e) {
+          var meta = [(e.month || '—'), (e.batch_name || 'ব্যাচ নেই')];
+          if (e.admission_id) meta.push(e.admission_id);
+          if (e.hadiya_id) meta.push(e.hadiya_id);
+          entryList.appendChild(h('div', { class:'exp-entry-row' },
+            h('div', { class:'exp-entry-main' },
+              h('b', { text: e.student_name || e.admission_id || 'মাসিক হাদিয়া' }),
+              h('small', { text: meta.join(' · ') })),
+            h('span', { class:'exp-amount', text: money(e.amount) })));
+        });
+        monthlyRoot.appendChild(h('section', { class:'card' }, h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'মাসিক হাদিয়ার এন্ট্রি ',
+              h('span', { class:'count', text: bnDigits(String(entries.length)) }))),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'কোন মাসের জন্য কত টাকা এসেছে (যাচাইকৃত) '
+            + (T.month ? '— ' + T.month : '— সব মাস') + '।' }),
+          entryList)));
+      }
+
       var batches = Array.isArray(data.batches) ? data.batches : [];
       if (batches.length) {
         var tbl = h('table', { class:'exp-table' },
@@ -459,6 +500,105 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
     }
 
+    var withdrawalRequestState = { loading:false, loaded:false, error:null, marketing:[], ustaza:[] };
+    async function loadWithdrawalRequests(force) {
+      if (withdrawalRequestState.loading && !force) return;
+      withdrawalRequestState.loading = true;
+      withdrawalRequestState.error = null;
+      renderWithdrawalsTab();
+      try {
+        var mRes = await sb.rpc('admin_marketing_withdrawal_requests');
+        if (mRes.error) throw mRes.error;
+        var uRes = await sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'pending', p_month:'', p_search:'' });
+        if (uRes.error) throw uRes.error;
+        withdrawalRequestState.marketing = Array.isArray(mRes.data) ? mRes.data
+          : (mRes.data && Array.isArray(mRes.data.requests) ? mRes.data.requests : []);
+        withdrawalRequestState.ustaza = uRes.data && Array.isArray(uRes.data.requests) ? uRes.data.requests : [];
+        withdrawalRequestState.loading = false;
+        withdrawalRequestState.loaded = true;
+        renderWithdrawalsTab();
+      } catch (e) {
+        withdrawalRequestState.loading = false;
+        withdrawalRequestState.loaded = true;
+        withdrawalRequestState.error = e;
+        renderWithdrawalsTab();
+      }
+    }
+    function pendingRequests() {
+      var marketing = withdrawalRequestState.marketing.filter(function (q) { return q.status === 'pending'; });
+      var ustaza = withdrawalRequestState.ustaza.filter(function (q) { return q.status === 'pending'; });
+      return { marketing:marketing, ustaza:ustaza };
+    }
+    function processWithdrawalRequest(type, q, action) {
+      var approve = action === 'approve';
+      var label = approve ? 'অনুমোদন' : 'প্রত্যাখ্যান';
+      var amount = money(q.amount);
+      confirmBox('"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
+        + '"-এর ' + amount + ' টাকার উত্তোলনের অনুরোধ ' + label + ' করবেন?', 'হ্যাঁ, ' + label, async function () {
+        try {
+          var rpc = type === 'marketing'
+            ? 'admin_process_marketing_withdrawal_request'
+            : 'admin_process_ustaza_withdrawal_request';
+          var res = await sb.rpc(rpc, { p_id:q.id, p_action:action, p_admin_note:'' });
+          if (res.error) throw res.error;
+          toast('উত্তোলনের অনুরোধ ' + label + ' হয়েছে ✓');
+          withdrawalRequestState.marketing = [];
+          withdrawalRequestState.ustaza = [];
+          loadWithdrawalRequests(true);
+          load();
+        } catch (e) { toastError(e); }
+      });
+    }
+    function renderWithdrawalsTab() {
+      withdrawalsRoot.textContent = '';
+      if (withdrawalRequestState.loading && !withdrawalRequestState.error) {
+        withdrawalsRoot.appendChild(loader('উত্তোলনের অনুরোধ লোড হচ্ছে…'));
+        return;
+      }
+      if (withdrawalRequestState.error) {
+        withdrawalsRoot.appendChild(errorBox(withdrawalRequestState.error, function () { loadWithdrawalRequests(true); }));
+        return;
+      }
+      if (!withdrawalRequestState.loading && !withdrawalRequestState.loaded) {
+        loadWithdrawalRequests();
+        withdrawalsRoot.appendChild(loader('উত্তোলনের অনুরোধ লোড হচ্ছে…'));
+        return;
+      }
+      var pending = pendingRequests();
+      var rows = h('div', { class:'exp-withdraw-list' });
+      function addRows(type, list) {
+        list.forEach(function (q) {
+          var name = q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা');
+          var meta = [
+            type === 'marketing' ? ('কোড: ' + (q.referral_code || '—')) : ('পেমেন্ট: ' + (q.payout_operator || '—') + (q.payout_number ? (' · ' + q.payout_number) : '')),
+            q.note || '',
+            bnDigits(fmtTime(q.created_at))
+          ].filter(Boolean).join(' · ');
+          var actions = h('div', { class:'exp-withdraw-actions' },
+            h('button', { type:'button', class:'btn small', onclick:function () { processWithdrawalRequest(type, q, 'approve'); } }, 'টাকা দিয়ে এপ্রুভ'),
+            h('button', { type:'button', class:'btn small ghost', onclick:function () { processWithdrawalRequest(type, q, 'reject'); } }, 'ক্যান্সেল'));
+          rows.appendChild(h('div', { class:'exp-withdraw-row' },
+            h('div', { class:'exp-withdraw-info' },
+              h('b', { text:name + ' — ' + money(q.amount) }),
+              h('small', { text:meta }),
+              h('small', { text:'বর্তমান ব্যালেন্স: ' + money(q.balance || 0) })),
+            actions));
+        });
+      }
+      addRows('marketing', pending.marketing);
+      addRows('ustaza', pending.ustaza);
+      if (!pending.marketing.length && !pending.ustaza.length) {
+        rows.appendChild(emptyState('কোনো অপেক্ষমাণ উত্তোলনের অনুরোধ নেই।'));
+      }
+      withdrawalsRoot.appendChild(h('section', { class:'card' },
+        h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'উত্তোলনের অনুরোধ ',
+              h('span', { class:'count', text:bnDigits(String(pending.marketing.length + pending.ustaza.length)) }))),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'মার্কেটিং মেম্বার ও উস্তাজার অনুরোধ এখানে অনুমোদন বা বাতিল করা যাবে। অনুমোদন করলে বর্ণনা সহ খরচে যোগ হবে।' }),
+          rows)));
+    }
+
     function renderSpendsTab() {
       spendsRoot.textContent = '';
       var key = currentCacheKey(T.tab);
@@ -476,6 +616,111 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var of = data.other_fund || {};
       var spends = Array.isArray(data.spends) ? data.spends : [];
       var balance = Number(of.balance) || 0;
+      var totals = data.totals || {};
+      var incomeRows = [
+        ['মোট আয়', totals.income],
+        ['ভর্তি হাদিয়া', data.admission ? data.admission.total : 0],
+        ['মাসিক হাদিয়া', data.hadiya ? data.hadiya.total : 0],
+        ['মোট খরচ', of.spent]
+      ];
+      var summary = h('div', { class:'exp-stats' });
+      incomeRows.forEach(function (row) {
+        summary.appendChild(statCard(row[0], money(row[1]), row[0] === 'মোট আয়' ? 'brand' : (row[0] === 'মোট খরচ' ? 'bad' : '')));
+      });
+
+      var ledgerRows = [];
+      var admissionEntries = Array.isArray(data.admission_entries) ? data.admission_entries : [];
+      var hadiyaEntries = Array.isArray(data.hadiya_entries) ? data.hadiya_entries : [];
+      admissionEntries.forEach(function (e) {
+        ledgerRows.push({
+          date: String(e.created_at || '').slice(0, 10),
+          sort: String(e.created_at || ''),
+          detail: 'ভর্তি হাদিয়া — ' + (e.student_name || e.admission_id || 'শিক্ষার্থী')
+            + ' — ' + (e.batch_name || 'ব্যাচ নেই')
+            + (e.admission_id ? ' — ' + e.admission_id : ''),
+          income: Number(e.amount) || 0,
+          expense: 0
+        });
+      });
+      hadiyaEntries.forEach(function (e) {
+        ledgerRows.push({
+          date: String(e.created_at || '').slice(0, 10),
+          sort: String(e.created_at || ''),
+          detail: 'মাসিক হাদিয়া — ' + (e.student_name || e.admission_id || 'শিক্ষার্থী')
+            + ' — ' + (e.batch_name || 'ব্যাচ নেই')
+            + (e.month ? ' — ' + e.month : '')
+            + (e.hadiya_id ? ' — ' + e.hadiya_id : ''),
+          income: Number(e.amount) || 0,
+          expense: 0
+        });
+      });
+      spends.forEach(function (sp) {
+        ledgerRows.push({
+          date: String(sp.spent_on || '').slice(0, 10),
+          sort: String(sp.spent_on || '') + 'T23:59:59',
+          detail: sp.description || 'খরচ',
+          income: 0,
+          expense: Number(sp.amount) || 0
+        });
+      });
+      ledgerRows.sort(function (a, b) {
+        return b.sort.localeCompare(a.sort);
+      });
+
+      var accountingTable = h('div', { class:'exp-table-wrap' });
+      var table = h('table', { class:'exp-table exp-ledger-table' },
+        h('thead', {}, h('tr', {},
+          h('th', { text:'তারিখ' }),
+          h('th', { text:'বিবরণ' }),
+          h('th', { text:'আয়' }),
+          h('th', { text:'ব্যয়' }))),
+        h('tbody'));
+      if (!ledgerRows.length) {
+        table.querySelector('tbody').appendChild(h('tr', {},
+          h('td', { text:'—' }),
+          h('td', { text:'এখনো কোনো আয় বা ব্যয়ের এন্ট্রি নেই।' }),
+          h('td', { text:'—' }),
+          h('td', { text:'—' })));
+      } else {
+        ledgerRows.forEach(function (row) {
+          var detailText = h('span', { class:'exp-ledger-detail-text', text:row.detail });
+          var detailToggle = h('button', {
+            type:'button',
+            class:'exp-ledger-see-more',
+            text:'আরও দেখুন'
+          });
+          detailToggle.addEventListener('click', function () {
+            var expanded = detailText.classList.toggle('expanded');
+            detailToggle.textContent = expanded ? 'কম দেখুন' : 'আরও দেখুন';
+            detailToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            detailText.closest('td').classList.toggle('expanded', expanded);
+          });
+          detailToggle.setAttribute('aria-expanded', 'false');
+          var detailCell = h('td', { class:'exp-ledger-detail-cell', title:row.detail },
+            detailText,
+            detailToggle);
+          table.querySelector('tbody').appendChild(h('tr', {},
+            h('td', { text:row.date ? bnDigits(fmtDate(row.date)) : '—' }),
+            detailCell,
+            h('td', { class:'exp-income-cell', 'data-label':'আয়', text:row.income ? money(row.income) : '—' }),
+            h('td', { class:'exp-expense-cell', 'data-label':'ব্যয়', text:row.expense ? money(row.expense) : '—' })));
+        });
+        var totalIncome = ledgerRows.reduce(function (sum, row) { return sum + row.income; }, 0);
+        var totalExpense = ledgerRows.reduce(function (sum, row) { return sum + row.expense; }, 0);
+        table.querySelector('tbody').appendChild(h('tr', { class:'exp-ledger-total' },
+          h('td', { text:'মোট' }),
+          h('td', { text:'', 'aria-hidden':'true' }),
+          h('td', { class:'exp-income-cell', 'data-label':'মোট আয়', text:money(totalIncome) }),
+          h('td', { class:'exp-expense-cell', 'data-label':'মোট ব্যয়', text:money(totalExpense) })));
+      }
+      accountingTable.appendChild(table);
+      spendsRoot.appendChild(h('section', { class:'card' },
+        h('div', { class:'section' },
+          h('div', { class:'section-head' },
+            h('h2', {}, 'আয় ও ব্যয়ের হিসাব ',
+              h('span', { class:'count', text:bnDigits(String(ledgerRows.length)) }))),
+          summary,
+          accountingTable)));
       var spendList = h('div', { class:'exp-spend-list' });
       if (!spends.length) {
         spendList.appendChild(h('p', { class:'hint', style:'margin:0', text:(T.q || T.month)
@@ -514,7 +759,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
               onclick: openSpendModal
             }, ico('plus'), ' খরচ যোগ করুন')),
           h('p', { class:'hint', style:'margin:0 0 8px', text:'অন্যান্য খাতের বরাদ্দ: ' + money(of.allocated)
-            + ' · খরচ হয়েছে: ' + money(of.spent) + ' · অবশিষ্ট: ' + money(of.balance) }),
+            + ' · মোট খরচ: ' + money(of.spent) + ' · অবশিষ্ট: ' + money(of.balance)
+            + (((T.q || T.month) && of.filtered_spent != null)
+                ? ' · এই ফিল্টারে দেখানো খরচ: ' + money(of.filtered_spent)
+                : '') }),
           spendList)));
     }
 

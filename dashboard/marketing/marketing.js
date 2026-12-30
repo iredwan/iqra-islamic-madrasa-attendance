@@ -162,12 +162,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
       box.appendChild(batchPicker());
       var batchNote = selBatch ? ('ব্যাচ: ' + selBatch.name) : 'সব ব্যাচ';
-      box.appendChild(h('p', { class:'mkt-hint', style:'margin:0 0 8px', text:'নির্বাচিত ব্যাচের আয়ের সামারি — ' + batchNote }));
+      box.appendChild(h('p', { class:'mkt-hint mkt-batch-note', style:'margin:0 0 8px', text:'নির্বাচিত ব্যাচের আয়ের সামারি — ' + batchNote }));
       var statsRow = h('div', { class:'mkt-stats' },
         statCard(isUstaza ? 'মার্কেটিং আয়' : 'মোট আয়', tk(batchEarned), 'good'),
         statCard('পেন্ডিং পরিমাণ', tk(batchPending), 'warn'),
         statCard('উত্তোলন', tk(totals.withdrawn), ''),
-        isUstaza ? null : statCard('বর্তমান ব্যালেন্স', tk(balance), 'brand'));
+        isUstaza ? null : statCard('বর্তমান ব্যালেন্স', tk(balance), 'accent'));
       box.appendChild(statsRow);
 
       if (isUstaza) {

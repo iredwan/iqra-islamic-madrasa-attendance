@@ -160,8 +160,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (!d || !d.is_ustaza) { if (box.parentNode) box.parentNode.removeChild(box); return; }
         var totals = d.totals || {};
         var batches = Array.isArray(d.batches) ? d.batches : [];
-        var requests = Array.isArray(d.requests) ? d.requests : [];
-        var withdrawals = Array.isArray(d.withdrawals) ? d.withdrawals : [];
+        var requestsRaw = Array.isArray(d.requests) ? d.requests : [];
+        var seenReqKeys = {};
+        var requests = requestsRaw.filter(function (q) {
+          if (!q) return false;
+          var k = String(q.amount) + '|' + String(q.status || 'pending') + '|' + String(q.created_at || '');
+          if (seenReqKeys[k]) return false;
+          seenReqKeys[k] = true;
+          return true;
+        });
         var mktEarnings = Array.isArray(d.marketing_earnings) ? d.marketing_earnings : [];
         var mktPending = Array.isArray(d.marketing_pending_earnings) ? d.marketing_pending_earnings : [];
         var hadiyaByMonth = Array.isArray(d.hadiya_by_month) ? d.hadiya_by_month : [];
@@ -181,7 +188,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         wrap.appendChild(h('div', { class:'profile-income-stats' },
           h('div', { class:'profile-income-stat ok' }, h('b', { text: incomeMoney(totals.earnings) }), h('span', { text:'মোট আয়' })),
           h('div', { class:'profile-income-stat' }, h('b', { text: incomeMoney(totals.withdrawn) }), h('span', { text:'তোলা হয়েছে' })),
-          h('div', { class:'profile-income-stat brand' }, h('b', { text: incomeMoney(available) }), h('span', { text:'তোলার জন্য প্রস্তুত' })),
+          /* মডিফায়ার class `brand` নয় — main.css-এর গ্লোবাল .brand (display:flex,
+             align-items:center) এর সাথে মিলে টেক্সট মাঝখানে চলে যেত */
+          h('div', { class:'profile-income-stat accent' }, h('b', { text: incomeMoney(available) }), h('span', { text:'তোলার জন্য প্রস্তুত' })),
           h('div', { class:'profile-income-stat' }, h('b', { text: incomeMoney(totals.pending_withdrawals) }), h('span', { text:'অপেক্ষমাণ অনুরোধ' }))));
 
         if (Number(totals.marketing_pending) > 0) {
@@ -300,23 +309,21 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             } else {
               var rl = h('div', { class:'profile-income-list' });
               requests.forEach(function (q) {
-                rl.appendChild(h('div', { class:'profile-income-row' },
-                  h('span', {}, incomeMoney(q.amount) + ' · ' + bnDigits(fmtTime(q.created_at))
-                    + (q.note ? ' · ' + q.note : '')
-                    + (q.admin_note ? ' · Admin: ' + q.admin_note : '')),
-                  h('span', { class:'profile-income-badge ' + (q.status || 'pending'), text: incomeStatusText(q.status) })));
+                var row = h('button', {
+                  type:'button', class:'profile-income-row profile-income-req',
+                  title:'বিস্তারিত দেখুন',
+                  'aria-label': incomeMoney(q.amount) + ' উত্তোলনের অনুরোধের বিস্তারিত দেখুন',
+                  onclick: function () { openIncomeRequestDetails(q); }
+                },
+                  h('span', { class:'profile-income-req-main' },
+                    h('b', { class:'profile-income-req-amt', text: incomeMoney(q.amount) }),
+                    h('small', { text: bnDigits(fmtTime(q.created_at)) })),
+                  h('span', { class:'profile-income-req-side' },
+                    h('span', { class:'profile-income-badge ' + (q.status || 'pending'), text: incomeStatusText(q.status) }),
+                    h('span', { class:'profile-income-req-more', text:'বিস্তারিত', 'aria-hidden':'true' })));
+                rl.appendChild(row);
               });
               incomePanel.appendChild(rl);
-            }
-            if (withdrawals.length) {
-              incomePanel.appendChild(h('h3', { class:'profile-income-sub', text:'দেওয়া হয়েছে' }));
-              var wl = h('div', { class:'profile-income-list' });
-              withdrawals.forEach(function (w) {
-                wl.appendChild(h('div', { class:'profile-income-row' },
-                  h('span', {}, incomeMoney(w.amount) + ' · ' + bnDigits(fmtTime(w.withdrawn_at)) + (w.note ? ' · ' + w.note : '')),
-                  h('span', { class:'profile-income-badge approved', text:'সম্পন্ন' })));
-              });
-              incomePanel.appendChild(wl);
             }
           }
         }
@@ -387,6 +394,41 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           closeBtn.onclick = modal.close;
           var first = modal.host.querySelector('input, select');
           if (first) { try { first.focus(); } catch (e) {} }
+        }
+
+        /* উত্তোলনের অনুরোধের বিস্তারিত (স্ট্যাটাসসহ) — সারিতে ক্লিক করলে খোলে */
+        function openIncomeRequestDetails(q) {
+          function val(v) { return (v == null || String(v).trim() === '') ? '—' : String(v); }
+          function detailRow(label, value) {
+            var content = value && value.nodeType ? value : h('b', { text: val(value) });
+            return h('div', { class:'record-view-row' }, h('span', { text: label }), h('span', { class:'record-view-val' }, content));
+          }
+          var status = q.status || 'pending';
+          var statusCls = status === 'approved' ? 'green' : status === 'rejected' ? 'red' : 'amber';
+          var statusBadge = h('span', { class:'badge ' + statusCls, text: incomeStatusText(status) });
+          var noteText = {
+            pending: 'আপনার অনুরোধ জমা হয়েছে; admin অনুমোদন করলে টাকা দেওয়া হবে।',
+            approved: 'আপনার উত্তোলনের অনুরোধ অনুমোদিত ও সম্পন্ন হয়েছে।',
+            rejected: 'আপনার উত্তোলনের অনুরোধ প্রত্যাখ্যাত হয়েছে।'
+          }[status] || '';
+          var rows = [
+            detailRow('পরিমাণ', incomeMoney(q.amount)),
+            detailRow('স্ট্যাটাস', statusBadge),
+            detailRow('অনুরোধের সময়', bnDigits(fmtTime(q.created_at))),
+            q.note ? detailRow('নোট', q.note) : null,
+            q.processed_at ? detailRow('প্রসেসের সময়', bnDigits(fmtTime(q.processed_at))) : null,
+            q.admin_note ? detailRow('Admin নোট', q.admin_note) : null
+          ].filter(Boolean);
+          var closeBtn = h('button', { type:'button', class:'btn small', text:'বন্ধ করুন' });
+          var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+            h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick: function () { modal.close(); } }),
+            h('h3', { text:'উত্তোলনের অনুরোধের বিস্তারিত' }),
+            h('div', { class:'registration-modal-body' },
+              h('div', { class:'record-view-list' }, rows),
+              noteText ? h('p', { class:'hint', style:'margin:10px 0 0', text: noteText }) : null),
+            h('div', { class:'modal-actions' }, closeBtn));
+          var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+          closeBtn.onclick = modal.close;
         }
       }
 

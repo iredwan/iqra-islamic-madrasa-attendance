@@ -789,6 +789,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', q.id,
         'amount', q.amount,
+        'balance', public._user_account_balance(q.user_id),
         'note', q.note,
         'status', q.status,
         'admin_note', q.admin_note,
@@ -1230,6 +1231,7 @@ begin
          limit 1
       ), ''),
       'amount', q.amount,
+      'balance', public._user_account_balance(q.user_id),
       'note', q.note,
       'status', q.status,
       'admin_note', q.admin_note,
@@ -1258,6 +1260,7 @@ declare
   v_other_pend numeric := 0;
   v_available  numeric := 0;
   v_wid        uuid;
+  v_name       text := '';
 begin
   if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
   select * into v_req
@@ -1309,6 +1312,30 @@ begin
     insert into public.marketing_withdrawals (user_id, amount, note, created_by)
     values (v_req.user_id, v_req.amount, nullif(btrim(concat_ws(' · ', v_req.note, v_note)), ''), auth.uid())
     returning id into v_wid;
+
+    select coalesce(nullif(btrim(m.full_name), ''),
+                    nullif(btrim(mm.full_name), ''),
+                    nullif(btrim(u.email), ''),
+                    'মার্কেটিং সদস্য')
+      into v_name
+      from auth.users u
+      left join public.memberships m on m.user_id = u.id
+      left join public.marketing_members mm on mm.user_id = u.id
+     where u.id = v_req.user_id
+     limit 1;
+
+    if to_regclass('public.expense_other_spends') is not null then
+      insert into public.expense_other_spends (amount, description, spent_on, created_by)
+      values (
+        v_req.amount,
+        left('মার্কেটিং উত্তোলন — ' || v_name
+          || case when nullif(btrim(coalesce(v_req.note, '')), '') is not null
+                  then ' · ' || btrim(v_req.note) else '' end
+          || case when v_note is not null then ' · Admin: ' || v_note else '' end, 300),
+        (now() at time zone 'Asia/Dhaka')::date,
+        auth.uid()
+      );
+    end if;
 
     update public.marketing_withdrawal_requests
        set status = 'approved', admin_note = v_note,
@@ -2293,7 +2320,11 @@ begin
         'status', t.status,
         'admin_note', t.admin_note,
         'created_at', t.created_at,
-        'processed_at', t.processed_at
+        'processed_at', t.processed_at,
+        -- ওই সদস্যের বর্তমান হিসাবের ব্যালেন্স (sql/expenses.sql-এর
+        -- _user_account_balance — মার্কেটিং/হাদিয়া/ভর্তি আয় থেকে উত্তোলন ও
+        -- অপেক্ষমাণ অনুরোধ বাদ)
+        'balance', public._user_account_balance(t.user_id)
       ) order by t.created_at desc, t.id)
       from page t
     ), '[]'::jsonb)
@@ -2302,12 +2333,114 @@ begin
   return jsonb_build_object('total', v_total, 'rows', v_rows);
 end $$;
 
+-- ব্যাচভিত্তিক মেম্বার আয় — একজন admin পেজ থেকে: নির্বাচিত ব্যাচে (অথবা সব
+-- ব্যাচে) কোন মেম্বার কত টাকা কমিশন পেয়েছে (শুধু payment_status = 'received'
+-- ভর্তি — marketing_ledger()-এর মতোই) তার তালিকা, মোট ও সার্চ।
+--   p_batch_id : '' = সব ব্যাচ, নাহলে ওই ব্যাচের id
+--   p_search   : মেম্বার/লিডারের নাম বা রেফারেল কোড
+--   p_limit/p_offset : সার্ভার-সাইড পেজিনেশন (সর্বোচ্চ ১০০)
+create or replace function public.admin_marketing_batch_earnings_page(
+  p_batch_id text default '',
+  p_search   text default '',
+  p_limit    int  default 25,
+  p_offset   int  default 0
+)
+returns jsonb language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_batch_raw text := btrim(coalesce(p_batch_id, ''));
+  v_batch     uuid := null;
+  v_search    text := lower(btrim(coalesce(p_search, '')));
+  v_limit     int := greatest(1, least(coalesce(p_limit, 25), 100));
+  v_offset    int := greatest(0, coalesce(p_offset, 0));
+  v_total     int := 0;
+  v_rows      jsonb := '[]'::jsonb;
+  v_total_all numeric := 0;
+begin
+  if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
+  if not public.is_admin() then
+    raise exception 'মেম্বারদের আয় দেখার অধিকার শুধু admin-এর';
+  end if;
+  if v_batch_raw <> '' then
+    begin
+      v_batch := v_batch_raw::uuid;
+    exception when others then
+      raise exception 'ব্যাচ সঠিক নয়';
+    end;
+  end if;
+
+  with led as (
+    select l.earner_id, l.commission, l.batch_id, l.batch_name
+      from public.marketing_ledger() l
+     where v_batch is null or l.batch_id = v_batch
+  ),
+  grouped as (
+    select
+      earn.earner_id,
+      coalesce(nullif(btrim(mem.full_name), ''), 'মার্কেটিং সদস্য') as name,
+      coalesce(prof.referral_code, '') as referral_code,
+      coalesce(prof.role_kind, '') as role_kind,
+      sum(earn.commission) as commission,
+      count(*)::int as entry_count
+    from led earn
+    left join lateral (
+      select mm.full_name
+        from public.memberships mm
+       where mm.user_id = earn.earner_id
+       limit 1
+    ) mem on true
+    left join lateral (
+      select x.referral_code, x.role_kind
+        from public.marketing_profiles x
+       where x.user_id = earn.earner_id
+       limit 1
+    ) prof on true
+    group by earn.earner_id, mem.full_name, prof.referral_code, prof.role_kind
+  ),
+  filtered as (
+    select g.*
+      from grouped g
+     where v_search = ''
+        or g.name ilike '%' || v_search || '%'
+        or g.referral_code ilike '%' || v_search || '%'
+  ),
+  page as (
+    select * from filtered
+     order by commission desc, name
+     limit v_limit offset v_offset
+  )
+  select
+    (select count(*)::int from filtered),
+    coalesce((select sum(commission) from filtered), 0),
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', t.earner_id,
+        'name', t.name,
+        'referral_code', t.referral_code,
+        'role_kind', t.role_kind,
+        'commission', round(coalesce(t.commission, 0), 2),
+        'entries', t.entry_count
+      ) order by t.commission desc, t.name)
+      from page t
+    ), '[]'::jsonb)
+  into v_total, v_total_all, v_rows;
+
+  return jsonb_build_object(
+    'total', v_total,
+    'total_amount', round(coalesce(v_total_all, 0), 2),
+    'rows', v_rows
+  );
+end $$;
+
 revoke all on function public.admin_marketing_leaders() from public, anon;
 revoke all on function public.admin_marketing_members_page(text, text, text, text, int, int) from public, anon;
 revoke all on function public.admin_marketing_withdrawals_page(text, text, int, int) from public, anon;
+revoke all on function public.admin_marketing_batch_earnings_page(text, text, int, int) from public, anon;
 grant execute on function public.admin_marketing_leaders() to authenticated;
 grant execute on function public.admin_marketing_members_page(text, text, text, text, int, int) to authenticated;
 grant execute on function public.admin_marketing_withdrawals_page(text, text, int, int) to authenticated;
+grant execute on function public.admin_marketing_batch_earnings_page(text, text, int, int) to authenticated;
 
 -- নতুন RPC/টেবিল PostgREST-এর schema cache-এ সঙ্গে সঙ্গে দেখানোর জন্য
 notify pgrst, 'reload schema';

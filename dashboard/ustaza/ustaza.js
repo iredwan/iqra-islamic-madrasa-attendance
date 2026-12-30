@@ -1,18 +1,221 @@
 window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   /* ============================================================
      VIEW — উস্তাজা (শুধু Admin)
-     উস্তাজার প্রোফাইল/রেজিস্ট্রেশন তালিকা: অনুমোদন, তথ্য সম্পাদনা ও মুছে ফেলা।
-     প্রোফাইল ডাটা ustaza_profiles; লিংকড সদস্য memberships (role = ustaza)।
+     দুইটি ট্যাব:
+       • উস্তাজা        — প্রোফাইল/রেজিস্ট্রেশন তালিকা: অনুমোদন, তথ্য সম্পাদনা ও
+                         মুছে ফেলা (ustaza_profiles; লিংকড সদস্য memberships role = ustaza)।
+       • মোট আয়       — প্রতিটি উস্তাজা তাঁর ব্যাচগুলো থেকে মোট কত টাকা পাবেন
+                         (ভর্তি হাদিয়া + মাসিক হাদিয়া + মার্কেটিং বোনাস — সব
+                         মিলিয়ে; admin_ustaza_income_list RPC)। নাম ও মাস অনুযায়ী
+                         ফিল্টার করা যায়।
      ============================================================ */
+  var USTAZA_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
   function viewUstaza(main, token) {
     if (!isAdmin()) { go('dashboard'); return; }
 
+    var T = S.uz || (S.uz = {});
+    if (T.tab !== 'list' && T.tab !== 'income') T.tab = 'list';
+    var rp = takeRouteParams('ustaza');
+    if (rp.section === 'income') T.tab = 'income';
+    if (rp.month && USTAZA_MONTHS.indexOf(rp.month) !== -1) T.incMonth = rp.month;
+    if (T.incMonth == null || (T.incMonth && USTAZA_MONTHS.indexOf(T.incMonth) === -1)) T.incMonth = '';
+    if (T.incQ == null) T.incQ = '';
     var seq = 0;
     var profiles = [];
     main.appendChild(band('উস্তাজা',
       h('p', { style:'margin:0;color:var(--band-soft)', text:'উস্তাজার রেজিস্ট্রেশন অনুমোদন করুন, তথ্য সম্পাদনা করুন ও প্রয়োজন হলে মুছে ফেলুন (শুধু Admin)।' })));
-    var body = h('div', { class:'content list-page' });
-    main.appendChild(body);
+    var content = h('div', { class:'content list-page' });
+    main.appendChild(content);
+
+    /* ---------- ট্যাব বার ---------- */
+    var tabListBtn = h('button', {
+      type:'button', class:'uz-tab', role:'tab', 'aria-selected':'true', text:'উস্তাজা তালিকা',
+      onclick: function () { setTab('list'); }
+    });
+    var tabIncomeBtn = h('button', {
+      type:'button', class:'uz-tab', role:'tab', 'aria-selected':'false', text:'মোট আয়',
+      onclick: function () { setTab('income'); }
+    });
+    var tabsBar = h('div', { class:'uz-tabs', role:'tablist', 'aria-label':'উস্তাজা' },
+      tabListBtn, tabIncomeBtn);
+    var listPanel = h('div', { class:'uz-panel', role:'tabpanel', 'aria-label':'উস্তাজা তালিকা' });
+    var incomePanel = h('div', { class:'uz-panel', role:'tabpanel', 'aria-label':'মোট আয়', hidden:'' });
+    content.appendChild(h('section', { class:'uz-tabs-card' }, tabsBar, listPanel, incomePanel));
+
+    var body = listPanel;
+    var listLoaded = false;
+    var incLoaded = false;
+    var incLoading = false;
+    var incRows = [];
+    var incData = null;
+    var incError = null;
+    var incSeq = 0;
+
+    function paintTabs() {
+      var isList = T.tab === 'list';
+      tabListBtn.classList.toggle('on', isList);
+      tabIncomeBtn.classList.toggle('on', !isList);
+      tabListBtn.setAttribute('aria-selected', isList ? 'true' : 'false');
+      tabIncomeBtn.setAttribute('aria-selected', !isList ? 'true' : 'false');
+      listPanel.hidden = !isList;
+      incomePanel.hidden = isList;
+    }
+    function setTab(tab) {
+      T.tab = tab === 'income' ? 'income' : 'list';
+      paintTabs();
+      if (T.tab === 'income') { if (!incLoaded && !incLoading) loadIncomeList(); }
+      else if (!listLoaded) refresh();
+    }
+
+    /* ---------- মোট আয় ট্যাব ---------- */
+    function uzAmtText(n) { return bnDigits(String(Math.round((Number(n) || 0) * 100) / 100)) + ' টাকা'; }
+    function incStat(label, value, cls) {
+      return h('div', { class:'uz-stat' + (cls ? ' ' + cls : '') },
+        h('b', { text: value }), h('span', { text: label }));
+    }
+    var incStatsEl = h('div', { class:'uz-stats' });
+    var incListBox = h('div', { class:'uz-inc-list' });
+    var incCountEl = h('span', { class:'count', text:'…' });
+    var incNoteEl = h('span', { class:'uz-inc-note', text:'' });
+
+    var incMonthSel = h('select', { class:'sel', id:'uzIncomeMonth' });
+    incMonthSel.appendChild(h('option', { value:'', text:'সব মাস' }));
+    USTAZA_MONTHS.forEach(function (m) {
+      incMonthSel.appendChild(h('option', { value:m, text:m }));
+    });
+    incMonthSel.value = T.incMonth || '';
+    incMonthSel.addEventListener('change', function () {
+      T.incMonth = incMonthSel.value || '';
+      loadIncomeList();
+    });
+    var incSearchTimer = null;
+    var incSearch = searchInput({
+      placeholder:'উস্তাজার নাম দিয়ে খুঁজুন',
+      value: T.incQ,
+      ariaLabel:'উস্তাজার নাম দিয়ে খুঁজুন',
+      onInput: function (v) {
+        T.incQ = v;
+        if (incSearchTimer) clearTimeout(incSearchTimer);
+        incSearchTimer = setTimeout(function () { incSearchTimer = null; loadIncomeList(); }, 350);
+      }
+    });
+
+    incomePanel.appendChild(h('div', { class:'section-head' },
+      h('h2', {}, 'উস্তাজার মোট আয় ', incCountEl),
+      incNoteEl));
+    incomePanel.appendChild(h('p', { class:'hint', style:'margin:0 0 10px', text:'প্রতিটি উস্তাজা তাঁর ব্যাচগুলো থেকে যা পাবেন, সব মিলিয়ে — ভর্তি হাদিয়া (received), মাসিক হাদিয়া (যাচাইকৃত) ও মার্কেটিং বোনাস (ভর্তি চলমান ব্যাচের ভর্তি থেকে তাঁর রেফারেলের শতাংশ)। মাস নির্বাচন করলে ভর্তি চালু ব্যাচ থাকলে তবেই ভর্তি হাদিয়া ও মার্কেটিং বোনাস যোগ হয়; ভর্তি চালু না থাকলে শুধু ওই মাসের ডাটা দেখানো হয়।' }));
+    incomePanel.appendChild(incStatsEl);
+    incomePanel.appendChild(h('div', { class:'uz-inc-filters' },
+      h('div', { class:'uz-inc-month' },
+        h('label', { class:'field-label', for:'uzIncomeMonth', text:'মাস অনুযায়ী দেখুন' }),
+        h('div', { class:'select-wrap' }, incMonthSel)),
+      h('div', { class:'uz-inc-search' }, incSearch)));
+    incomePanel.appendChild(incListBox);
+
+    /* মাস নির্বাচিত থাকলে ভর্তি চালু ব্যাচ থাকলে তবেই ভর্তি হাদিয়া/মার্কেটিং
+       বোনাস দেখানো হয়; ভর্তি চালু না থাকলে শুধু মাসের ডাটা (মাসিক হাদিয়া) */
+    function incShowAdmission(d) {
+      return !!(d && (!d.month || d.active_batch_open));
+    }
+
+    function renderIncomeStats() {
+      incStatsEl.textContent = '';
+      var d = incData || {};
+      var showAdm = incShowAdmission(d);
+      var monthNote = d.month ? (' · ' + d.month) : '';
+      var activeNote = d.active_batch_name
+        ? (' · ভর্তি চলমান ব্যাচ: ' + d.active_batch_name)
+        : (d.month && !d.active_batch_open ? ' · এখন কোনো ব্যাচে ভর্তি চালু নেই' : '');
+      incNoteEl.textContent = (d.total_amount != null ? uzAmtText(d.total_amount) : '…') + monthNote + activeNote;
+      function amtOrDash(v) { return v == null ? '…' : uzAmtText(v); }
+      incStatsEl.appendChild(incStat('সকল উস্তাজার মোট', amtOrDash(d.total_amount), 'good'));
+      if (showAdm) {
+        incStatsEl.appendChild(incStat('ভর্তি হাদিয়া (উস্তাজার অংশ)', amtOrDash(d.total_admission), ''));
+      }
+      incStatsEl.appendChild(incStat('মাসিক হাদিয়া (উস্তাজার অংশ)', amtOrDash(d.total_hadiya), ''));
+      if (showAdm) {
+        incStatsEl.appendChild(incStat('মার্কেটিং বোনাস' + (d.active_batch_name ? ' (' + d.active_batch_name + ')' : ''), amtOrDash(d.total_marketing), 'warn'));
+      }
+    }
+
+    function renderIncome() {
+      renderIncomeStats();
+      incListBox.textContent = '';
+      if (incLoading) {
+        incCountEl.textContent = '…';
+        incListBox.appendChild(loader('মোট আয়ের তালিকা লোড হচ্ছে…'));
+        return;
+      }
+      if (incError) {
+        incCountEl.textContent = '…';
+        incListBox.appendChild(errorBox(incError, function () { loadIncomeList(); }));
+        return;
+      }
+      incRows = Array.isArray(incData && incData.rows) ? incData.rows : [];
+      incCountEl.textContent = bnDigits(String(incRows.length));
+      if (!incRows.length) {
+        incListBox.appendChild(emptyState((T.incQ || T.incMonth)
+          ? 'কোনো উস্তাজা পাওয়া যায়নি।'
+          : 'এখনো কোনো উস্তাজার আয়ের হিসাব নেই।'));
+        return;
+      }
+      var list = h('div', { class:'uz-inc-items' });
+      incRows.forEach(function (r) {
+        var op = r.payout_operator ? payoutLabel(r.payout_operator) : '';
+        var meta = [];
+        if (r.payout_number) meta.push((op ? op + ': ' : '') + r.payout_number);
+        var showAdm = incShowAdmission(incData);
+        var breakdown = showAdm
+          ? ('ভর্তি হাদিয়া: ' + uzAmtText(r.admission_earning)
+            + ' · মাসিক হাদিয়া: ' + uzAmtText(r.hadiya_earning)
+            + ' · মার্কেটিং: ' + uzAmtText(r.marketing_earning))
+          : ('মাসিক হাদিয়া: ' + uzAmtText(r.hadiya_earning));
+        if (showAdm && Number(r.marketing_active_earning) > 0 && incData && incData.active_batch_name) {
+          breakdown += ' (ভর্তি চলমান ' + incData.active_batch_name + ': ' + uzAmtText(r.marketing_active_earning) + ')';
+        }
+        list.appendChild(h('div', { class:'member record-row uz-inc-row' },
+          h('div', { class:'member-main' },
+            h('b', { text: r.name || 'উস্তাজা' }),
+            meta.length ? h('small', { text: meta.join(' · ') }) : null,
+            h('small', { class:'uz-inc-break', text: breakdown })),
+          h('div', { class:'uz-inc-amt' },
+            h('b', { text: uzAmtText(r.total) }),
+            h('small', { text: showAdm ? 'মোট পাবেন' : 'মাসিক হাদিয়া থেকে পাবেন' }))));
+      });
+      incListBox.appendChild(list);
+    }
+
+    async function loadIncomeList() {
+      if (token !== S.rid) return;
+      var s = ++incSeq;
+      incLoading = true;
+      incError = null;
+      renderIncome();
+      try {
+        var r = await withRetry(function () {
+          return sb.rpc('admin_ustaza_income_list', {
+            p_month: T.incMonth || '',
+            p_search: cleanText(T.incQ || '')
+          });
+        });
+        if (r.error) throw r.error;
+        if (s !== incSeq || token !== S.rid) return;
+        incData = r.data || {};
+        incRows = Array.isArray(incData.rows) ? incData.rows : [];
+        incLoading = false;
+        incLoaded = true;
+        incError = null;
+        renderIncome();
+      } catch (e) {
+        if (s !== incSeq || token !== S.rid) return;
+        incLoading = false;
+        incLoaded = true;
+        incError = e;
+        incData = null;
+        incRows = [];
+        renderIncome();
+      }
+    }
 
     function payoutLabel(op) {
       return { bkash:'বিকাশ', nagad:'নগদ', rocket:'রকেট', bank:'ব্যাংক' }[op] || '';
@@ -30,6 +233,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
 
     async function refresh() {
       var my = ++seq;
+      listLoaded = false;
       body.textContent = '';
       body.appendChild(loader());
       try {
@@ -47,6 +251,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
       if (my !== seq) return;
       body.textContent = '';
+      listLoaded = true;
       render();
     }
 
@@ -464,7 +669,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
     }
 
-    refresh();
+    paintTabs();
+    if (T.tab === 'income') loadIncomeList();
+    else refresh();
   }
 
 window.AttendanceFeatureViews.ustaza = viewUstaza;

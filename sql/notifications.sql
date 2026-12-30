@@ -322,7 +322,8 @@ begin
   values ('attendance.submitted', 'হাজিরা জমা হয়েছে', concat_ws(E'\n',
       concat_ws(' · ',
         coalesce(v_batch, 'ব্যাচ'),
-        to_char(new.session_date, 'YYYY-MM-DD')
+        /* শরীরে তারিখ dd/mm/yyyy — রুটে (attendance?date=) YYYY-MM-DD-ই থাকে */
+        to_char(new.session_date, 'DD/MM/YYYY')
       ),
       'উপস্থিত: ' || v_present || ' / ' || v_total
         || case when coalesce(btrim(new.ustaza_name), '') <> ''
@@ -509,7 +510,7 @@ begin
   values ('withdrawal.requested', 'নতুন উত্তোলনের অনুরোধ (উস্তাজা)', concat_ws(E'\n',
       coalesce(nullif(v_name, ''), 'উস্তাজা') || ' — ' || trim_scale(new.amount)::text || ' টাকা',
       nullif(btrim(coalesce(new.note, '')), '')
-    ), 'hadiya?tab=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    ), 'expenses?tab=withdrawals&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
     array['admin'], '{}'::uuid[]);
   return new;
 end $$;
@@ -543,7 +544,7 @@ begin
         || case when coalesce(v_code, '') <> '' then ' (' || v_code || ')' else '' end
         || ' — ' || trim_scale(new.amount)::text || ' টাকা',
       nullif(btrim(coalesce(new.note, '')), '')
-    ), 'marketing-members?section=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    ), 'expenses?tab=withdrawals&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
     array['admin'], '{}'::uuid[]);
   return new;
 exception when others then
@@ -551,7 +552,7 @@ exception when others then
   insert into public.notifications (event, title, body, route, audience, user_ids)
   values ('withdrawal.requested', 'নতুন উত্তোলনের অনুরোধ (মার্কেটিং)',
     coalesce(nullif(v_name, ''), 'মার্কেটিং সদস্য') || ' — ' || trim_scale(new.amount)::text || ' টাকা',
-    'marketing-members?section=requests&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
+    'expenses?tab=withdrawals&date=' || to_char(coalesce(new.created_at, now()), 'YYYY-MM-DD'),
     array['admin'], '{}'::uuid[]);
   return new;
 end $$;

@@ -1,13 +1,16 @@
 window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
   /* ============================================================
-     VIEW — মার্কেটিং মেম্বার (মেম্বার ও উত্তোলনের অনুরোধ)
-     দুইটি ট্যাব:
-       • মেম্বার   — স্ট্যাটাস, মার্কেটিং লিডার ও মার্কেটিং ভূমিকা দিয়ে
-                     ফিল্টার + সার্চ।
-       • উত্তোলন  — স্ট্যাটাস (ডিফল্ট Pending) ও নাম/ইমেইল/ফোন/রেফারেল
-                     কোড দিয়ে সার্চ।
-     সব ডাটা সার্ভার-সাইড ফিল্টার ও পেজিনেশনে আসে (admin_marketing_members_page
-     ও admin_marketing_withdrawals_page RPC) — একবারে পুরো ডাটা নয়।
+     VIEW — মার্কেটিং মেম্বার (মেম্বার, উত্তোলনের অনুরোধ ও ব্যাচভিত্তিক আয়)
+     তিনটি ট্যাব:
+       • মেম্বার     — স্ট্যাটাস, মার্কেটিং লিডার ও মার্কেটিং ভূমিকা দিয়ে
+                       ফিল্টার + সার্চ।
+       • উত্তোলন    — স্ট্যাটাস (ডিফল্ট Pending) ও নাম/ইমেইল/ফোন/রেফারেল
+                       কোড দিয়ে সার্চ।
+       • ব্যাচ আয়   — ব্যাচ অনুযায়ী কোন মেম্বার কত টাকা কমিশন পেয়েছে
+                       (admin_marketing_batch_earnings_page)।
+     সব ডাটা সার্ভার-সাইড ফিল্টার ও পেজিনেশনে আসে (admin_marketing_members_page,
+     admin_marketing_withdrawals_page ও admin_marketing_batch_earnings_page
+     RPC) — একবারে পুরো ডাটা নয়।
      ============================================================ */
   var MM_PAGE_SIZE = 25;
   var MM_CACHE_TTL = 5 * 60 * 1000;
@@ -71,7 +74,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     var T = S.mm || (S.mm = {});
     /* পুরনো স্টেট ({q}) থেকে মাইগ্রেশন */
     if (T.q && T.mq == null) { T.mq = T.q; delete T.q; }
-    if (T.tab !== 'members' && T.tab !== 'withdrawals') T.tab = 'members';
+    if (T.tab !== 'members' && T.tab !== 'earnings') T.tab = 'members';
     if (T.mq == null) T.mq = '';
     if (T.mStatus == null) T.mStatus = '';
     if (T.mLeader == null) T.mLeader = '';
@@ -80,18 +83,47 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (T.wq == null) T.wq = '';
     if (T.wStatus == null) T.wStatus = 'pending';
     if (!(T.wPage >= 1)) T.wPage = 1;
+    if (T.eq == null) T.eq = '';
+    if (!(T.ePage >= 1)) T.ePage = 1;
+    /* ব্যাচ আয় ট্যাবের ডিফল্ট: ভর্তি চালু (admission_open) সর্বশেষ ব্যাচ;
+       একটি না থাকলে সর্বশেষ ব্যাচ; কোনো ব্যাচ না থাকলে খালি (সব ব্যাচ) */
+    if (T.eBatchInit !== true) {
+      T.eBatchInit = true;
+      var openBatchId = '';
+      for (var ebi = S.batches.length - 1; ebi >= 0; ebi--) {
+        if (S.batches[ebi].admission_open) { openBatchId = S.batches[ebi].id; break; }
+      }
+      if (!openBatchId && S.batches.length) openBatchId = S.batches[S.batches.length - 1].id;
+      if (T.eBatch == null || T.eBatch === '') T.eBatch = openBatchId;
+    }
+    if (T.eBatch && !(S.batches || []).some(function (b) { return b.id === T.eBatch; })) T.eBatch = '';
 
-    /* নোটিফিকেশন থেকে এলে section=requests → উত্তোলন ট্যাব; q (ফোন) → মেম্বার সার্চ */
+    /* নোটিফিকেশন থেকে সদস্য তথ্যের সার্চ; উত্তোলনের অনুরোধ এখন হিসাব ও খরচ পেজে */
     var rp = takeRouteParams('marketing-members');
     if (rp.section === 'requests') {
-      T.tab = 'withdrawals';
-      T.wStatus = 'pending';
-      T.wPage = 1;
+      T.tab = 'members';
+      go('expenses', true, 'tab=withdrawals');
+      return;
     }
     if (rp.q) {
       T.mq = rp.q;
       T.mPage = 1;
       if (rp.section !== 'requests') T.tab = 'members';
+    }
+    /* section=earnings → ব্যাচ আয় ট্যাব (ঐচ্ছিক batch / search / q) */
+    if (rp.section === 'earnings') {
+      T.tab = 'earnings';
+      T.ePage = 1;
+      if (rp.batch) T.eBatch = rp.batch;
+      if (rp.search || rp.q) T.eq = rp.search || rp.q;
+    }
+    if (rp.section === 'earnings' && !T.eBatch) {
+      var routeOpen = '';
+      for (var rbi = S.batches.length - 1; rbi >= 0; rbi--) {
+        if (S.batches[rbi].admission_open) { routeOpen = S.batches[rbi].id; break; }
+      }
+      if (!routeOpen && S.batches.length) routeOpen = S.batches[S.batches.length - 1].id;
+      T.eBatch = routeOpen;
     }
 
     main.appendChild(band('মার্কেটিং মেম্বার',
@@ -113,12 +145,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       type:'button', class:'mm-tab', role:'tab', 'aria-selected':'true',
       onclick: function () { setTab('members'); }
     }, 'মেম্বার');
-    var tabWithdrawalsBtn = h('button', {
+    var tabEarningsBtn = h('button', {
       type:'button', class:'mm-tab', role:'tab', 'aria-selected':'false',
-      onclick: function () { setTab('withdrawals'); }
-    }, 'উত্তোলন');
+      onclick: function () { setTab('earnings'); }
+    }, 'ব্যাচ আয়');
     var tabsBar = h('div', { class:'mm-tabs', role:'tablist', 'aria-label':'মার্কেটিং মেম্বার ভিউ' },
-      tabMembersBtn, tabWithdrawalsBtn);
+      tabMembersBtn, tabEarningsBtn);
 
     /* ---------- মেম্বার ট্যাব ---------- */
     var mCountEl = h('span', { class:'count', text:'…' });
@@ -245,29 +277,89 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         wStatusCtrl.wrap),
       wListBox, wPagerEl);
 
+    /* ---------- ব্যাচ আয় ট্যাব ---------- */
+    var eCountEl = h('span', { class:'count', text:'…' });
+    var eTotalEl = h('span', { class:'mm-e-total', text:'' });
+    var eListBox = h('div');
+    var ePagerEl = h('div', { class:'mm-pager', hidden:'' });
+
+    var eSearchTimer = null;
+    var eSearch = searchInput({
+      placeholder:'মেম্বারের নাম বা রেফারেল কোড দিয়ে খুঁজুন',
+      value: T.eq,
+      ariaLabel:'ব্যাচ আয়ের মেম্বার খুঁজুন',
+      onInput: function (v) {
+        T.eq = v;
+        T.ePage = 1;
+        if (eSearchTimer) clearTimeout(eSearchTimer);
+        eSearchTimer = setTimeout(function () { eSearchTimer = null; loadEarningsPage(); }, 350);
+      }
+    });
+
+    function earningBatchOptions() {
+      var opts = [{ value:'', label:'সব ব্যাচ' }];
+      (S.batches || []).slice().reverse().forEach(function (b) {
+        opts.push({ value: b.id, label: b.name || 'ব্যাচ' });
+      });
+      return opts;
+    }
+    var eBatchCtrl = searchSelect({
+      options: earningBatchOptions(),
+      value: T.eBatch,
+      label: 'ব্যাচ',
+      placeholder: 'ব্যাচের নাম লিখে খুঁজুন',
+      emptyText: 'এই নামে কোনো ব্যাচ নেই',
+      onChange: function (v) {
+        T.eBatch = v || '';
+        T.ePage = 1;
+        if (T.eBatch) LS.set('mm.lastEarningBatch', T.eBatch);
+        loadEarningsPage();
+      }
+    });
+    if (T.eBatch && !(S.batches || []).some(function (b) { return b.id === T.eBatch; })) {
+      T.eBatch = '';
+      eBatchCtrl.setValue('');
+    }
+    var eBatchWrap = h('div', { class:'mm-filter' },
+      h('span', { class:'mm-filter-label', text:'ব্যাচ' }),
+      eBatchCtrl.el);
+
+    var ePanel = h('div', { class:'mm-panel', role:'tabpanel', 'aria-label':'ব্যাচ আয়', hidden:'' },
+      h('div', { class:'section-head' },
+        h('h2', {}, 'ব্যাচ আয়ের তালিকা ', eCountEl),
+        eTotalEl),
+      h('p', { class:'hint', style:'margin:0 0 10px', text:'ডিফল্টভাবে যে ব্যাচে ভর্তি চালু আছে সেটি নির্বাচিত থাকে — সেই ব্যাচে কোন মার্কেটিং মেম্বার কত টাকা কমিশন পেয়েছে (শুধু হাদিয়া Received হওয়া ভর্তির হিসাব) তার তালিকা ও মোট দেখানো হয়। অন্য ব্যাচও বেছে নিতে পারেন।' }),
+      h('div', { class:'mm-filters mm-filters-2' },
+        h('div', { class:'mm-filter mm-filter-search' }, eSearch),
+        eBatchWrap),
+      eListBox, ePagerEl);
+
     /* ট্যাব বার ও প্যানেল সরাসরি পেজে (হাদিয়া পেজের মতোই) — কার্ডের বর্ডার/শ্যাডো নেই */
-    content.appendChild(h('section', { class:'mm-tabs-card' }, tabsBar, mPanel, wPanel));
+    content.appendChild(h('section', { class:'mm-tabs-card' }, tabsBar, mPanel, ePanel));
 
     var mRows = [], mTotal = 0, mPages = 1, mLoaded = false, mError = null, mSeq = 0;
     var wRows = [], wTotal = 0, wPages = 1, wLoaded = false, wError = null, wSeq = 0;
+    var eRows = [], eTotal = 0, ePages = 1, eLoaded = false, eError = null, eSeq = 0;
+    var eTotalAmount = 0;
 
     function paintTabs() {
       var isM = T.tab === 'members';
+      var isE = T.tab === 'earnings';
       tabMembersBtn.classList.toggle('on', isM);
-      tabWithdrawalsBtn.classList.toggle('on', !isM);
+      tabEarningsBtn.classList.toggle('on', isE);
       tabMembersBtn.setAttribute('aria-selected', isM ? 'true' : 'false');
-      tabWithdrawalsBtn.setAttribute('aria-selected', !isM ? 'true' : 'false');
+      tabEarningsBtn.setAttribute('aria-selected', isE ? 'true' : 'false');
       mPanel.hidden = !isM;
-      wPanel.hidden = isM;
+      ePanel.hidden = !isE;
     }
 
     function setTab(tab) {
-      if (tab !== 'members' && tab !== 'withdrawals') return;
+      if (tab !== 'members' && tab !== 'earnings') return;
       if (T.tab === tab) return;
       T.tab = tab;
       paintTabs();
       if (tab === 'members') { if (!mLoaded) loadMembersPage(); }
-      else { if (!wLoaded) loadWithdrawalsPage(); }
+      else { if (!eLoaded) loadEarningsPage(); }
     }
 
     /* ---------- ডাটা লোড (সার্ভার-সাইড ফিল্টার + পেজিনেশন) ---------- */
@@ -434,6 +526,70 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         wError = e;
         renderWithdrawals();
       }
+    }
+
+    async function loadEarningsPage(force) {
+      if (token !== S.rid) return;
+      var seq = ++eSeq;
+      var raw = enDigits(String(T.eq || '')).trim();
+      var key = 'e|' + T.eBatch + '|' + raw.toLowerCase() + '|' + T.ePage;
+      var cached = !force ? mmListCache[key] : null;
+      if (cached && (Date.now() - cached.at) < MM_CACHE_TTL) {
+        applyEarnings(cached);
+        return;
+      }
+      eLoaded = false;
+      eError = null;
+      renderEarnings();
+      try {
+        var safe = safeSearch(raw);
+        var rows = [], total = 0, totalAmount = 0;
+        if (!raw || safe) {
+          var params = {
+            p_batch_id: T.eBatch || '',
+            p_search: safe || '',
+            p_limit: MM_PAGE_SIZE,
+            p_offset: (T.ePage - 1) * MM_PAGE_SIZE
+          };
+          var r = await withRetry(function () {
+            return sb.rpc('admin_marketing_batch_earnings_page', params);
+          });
+          if (r.error) throw r.error;
+          var d = r.data || {};
+          rows = Array.isArray(d.rows) ? d.rows : [];
+          total = Number(d.total) || 0;
+          totalAmount = Number(d.total_amount) || 0;
+        }
+        if (seq !== eSeq || token !== S.rid) return;
+        var pages = Math.max(1, Math.ceil(total / MM_PAGE_SIZE));
+        if (T.ePage > pages) {
+          T.ePage = pages;
+          return loadEarningsPage(true);
+        }
+        var data = { rows: rows, total: total, totalAmount: totalAmount, at: Date.now() };
+        mmListCache[key] = data;
+        applyEarnings(data);
+      } catch (e) {
+        if (seq !== eSeq || token !== S.rid) return;
+        try { console.error('[marketing-members] batch earnings page:', e); } catch (err) {}
+        eRows = [];
+        eTotal = 0;
+        ePages = 1;
+        eTotalAmount = 0;
+        eLoaded = true;
+        eError = e;
+        renderEarnings();
+      }
+    }
+
+    function applyEarnings(cached) {
+      eRows = cached.rows;
+      eTotal = cached.total;
+      eTotalAmount = cached.totalAmount;
+      ePages = Math.max(1, Math.ceil(eTotal / MM_PAGE_SIZE));
+      eLoaded = true;
+      eError = null;
+      renderEarnings();
     }
 
     /* ---------- লেবেল ও হেল্পার ---------- */
@@ -622,9 +778,12 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         if (q.note) meta.push(q.note);
         if (q.admin_note) meta.push('admin: ' + q.admin_note);
         var contact = [q.email, q.phone].filter(Boolean).join(' · ');
+        var balance = bnDigits(String(Math.round((Number(q.balance) || 0) * 100) / 100));
         wListBox.appendChild(h('div', { class:'member record-row' },
           h('div', { class:'member-main' },
             h('b', { text:(q.name || '-') + ' — ' + bnDigits(String(Math.round((Number(q.amount) || 0) * 100) / 100)) + ' টাকা' }),
+            /* অনুরোধের সাথেই ওই সদস্যের বর্তমান হিসাবের ব্যালেন্স */
+            h('small', { class:'mm-withdraw-balance', text:'বর্তমান ব্যালেন্স: ' + balance + ' টাকা' }),
             h('small', { text: meta.join(' · ') }),
             contact ? h('small', { text: contact }) : null),
           h('div', { class:'record-actions' },
@@ -636,6 +795,69 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         T.wPage = p;
         loadWithdrawalsPage();
         try { wListBox.scrollIntoView({ behavior:'smooth', block:'start' }); } catch (e) {}
+      });
+    }
+
+    /* ---------- ব্যাচ আয় রেন্ডার ---------- */
+    function bdMoney(n) {
+      var v = Math.round((Number(n) || 0) * 100) / 100;
+      var s = v % 1 === 0 ? String(v) : v.toFixed(2);
+      return '৳ ' + bnDigits(s);
+    }
+
+    function renderEarnings() {
+      eCountEl.textContent = (eLoaded && !eError) ? bnDigits(String(eTotal)) : '…';
+      eTotalEl.textContent = (eLoaded && !eError) ? ('মোট: ' + bdMoney(eTotalAmount)) : '';
+      eListBox.textContent = '';
+
+      if (!eLoaded) {
+        eListBox.appendChild(loader('ব্যাচ আয়ের তালিকা লোড হচ্ছে…'));
+        paintMmPager(ePagerEl, 0, 0, 0, function () {});
+        return;
+      }
+      if (eError) {
+        eListBox.appendChild(errorBox(eError, function () { loadEarningsPage(true); }));
+        paintMmPager(ePagerEl, 0, 0, 0, function () {});
+        return;
+      }
+      var searched = !!enDigits(String(T.eq || '')).trim();
+      var selBatch = T.eBatch ? (S.batches || []).filter(function (b) { return b.id === T.eBatch; })[0] : null;
+      var filtered = !!(searched || T.eBatch);
+      if (!eTotal) {
+        eListBox.appendChild(emptyState(filtered
+          ? (T.eBatch ? 'এই ব্যাচে কোনো মেম্বার কমিশন পায়নি বা খুঁজে পাওয়া যায়নি।' : 'কোনো মেম্বার পাওয়া যায়নি।')
+          : 'এখনো কোনো মেম্বার কমিশন পায়নি।'));
+        paintMmPager(ePagerEl, 0, 0, 0, function () {});
+        return;
+      }
+
+      var note = h('p', { class:'hint mm-e-note', style:'margin:0 0 8px;font-weight:700',
+        text:(selBatch ? ('ব্যাচ: ' + selBatch.name) : 'সব ব্যাচ') + ' · মোট আয়: ' + bdMoney(eTotalAmount) });
+      eListBox.appendChild(note);
+
+      var list = h('div', { class:'mm-e-list' });
+      eRows.forEach(function (row, idx) {
+        var rank = (T.ePage - 1) * MM_PAGE_SIZE + idx + 1;
+        var isLeader = row.role_kind === 'leader';
+        var sub = [];
+        if (row.referral_code) sub.push('কোড: ' + row.referral_code);
+        sub.push(isLeader ? 'মার্কেটিং লিডার' : 'মার্কেটিং মেম্বার');
+        sub.push(bnDigits(String(Number(row.entries) || 0)) + ' টি কমিশন এন্ট্রি');
+        list.appendChild(h('div', { class:'member record-row mm-e-row' },
+          h('span', { class:'mm-e-rank' + (idx < 3 ? ' top' : ''), text: bnDigits(String(rank)) }),
+          h('div', { class:'member-main' },
+            h('b', { text: row.name || 'মার্কেটিং সদস্য' }),
+            h('small', { text: sub.join(' · ') })),
+          h('div', { class:'mm-e-amt' },
+            h('b', { text: bdMoney(row.commission) }),
+            h('small', { text:'মোট আয়' }))));
+      });
+      eListBox.appendChild(list);
+
+      paintMmPager(ePagerEl, T.ePage, ePages, eTotal, function (p) {
+        T.ePage = p;
+        loadEarningsPage();
+        try { eListBox.scrollIntoView({ behavior:'smooth', block:'start' }); } catch (e) {}
       });
     }
 
@@ -1102,9 +1324,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     paintLeaderFilter();
     renderMembers();
     renderWithdrawals();
+    renderEarnings();
     Promise.all([ensureSynced(), ensureLeaders()]).then(function () {
       if (token !== S.rid) return;
-      if (T.tab === 'withdrawals') loadWithdrawalsPage();
+      if (T.tab === 'earnings') loadEarningsPage();
       else loadMembersPage();
     });
   }

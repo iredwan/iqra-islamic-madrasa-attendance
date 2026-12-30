@@ -1,1 +1,38 @@
 /* উস্তাজা পেজের ভিউ মডাল ও লিস্ট স্টাইল এখন shared (css/main.css) */
+/* উস্তাজা পেজের ট্যাব (উস্তাজা তালিকা / মোট আয়) — হাদিয়া পেজের ট্যাবের মতোই ডিজাইন */
+.uz-tabs-card{border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;overflow:visible;margin-bottom:14px}
+.uz-tabs{display:flex;justify-content:center;align-items:stretch;gap:10px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
+.uz-tab{flex:1 1 0;max-width:220px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;white-space:nowrap;cursor:pointer}
+.uz-tab.on{background:var(--bg);color:var(--ink)}
+.uz-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
+/* মোট আয় ট্যাব */
+.uz-stats{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.uz-stat{flex:1 1 150px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;gap:2px}
+.uz-stat b{font-size:1.15rem;font-variant-numeric:tabular-nums}
+.uz-stat span{font-size:.78rem;color:var(--ink-soft)}
+.uz-stat.good b{color:var(--good)}
+.uz-stat.warn b{color:var(--warn)}
+.uz-inc-note{font-size:.86rem;font-weight:700;color:var(--brand);white-space:nowrap}
+.uz-inc-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 12px}
+.uz-inc-month{flex:0 1 220px;min-width:160px}
+.uz-inc-month .sel{min-height:46px}
+.uz-inc-search{flex:1 1 240px;min-width:0}
+.uz-inc-list{display:grid;gap:8px}
+/* সারিগুলোর ধারক — আগে এতে gap ছিল না, তাই প্রতিটি সারি ঠাসাঠাসি লাগছিল */
+.uz-inc-items{display:grid;gap:10px}
+.uz-inc-list .member.record-row{margin-bottom:0}
+.uz-inc-row{gap:10px}
+.uz-inc-break{color:var(--ink-soft)}
+.uz-inc-amt{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.uz-inc-amt b{font-size:1rem;color:var(--good);font-variant-numeric:tabular-nums;white-space:nowrap}
+.uz-inc-amt small{font-size:.74rem;color:var(--ink-soft)}
+@media(max-width:440px){
+  .uz-tabs{gap:6px}
+  .uz-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
+  .uz-inc-note{white-space:normal}
+  .uz-inc-month,.uz-inc-search{flex:1 1 100%}
+  .uz-inc-amt{width:100%;align-items:flex-start;text-align:left}
+  /* সামারি কার্ড মোবাইলে দুইটি করে এক সারিতে, লেখা মাঝখানে (gap 10px ধরে) */
+  .uz-stat{flex:1 1 calc(50% - 5px);padding:10px 12px;align-items:center;text-align:center}
+  .uz-stat b{font-size:1.05rem}
+}
