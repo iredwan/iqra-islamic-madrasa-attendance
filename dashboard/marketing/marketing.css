@@ -26,13 +26,18 @@
 .mkt-withdraw-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .mkt-withdraw-info{flex:1 1 220px;min-width:0}
 .mkt-withdraw-info b{display:block;font-size:.98rem}
-.mkt-tabs-card{padding:0;overflow:hidden}
-.mkt-tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);background:var(--surface-2);overflow-x:auto;-webkit-overflow-scrolling:touch}
-.mkt-tab{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--ink-soft);font-size:.88rem;font-weight:700;white-space:nowrap}
-.mkt-tab.on{background:var(--surface);color:var(--brand);box-shadow:var(--shadow)}
-.mkt-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--surface-2);color:var(--ink-soft);font-size:.72rem;font-weight:700}
+/* ট্যাব (আয় / উত্তোলন / টিম) — হাদিয়া পেজের ট্যাবের মতোই ডিজাইন */
+.mkt-tabs-card{border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;overflow:visible;margin-bottom:12px}
+.mkt-tabs{display:flex;justify-content:center;align-items:stretch;gap:10px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
+.mkt-tab{flex:1 1 0;max-width:220px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.mkt-tab.on{background:var(--bg);color:var(--ink)}
+.mkt-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--surface);color:var(--ink-soft);font-size:.72rem;font-weight:700}
 .mkt-tab.on .mkt-tab-count{background:var(--brand-soft);color:var(--brand)}
-.mkt-tab-panel{padding:14px}
+.mkt-tab-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
+@media(max-width:440px){
+  .mkt-tabs{gap:6px}
+  .mkt-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
+}
 .mkt-subtitle{font-size:.92rem;margin:0 0 8px}
 .mkt-subtitle-gap{margin-top:16px}
 .mkt-subtitle + .mkt-list{margin-bottom:16px}

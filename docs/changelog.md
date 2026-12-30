@@ -5,6 +5,101 @@ history.
 
 ## [Unreleased]
 
+### Marketing Member page: tab design aligned with the Hadia page tabs
+
+- `dashboard/marketing-members/marketing-members.css`: the মেম্বার / উত্তোলন tab
+  bar now uses the Hadia tab design — centered `--brand-soft` bar
+  (`gap:10px`, `padding:6px 6px 0`, `border-radius:14px 14px 0 0`) with
+  equal-width (max 220px) transparent brand-colored tabs, active tab on `--bg`
+  with `12px` top rounding, and `.mm-panel` on `--bg` with `0 0 16px 16px`
+  rounding and `padding:14px`; added the Hadia `@media(max-width:440px)` rule
+  and a new `.mm-tabs-card` wrapper style.
+- `dashboard/marketing-members/marketing-members.js`: the section holding the
+  tabs and both panels changed from `class:"card"` to `class:"mm-tabs-card"`
+  (no card border/shadow/padding), so the tab strip and panel sit on the page
+  background exactly like `dashboard/hadiya/`. No behavior change — tab
+  switching, filters, paging and modals are untouched.
+
+### Marketing page: tab design aligned with the Hadia page tabs
+
+- `dashboard/marketing/marketing.css`: the আয় / উত্তোলন / টিম tab bar now uses
+  the same design as `dashboard/hadiya/hadiya.css` — a centered `--brand-soft`
+  bar (`gap:10px`, `padding:6px 6px 0`, `border-radius:14px 14px 0 0`) with
+  equal-width (max 220px) transparent brand-colored tabs whose active tab takes
+  `--bg` with `12px` top rounding, and a `--bg` panel with `0 0 16px 16px`
+  rounding. The tab count badge keeps its pill but now sits on `--surface`
+  (brand-soft when active), and the 440px mobile rule matches Hadia. The
+  `mkt-tabs-card` wrapper no longer draws its own card border/shadow/padding
+  (the panel padding is unchanged), so the tab area looks identical to Hadia.
+  No markup or behavior change in `dashboard/marketing/marketing.js`.
+
+### Marketing Members page: Members/Withdrawals tabs with server-side filters and paging
+
+- `sql/marketing.sql` (re-run in Supabase SQL Editor): new admin-only RPCs
+  `admin_marketing_members_page(p_status, p_leader_id, p_role_kind, p_search,
+  p_limit, p_offset)` — returns `{ total, rows }` for one page across
+  `marketing_members` registrations plus profile-only memberships, filtering by
+  status (`pending`/`approved`), marketing leader (uuid or `none`), marketing
+  role (`leader`/`member`/`none`) and search on name/email/phone/upazila/
+  district/referral code — `admin_marketing_withdrawals_page(p_status,
+  p_search, p_limit, p_offset)` — status defaults to `pending` (`''` = all),
+  search by name/email/phone/referral code — and `admin_marketing_leaders()`
+  for the leader filter dropdown. `admin_sync_marketing_member_accounts()` now
+  returns a status object instead of the whole registration list. Added index
+  `marketing_profiles_role_kind_idx`. Fixed a runtime error in both page RPCs
+  (`relation "filtered" does not exist`, shown in the UI as
+  `টেবিল পাওয়া যায়নি`) where the `WITH ... filtered` CTE was referenced by a
+  second SQL statement outside its scope; each RPC now computes the total and
+  current page rows in a single `WITH` statement. When a marketing leader is
+  selected in `admin_marketing_members_page`, the leader's own row is included
+  with their downline and sorted first on the page. Re-run `sql/marketing.sql`.
+- `dashboard/marketing-members/`: the page now has two tabs — **মেম্বার**
+  (filters: status, marketing leader, marketing role + search) and **উত্তোলন**
+  (status filter defaulting to Pending + search by name/email/phone/referral
+  code). The marketing leader filter uses the shared searchable select
+  (`searchSelect` in `js/main.js`) instead of a native `<select>` so leaders
+  can be typed/filtered. Rows, totals and pages are fetched from the new RPCs
+  (25 per page) instead of loading all `marketing_members`,
+  `marketing_profiles` and withdrawal requests at once; search is debounced
+  (350 ms) and pages are cached in memory for 5 minutes and cleared after
+  mutations. The throughput/approval/edit/view/delete modals and withdrawal
+  approve/reject actions are unchanged in behavior. Notification routes still
+  open the right tab (`section=requests` → উত্তোলন; `q` → member search).
+- `dashboard/marketing-members/marketing-members.css`: tab bar, filter grid,
+  and pager styles.
+- Asset version bumped to `20261230b` across dashboard shells/`login` and
+  `js/main.js`.
+
+### Landing: running-batch fallback and restored entry announcement popup
+
+- `sql/student-registrations.sql`: `registration_open_batch()` now also
+  returns `running_batches` (the names of batches with `status = 'running'`,
+  oldest first) and `upcoming_batches` (name + `class_start_date` of batches
+  whose start date is in the future, nearest first) in both open and closed
+  responses; "future" is compared against today's date in Dhaka time
+  (`(now() at time zone 'Asia/Dhaka')::date`). Re-run this file in Supabase
+  SQL Editor.
+- `js/landing.js`: the free-class pill (`#classStartPill`) and the entry
+  announcement popup (`#floatingAnnouncement`) show the nearest future batch
+  start date as `"<ব্যাচের নাম> এর ক্লাস শুরু <তারিখ>"`; the date comparison
+  uses Dhaka time (`Asia/Dhaka`) regardless of the visitor's device timezone.
+  When there is no future
+  start date (date passed, empty, or registration closed) they show the
+  comma-separated running batch names ("চলমান ব্যাচ: ..."). "এই ব্যাচে ক্লাস
+  চলছে" remains only as a fallback when an open batch has a past date but no
+  running batch names. Both stay hidden when there is no data. The popup can
+  be dismissed and stays closed for the rest of the page view.
+- `index.html`: the previously commented-out `.floating-announcement` popup
+  (ফ্রি ক্লাস) is restored with a dynamic text node
+  (`#floatingAnnouncementText`).
+- Running batch names now always stay on one line in the pill and the entry
+  popup (nowrap + ellipsis on the names part). When more than 3 batches are
+  running, only the first 2 names are shown followed by a `see more` button;
+  clicking it opens the full list in a centered `registration-modal` popup on
+  `#confirmHost` (scrollable body, fixed `.modal-actions` footer, close
+  button, backdrop/Escape close and body scroll lock).
+- Asset versions: `js/landing.js?v=20261228v`, `css/landing.css?v=20261228k`.
+
 ### Intro animation covers the mobile bottom buttons
 
 - `css/base/intro.css`: `.stage` z-index raised from 400 to 3000 so the

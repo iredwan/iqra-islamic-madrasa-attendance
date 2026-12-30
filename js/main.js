@@ -7,7 +7,7 @@
      ============================================================ */
   /* কেন্দ্রীয় কনফিগ: js/config.js (window.IIM_SUPABASE_CONFIG) */
   var CONFIG = window.IIM_SUPABASE_CONFIG || { url: '', key: '' };
-  var ASSET_VERSION = '20261228z50';
+  var ASSET_VERSION = '20261230b';
 
   /* ============ App-open intro ============ */
   /* প্রতিটি পেজে প্রথমবার প্রবেশে .stage প্রিমিয়াম লোগো ইন্ট্রো একবার চলে

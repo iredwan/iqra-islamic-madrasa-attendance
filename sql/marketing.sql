@@ -34,7 +34,7 @@
 alter table public.memberships drop constraint if exists memberships_role_check;
 alter table public.memberships
   add constraint memberships_role_check
-  check (role in ('admin', 'ustaza', 'marketing-leader', 'marketing-member'));
+  check (role in ('admin', 'ustaza', 'marketing-leader', 'marketing-member', 'staff'));
 
 -- বর্তমান ব্যবহারকারী কি এই মাদ্রাসার মার্কেটিং রোল (leader/member)?
 create or replace function public.is_marketing_role()
@@ -1738,18 +1738,10 @@ begin
    order by u.id, mm.created_at desc
   on conflict (user_id) do nothing;
 
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-      'id', mm.id,
-      'user_id', coalesce(mm.user_id, u.id),
-      'email', mm.email,
-      'membership_role', (select m.role from public.memberships m
-                           where m.user_id = coalesce(mm.user_id, u.id) limit 1)
-    ) order by mm.created_at desc, mm.id)
-    from public.marketing_members mm
-    left join auth.users u on lower(u.email) = lower(mm.email)
-
-  ), '[]'::jsonb);
+  -- আগে এই RPC সব রেজিস্ট্রেশন (পুরো তালিকা) ফেরত দিত; এখন শুধু স্ট্যাটাস
+  -- ফেরত দেয় — তালিকা সার্ভার-সাইড পেজিনেশন RPC
+  -- (admin_marketing_members_page) থেকে আসে, একবারে সব ডাটা নয়।
+  return jsonb_build_object('status', 'success');
 end $$;
 
 grant execute on function public.admin_sync_marketing_member_accounts() to authenticated;
@@ -1969,3 +1961,353 @@ drop function if exists public.admin_set_marketing_email_settings(uuid, text, te
 drop table if exists public.marketing_email_verifications;
 drop table if exists public.marketing_email_settings;
 drop function if exists public._marketing_default_madrasa();
+
+
+-- ============================================================================
+-- ভাগ ১০: মার্কেটিং মেম্বার পেজ — সার্ভার-সাইড ফিল্টার, সার্চ ও পেজিনেশন
+--         (একবারে সব ডাটা নয়; শুধু প্রয়োজনীয় পেজ + ফিল্টার অনুযায়ী সারি)
+-- ============================================================================
+
+create index if not exists marketing_profiles_role_kind_idx
+  on public.marketing_profiles (role_kind);
+
+-- ফিল্টার ড্রপডাউনের জন্য শুধু লিডারদের তালিকা (admin-only)
+create or replace function public.admin_marketing_leaders()
+returns jsonb language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+begin
+  if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
+  if not public.is_admin() then
+    raise exception 'মার্কেটিং লিডার দেখার অধিকার শুধু admin-এর';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'user_id', mp.user_id,
+      'name', coalesce((
+        select nullif(btrim(m.full_name), '')
+          from public.memberships m
+         where m.user_id = mp.user_id
+         limit 1
+      ), 'লিডার'),
+      'referral_code', mp.referral_code,
+      'commission_percent', mp.commission_percent
+    ) order by mp.created_at)
+    from public.marketing_profiles mp
+    where mp.role_kind = 'leader'
+  ), '[]'::jsonb);
+end $$;
+
+-- মেম্বার তালিকা — এক পেজ (limit/offset) + মোট সংখ্যা; ফিল্টার: স্ট্যাটাস,
+-- মার্কেটিং লিডার (অথবা 'none'), ভূমিকা (leader/member/none) ও সার্চ।
+-- তালিকায় রেজিস্ট্রেশন (marketing_members) এবং রেজিস্ট্রেশন-বিহীন সদস্যপদ
+-- (memberships + marketing_profiles) একসাথে আসে — আগের ক্লায়েন্ট-সাইড
+-- combinedRows()-এর মতোই, তবে এখন ডাটাবেসেই ছাঁকা ও পেজ করা হয়।
+-- কোনো মার্কেটিং লিডার নির্বাচন করলে তার অধীনে থাকা মেম্বারদের সাথে লিডার
+-- নিজেও তালিকায় আসে এবং সবার প্রথমে থাকে।
+create or replace function public.admin_marketing_members_page(
+  p_status    text default '',
+  p_leader_id text default '',
+  p_role_kind text default '',
+  p_search    text default '',
+  p_limit     int  default 25,
+  p_offset    int  default 0
+)
+returns jsonb language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_status      text := lower(btrim(coalesce(p_status, '')));
+  v_role        text := lower(btrim(coalesce(p_role_kind, '')));
+  v_leader_raw  text := lower(btrim(coalesce(p_leader_id, '')));
+  v_leader_none boolean := (lower(btrim(coalesce(p_leader_id, ''))) = 'none');
+  v_leader      uuid := null;
+  v_search      text := lower(btrim(coalesce(p_search, '')));
+  v_digits      text;
+  v_limit       int := greatest(1, least(coalesce(p_limit, 25), 100));
+  v_offset      int := greatest(0, coalesce(p_offset, 0));
+  v_total       int := 0;
+  v_rows        jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
+  if not public.is_admin() then
+    raise exception 'মার্কেটিং মেম্বার দেখার অধিকার শুধু admin-এর';
+  end if;
+  if v_status not in ('', 'pending', 'approved') then
+    raise exception 'স্ট্যাটাস সঠিক নয়';
+  end if;
+  if v_role not in ('', 'leader', 'member', 'none') then
+    raise exception 'ভূমিকা সঠিক নয়';
+  end if;
+  if v_leader_raw <> '' and not v_leader_none then
+    begin
+      v_leader := v_leader_raw::uuid;
+    exception when others then
+      raise exception 'লিডার সঠিক নয়';
+    end;
+  end if;
+  v_digits := regexp_replace(
+    translate(v_search, '০১২৩৪৫৬৭৮৯', '0123456789'),
+    '[^0-9]', '', 'g');
+
+  with mm as (
+    select m.*, coalesce(m.user_id, u.id) as resolved_uid
+      from public.marketing_members m
+      left join auth.users u on lower(u.email) = lower(m.email)
+  ),
+  all_rows as (
+    select
+      mm.id,
+      mm.resolved_uid as user_id,
+      mm.full_name,
+      nullif(btrim(mm.email), '') as email,
+      nullif(btrim(mm.phone), '') as phone,
+      nullif(btrim(mm.whatsapp), '') as whatsapp,
+      nullif(btrim(mm.social_profile), '') as social_profile,
+      nullif(btrim(mm.facebook_link), '') as facebook_link,
+      nullif(btrim(mm.payout_operator), '') as payout_operator,
+      nullif(btrim(mm.payout_number), '') as payout_number,
+      nullif(btrim(mm.upazila), '') as upazila,
+      nullif(btrim(mm.district), '') as district,
+      mm.created_at,
+      null::timestamptz as joined_at,
+      mm.approved,
+      (case when coalesce(mm.approved, false) then 'approved' else 'pending' end) as row_status,
+      mem.role as membership_role,
+      mp.role_kind,
+      mp.referral_code,
+      mp.commission_percent,
+      mp.leader_id,
+      (select nullif(btrim(l.full_name), '')
+         from public.memberships l
+        where l.user_id = mp.leader_id
+        limit 1) as leader_name
+      from mm
+      left join public.memberships mem on mem.user_id = mm.resolved_uid
+      left join public.marketing_profiles mp on mp.user_id = mm.resolved_uid
+
+    union all
+
+    select
+      null::uuid,
+      mem.user_id,
+      coalesce(nullif(btrim(mem.full_name), ''), nullif(btrim(u.email), ''), 'মার্কেটিং সদস্য'),
+      nullif(btrim(u.email), ''),
+      null::text, null::text, null::text, null::text, null::text, null::text,
+      null::text, null::text,
+      mem.joined_at,
+      mem.joined_at,
+      null::boolean,
+      'approved',
+      mem.role,
+      mp.role_kind,
+      mp.referral_code,
+      mp.commission_percent,
+      mp.leader_id,
+      (select nullif(btrim(l.full_name), '')
+         from public.memberships l
+        where l.user_id = mp.leader_id
+        limit 1) as leader_name
+      from public.memberships mem
+      join auth.users u on u.id = mem.user_id
+      left join public.marketing_profiles mp on mp.user_id = mem.user_id
+     where not exists (
+       select 1 from mm where mm.resolved_uid = mem.user_id
+     )
+  ),
+  filtered as (
+    select a.*
+      from all_rows a
+     where (v_status = '' or a.row_status = v_status)
+       and (v_role = ''
+            or (v_role = 'none' and a.role_kind is null)
+            or a.role_kind = v_role)
+       and (v_leader_raw = ''
+            or (v_leader_none and a.leader_id is null)
+            or (v_leader is not null
+                and (a.leader_id = v_leader or a.user_id = v_leader)))
+       and (v_search = ''
+            or a.full_name ilike '%' || v_search || '%'
+            or coalesce(a.email, '') ilike '%' || v_search || '%'
+            or coalesce(a.upazila, '') ilike '%' || v_search || '%'
+            or coalesce(a.district, '') ilike '%' || v_search || '%'
+            or coalesce(a.referral_code, '') ilike '%' || v_search || '%'
+            or (v_digits <> ''
+                and regexp_replace(coalesce(a.phone, ''), '[^0-9]', '', 'g')
+                    like '%' || v_digits || '%'))
+  ),
+  page as (
+    select * from filtered
+     order by case when v_leader is not null and user_id = v_leader then 0 else 1 end,
+              created_at desc nulls last,
+              coalesce(user_id::text, email, id::text)
+     limit v_limit offset v_offset
+  )
+  select
+    (select count(*)::int from filtered),
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', t.id,
+        'user_id', t.user_id,
+        'full_name', t.full_name,
+        'email', coalesce(t.email, ''),
+        'phone', coalesce(t.phone, ''),
+        'whatsapp', coalesce(t.whatsapp, ''),
+        'social_profile', coalesce(t.social_profile, ''),
+        'facebook_link', coalesce(t.facebook_link, ''),
+        'payout_operator', coalesce(t.payout_operator, ''),
+        'payout_number', coalesce(t.payout_number, ''),
+        'upazila', coalesce(t.upazila, ''),
+        'district', coalesce(t.district, ''),
+        'created_at', t.created_at,
+        'joined_at', coalesce(t.joined_at, t.created_at),
+        'approved', t.approved,
+        'membership_role', coalesce(t.membership_role, ''),
+        'marketing_profile', case when t.role_kind is null then null else jsonb_build_object(
+          'role_kind', t.role_kind,
+          'referral_code', coalesce(t.referral_code, ''),
+          'commission_percent', coalesce(t.commission_percent, 0),
+          'leader_id', t.leader_id,
+          'leader_name', coalesce(t.leader_name, '')
+        ) end
+      ) order by case when v_leader is not null and t.user_id = v_leader then 0 else 1 end,
+                 t.created_at desc nulls last,
+                 coalesce(t.user_id::text, t.email, t.id::text))
+      from page t
+    ), '[]'::jsonb)
+  into v_total, v_rows;
+
+  return jsonb_build_object('total', v_total, 'rows', v_rows);
+end $$;
+
+-- উত্তোলনের অনুরোধ তালিকা — এক পেজ + মোট সংখ্যা; স্ট্যাটাস ফিল্টার
+-- (ডিফল্ট pending; '' = সব) ও নাম/ইমেইল/ফোন/রেফারেল কোড দিয়ে সার্চ।
+create or replace function public.admin_marketing_withdrawals_page(
+  p_status text default 'pending',
+  p_search text default '',
+  p_limit  int  default 25,
+  p_offset int  default 0
+)
+returns jsonb language plpgsql security definer stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_status text := lower(btrim(coalesce(p_status, '')));
+  v_search text := lower(btrim(coalesce(p_search, '')));
+  v_digits text;
+  v_limit  int := greatest(1, least(coalesce(p_limit, 25), 100));
+  v_offset int := greatest(0, coalesce(p_offset, 0));
+  v_total  int := 0;
+  v_rows   jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
+  if not public.is_admin() then
+    raise exception 'উত্তোলনের অনুরোধ দেখার অধিকার শুধু admin-এর';
+  end if;
+  if v_status not in ('', 'pending', 'approved', 'rejected') then
+    raise exception 'স্ট্যাটাস সঠিক নয়';
+  end if;
+  v_digits := regexp_replace(
+    translate(v_search, '০১২৩৪৫৬৭৮৯', '0123456789'),
+    '[^0-9]', '', 'g');
+
+  with base as (
+    select
+      q.id,
+      q.user_id,
+      q.amount,
+      q.note,
+      q.status,
+      q.admin_note,
+      q.created_at,
+      q.processed_at,
+      coalesce(
+        nullif(btrim(m.full_name), ''),
+        nullif(btrim(mm_user.full_name), ''),
+        nullif(btrim(mm_email.full_name), ''),
+        '-') as name,
+      coalesce(
+        nullif(btrim(mm_user.email), ''),
+        nullif(btrim(mm_email.email), ''),
+        nullif(btrim(u.email), ''),
+        '') as email,
+      coalesce(
+        nullif(btrim(mm_user.phone), ''),
+        nullif(btrim(mm_email.phone), ''),
+        '') as phone,
+      coalesce(mp.referral_code, '') as referral_code
+      from public.marketing_withdrawal_requests q
+      left join auth.users u on u.id = q.user_id
+      left join public.memberships m on m.user_id = q.user_id
+      left join lateral (
+        select x.full_name, x.email, x.phone
+          from public.marketing_members x
+         where x.user_id = q.user_id
+         order by x.created_at desc
+         limit 1
+      ) mm_user on true
+      left join lateral (
+        select x.full_name, x.email, x.phone
+          from public.marketing_members x
+         where lower(x.email) = lower(coalesce(u.email, ''))
+         order by x.created_at desc
+         limit 1
+      ) mm_email on true
+      left join lateral (
+        select p.referral_code
+          from public.marketing_profiles p
+         where p.user_id = q.user_id
+         limit 1
+      ) mp on true
+  ),
+  filtered as (
+    select b.*
+      from base b
+     where (v_status = '' or b.status = v_status)
+       and (v_search = ''
+            or b.name ilike '%' || v_search || '%'
+            or b.email ilike '%' || v_search || '%'
+            or b.referral_code ilike '%' || v_search || '%'
+            or (v_digits <> ''
+                and regexp_replace(b.phone, '[^0-9]', '', 'g')
+                    like '%' || v_digits || '%'))
+  ),
+  page as (
+    select * from filtered
+     order by created_at desc, id
+     limit v_limit offset v_offset
+  )
+  select
+    (select count(*)::int from filtered),
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', t.id,
+        'user_id', t.user_id,
+        'name', t.name,
+        'email', t.email,
+        'phone', t.phone,
+        'referral_code', t.referral_code,
+        'amount', t.amount,
+        'note', t.note,
+        'status', t.status,
+        'admin_note', t.admin_note,
+        'created_at', t.created_at,
+        'processed_at', t.processed_at
+      ) order by t.created_at desc, t.id)
+      from page t
+    ), '[]'::jsonb)
+  into v_total, v_rows;
+
+  return jsonb_build_object('total', v_total, 'rows', v_rows);
+end $$;
+
+revoke all on function public.admin_marketing_leaders() from public, anon;
+revoke all on function public.admin_marketing_members_page(text, text, text, text, int, int) from public, anon;
+revoke all on function public.admin_marketing_withdrawals_page(text, text, int, int) from public, anon;
+grant execute on function public.admin_marketing_leaders() to authenticated;
+grant execute on function public.admin_marketing_members_page(text, text, text, text, int, int) to authenticated;
+grant execute on function public.admin_marketing_withdrawals_page(text, text, int, int) to authenticated;
+
+-- নতুন RPC/টেবিল PostgREST-এর schema cache-এ সঙ্গে সঙ্গে দেখানোর জন্য
+notify pgrst, 'reload schema';

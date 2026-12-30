@@ -66,40 +66,127 @@ function formatBnDate(ymd) {
   return `${toBnDigits(Number(p[2]))} ${month} ${toBnDigits(Number(p[0]))}`.trim();
 }
 
-/* ভিজিটরের ডিভাইসের আজকের তারিখ (YYYY-MM-DD) */
-function localTodayYmd() {
-  const d = new Date();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${mm}-${dd}`;
+/* ঢাকার সময় অনুযায়ী আজকের তারিখ (YYYY-MM-DD) — ডিভাইসের টাইমজোন নির্বিশেষে */
+function dhakaTodayYmd() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Dhaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(new Date());
+    const map = {};
+    parts.forEach(p => { map[p.type] = p.value; });
+    if (map.year && map.month && map.day) return `${map.year}-${map.month}-${map.day}`;
+  } catch (e) { /* fallback below */ }
+  const d = new Date(Date.now() + 6 * 60 * 60 * 1000);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${mm}-${dd}`;
 }
 
-/* ফ্রি-ক্লাস শুরুর তারিখ পিল (#classStartPill) — চালু ব্যাচের class_start_date থেকে:
-   • তারিখ ভবিষ্যতের হলে → "<ব্যাচ> এর ফ্রী ক্লাস শুরু: <তারিখ>"
-   • তারিখ পার হয়ে গেলে → "এই ব্যাচে ক্লাস চলছে"
-   • কোনো ব্যাচে রেজিস্ট্রেশন চালু না থাকলে বা তারিখ না থাকলে → পিল লুকানো */
+/* চলমান ব্যাচের নামের তালিকা — RPC registration_open_batch() থেকে (running_batches) */
+function runningBatchNames(data) {
+  if (!data) return [];
+  let raw = data.running_batches != null ? data.running_batches : data.running_batch_names;
+  if (typeof raw === "string") raw = raw.split(",");
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(item => (item && typeof item === "object" ? item.name : item))
+    .map(name => String(name == null ? "" : name).trim())
+    .filter(Boolean);
+}
+
+/* ভবিষ্যতে ক্লাস শুরুর তারিখ আছে এমন ব্যাচগুলোর মধ্যে সবচেয়ে কাছেরটি
+   (RPC registration_open_batch() → upcoming_batches) */
+function nearestUpcomingBatch(data) {
+  if (!data || !Array.isArray(data.upcoming_batches)) return null;
+  const today = dhakaTodayYmd();
+  let best = null;
+  data.upcoming_batches.forEach(item => {
+    if (!item) return;
+    const name = String(item.batch_name != null ? item.batch_name : item.name || "").trim();
+    const date = String(item.class_start_date || "").slice(0, 10);
+    if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= today) return;
+    if (!best || date < best.date) best = { name, date };
+  });
+  return best;
+}
+
+/* ফ্রি-ক্লাস শুরুর তারিখ পিল (#classStartPill) ও এন্ট্রি ঘোষণা (#floatingAnnouncement):
+   • ভবিষ্যতে কোনো ব্যাচের ক্লাস শুরুর তারিখ থাকলে → "<ব্যাচ> এর ক্লাস শুরু <তারিখ>"
+   • ভবিষ্যতের তারিখ না থাকলে (তারিখ পার/শূন্য/রেজিস্ট্রেশন বন্ধ) → চলমান ব্যাচগুলোর নাম কমা দিয়ে
+     (৩টার বেশি হলে প্রথম ২টা + "see more"; ক্লিক করলে পপআপে সম্পূর্ণ তালিকা)
+   • কোনো তথ্যই না থাকলে → পিল ও ঘোষণা লুকানো */
+const BATCH_PREVIEW_LIMIT = 3;
+const BATCH_PREVIEW_COUNT = 2;
+
+function classStartState(data) {
+  const upcoming = nearestUpcomingBatch(data);
+  if (upcoming) {
+    return { text: `${upcoming.name} এর ক্লাস শুরু ${formatBnDate(upcoming.date)}` };
+  }
+  const openWithDate = data && data.status === "open" && data.batch_name && data.class_start_date;
+  if (openWithDate) {
+    const start = String(data.class_start_date).slice(0, 10);
+    if (start > dhakaTodayYmd()) {
+      return { text: `${data.batch_name} এর ক্লাস শুরু ${formatBnDate(start)}` };
+    }
+  }
+  const names = runningBatchNames(data);
+  if (names.length) return { prefix: "চলমান ব্যাচ: ", names };
+  if (openWithDate) return { text: "এই ব্যাচে ক্লাস চলছে" };
+  return null;
+}
+
+function appendBatchNames(el, prefix, names) {
+  el.textContent = "";
+  const truncated = names.length > BATCH_PREVIEW_LIMIT;
+
+  const namesSpan = document.createElement("span");
+  namesSpan.className = "batch-names";
+  namesSpan.textContent = truncated
+    ? `${prefix}${names.slice(0, BATCH_PREVIEW_COUNT).join(", ")}, `
+    : `${prefix}${names.join(", ")}`;
+  el.appendChild(namesSpan);
+
+  if (!truncated) return;
+
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.className = "batch-see-more";
+  moreBtn.textContent = "see more";
+  moreBtn.setAttribute("aria-label", "সব চলমান ব্যাচ দেখুন");
+  moreBtn.addEventListener("click", () => openBatchListModal(names.slice()));
+  el.appendChild(moreBtn);
+}
+
+function renderClassStartText(el, state) {
+  if (!el) return;
+  if (!state) {
+    el.textContent = "";
+    return;
+  }
+  if (state.names) appendBatchNames(el, state.prefix, state.names);
+  else el.textContent = state.text;
+}
+
 function applyClassStartDate(data) {
+  const state = classStartState(data);
+
   const pill = document.getElementById("classStartPill");
   const textEl = document.getElementById("classStartText");
-  if (!pill || !textEl) return;
-
-  let msg = "";
-  if (data && data.status === "open" && data.batch_name && data.class_start_date) {
-    const start = String(data.class_start_date).slice(0, 10);
-    if (start > localTodayYmd()) {
-      msg = `${data.batch_name} এর ফ্রী ক্লাস শুরু: ${formatBnDate(start)}`;
+  if (pill && textEl) {
+    if (state) {
+      renderClassStartText(textEl, state);
+      pill.hidden = false;
     } else {
-      msg = "এই ব্যাচে ক্লাস চলছে";
+      textEl.textContent = "";
+      pill.hidden = true;
     }
   }
 
-  if (msg) {
-    textEl.textContent = msg;
-    pill.hidden = false;
-  } else {
-    textEl.textContent = "";
-    pill.hidden = true;
-  }
+  applyFloatingAnnouncement(state);
 }
 
 async function refreshRegistrationBatchBanner() {
@@ -260,6 +347,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initAdmissionRegIdAssist();
   initHadiyaAdmissionIdAssist();
   initFloatingAnnouncement();
+  initBatchListModal();
   initModularFormSubmit();
   initPaymentMethodToggles();
   initHadiyaOpenButton();
@@ -290,14 +378,128 @@ function initHadiyaOpenButton() {
 }
 
 /* ---------------- Floating announcement ---------------- */
+function applyFloatingAnnouncement(state) {
+  const announcement = document.getElementById("floatingAnnouncement");
+  const textEl = document.getElementById("floatingAnnouncementText");
+  if (!announcement || !textEl) return;
+
+  if (!state || announcement.dataset.closed === "1") {
+    if (!state) announcement.classList.add("hidden");
+    return;
+  }
+  renderClassStartText(textEl, state);
+  announcement.classList.remove("hidden");
+}
+
 function initFloatingAnnouncement() {
   const announcement = document.getElementById("floatingAnnouncement");
   const closeButton = document.querySelector("[data-close-announcement]");
 
   if (!announcement || !closeButton) return;
+  if (announcement.dataset.closed === "1") announcement.classList.add("hidden");
 
   closeButton.addEventListener("click", () => {
+    announcement.dataset.closed = "1";
     announcement.classList.add("hidden");
+  });
+}
+
+/* ---------------- Running-batch list modal (shared registration-modal design) ---------------- */
+let lastBatchModalFocus = null;
+
+function closeBatchListModal() {
+  const host = document.getElementById("confirmHost");
+  if (!host) return;
+  host.classList.remove("open");
+  host.textContent = "";
+  document.body.classList.remove("modal-open");
+  if (lastBatchModalFocus && typeof lastBatchModalFocus.focus === "function") {
+    try { lastBatchModalFocus.focus(); } catch (e) {}
+  }
+  lastBatchModalFocus = null;
+}
+
+function openBatchListModal(names) {
+  const host = document.getElementById("confirmHost");
+  if (!host || !names || !names.length) return;
+  lastBatchModalFocus = document.activeElement;
+
+  host.textContent = "";
+  host.classList.add("registration-backdrop");
+
+  const card = document.createElement("div");
+  card.className = "modal-card registration-modal";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-labelledby", "batchListModalTitle");
+
+  const closeX = document.createElement("button");
+  closeX.type = "button";
+  closeX.className = "modal-close";
+  closeX.setAttribute("aria-label", "বন্ধ করুন");
+  closeX.setAttribute("data-batch-modal-close", "");
+  const closeIcon = document.createElement("i");
+  closeIcon.className = "bi bi-x-lg";
+  closeIcon.setAttribute("aria-hidden", "true");
+  closeX.appendChild(closeIcon);
+
+  const title = document.createElement("h3");
+  title.id = "batchListModalTitle";
+  title.textContent = "চলমান ব্যাচসমূহ";
+
+  const form = document.createElement("div");
+  form.className = "registration-modal-form";
+
+  const body = document.createElement("div");
+  body.className = "registration-modal-body";
+
+  const list = document.createElement("ul");
+  list.className = "batch-full-list";
+  names.forEach(name => {
+    const item = document.createElement("li");
+    item.textContent = name;
+    list.appendChild(item);
+  });
+  body.appendChild(list);
+
+  const actions = document.createElement("div");
+  actions.className = "modal-actions";
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.className = "btn btn-gradient-primary rounded-pill px-4 fw-bold text-white";
+  okBtn.setAttribute("data-batch-modal-close", "");
+  okBtn.textContent = "ঠিক আছে";
+  actions.appendChild(okBtn);
+
+  form.appendChild(body);
+  form.appendChild(actions);
+  card.appendChild(closeX);
+  card.appendChild(title);
+  card.appendChild(form);
+  host.appendChild(card);
+
+  host.classList.add("open");
+  document.body.classList.add("modal-open");
+  closeX.focus();
+}
+
+function initBatchListModal() {
+  const host = document.getElementById("confirmHost");
+  if (!host) return;
+  host.addEventListener("click", e => {
+    if (e.target === host) {
+      closeBatchListModal();
+      return;
+    }
+    if (e.target.closest && e.target.closest("[data-batch-modal-close]")) {
+      closeBatchListModal();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && host.classList.contains("open")) {
+      e.preventDefault();
+      closeBatchListModal();
+    }
   });
 }
 

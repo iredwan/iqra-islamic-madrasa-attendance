@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/css/intlTelInput.min.css">
   <link rel="stylesheet" href="css/base/tokens.css?v=20261222k">
-  <link rel="stylesheet" href="css/landing.css?v=20261228j">
+  <link rel="stylesheet" href="css/landing.css?v=20261228k">
   <link rel="stylesheet" href="css/base/intro.css?v=20261222b">
   <!-- Cloudflare Turnstile CAPTCHA (আসল site key বসানো আছে) -->
   <script>window.iimTurnstileOk = window.iimTurnstileOk || function () {}; window.iimTurnstileReset = window.iimTurnstileReset || function () {};</script>
@@ -230,11 +230,15 @@
 
 <div class="pattern-veil" aria-hidden="true"></div>
 
-<!-- <div class="floating-announcement" id="floatingAnnouncement" role="dialog" aria-live="polite" aria-label="ফ্রি ক্লাস ঘোষণা">
+<!-- এন্ট্রি ঘোষণা পপআপ — টেক্সট js/landing.js (registration_open_batch RPC) থেকে বসে -->
+<div class="floating-announcement hidden" id="floatingAnnouncement" role="dialog" aria-live="polite" aria-label="ফ্রি ক্লাস ঘোষণা">
   <button class="floating-announcement-close" type="button" aria-label="বিজ্ঞপ্তি বন্ধ করুন" data-close-announcement><i class="bi bi-x"></i></button>
   <div class="floating-announcement-badge">ফ্রি ক্লাস</div>
-  <p>তৃতীয় ব্যাচ এর ফ্রী ক্লাস শুরু: ১৬ নভেম্বর ২০২৬</p>
-</div> -->
+  <p id="floatingAnnouncementText"></p>
+</div>
+
+<!-- চলমান ব্যাচের সম্পূর্ণ তালিকার পপআপ (shared registration-modal design) -->
+<div class="modal registration-backdrop" id="confirmHost"></div>
 
 <!-- ===================== HEADER / HERO ===================== -->
 <header class="hero position-relative overflow-hidden text-white pb-5">
@@ -350,8 +354,8 @@
   <h2 class="display-6 fw-bold">সহীহ শুদ্ধভাবে কুরআন শিক্ষা কোর্স</h2>
   <p class="text-muted lead mt-2">ইং শা আল্লাহ্‌, এই কোর্সের মাধ্যমে আপনি প্রাথমিক আরবি হরফ পরিচিতি থেকে শুরু করে সহীহ তিলাওয়াত পর্যন্ত ধাপে ধাপে দক্ষতা অর্জন করবেন — অভিজ্ঞ ওস্তাজাদের ব্যক্তিগত তত্ত্বাবধানে।</p>
 
-  <!-- নতুন সংযোজিত অংশ — চালু ব্যাচের ক্লাস শুরুর তারিখ js/landing.js (registration_open_batch RPC) থেকে বসে;
-       কোনো ব্যাচে রেজিস্ট্রেশন চালু না থাকলে এই পিলটি লুকানো থাকে -->
+  <!-- নতুন সংযোজিত অংশ — ভবিষ্যতে কোনো ব্যাচের ক্লাস শুরুর তারিখ থাকলে সেটি js/landing.js (registration_open_batch RPC) থেকে বসে;
+       আপকামিং তারিখ না থাকলে চলমান ব্যাচগুলোর নাম কমা দিয়ে দেখায়, কোনো তথ্য না থাকলে পিলটি লুকানো থাকে -->
   <div class="d-inline-flex align-items-center gap-2 bg-gradient-primary text-white border border-primary-subtle rounded-pill px-4 py-2 mt-3 shadow-sm" id="classStartPill" hidden>
     <i class="bi bi-calendar-check-fill"></i>
     <span class="fw-bold fs-6" id="classStartText"></span>
@@ -1117,6 +1121,6 @@
 <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@29.2.3/dist/js/intlTelInput.min.js"></script>
 <script src="js/config.js?v=20261221a"></script>
 <script src="js/phone-input.js?v=20261222b"></script>
-<script src="js/landing.js?v=20261228q"></script>
+<script src="js/landing.js?v=20261228v"></script>
 </body>
 </html>

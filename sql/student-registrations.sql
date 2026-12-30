@@ -23,6 +23,8 @@
 -- (একাধিক চালু থাকলে সর্বশেষ তৈরি ব্যাচ; ড্যাশবোর্ডের রেজিস্ট্রেশন সম্পাদনা মডাল)।
 -- batches.class_start_date (ভাগ ২ক) — ব্যাচের ফ্রি ক্লাস শুরুর তারিখ; চালু ব্যাচের
 -- এই তারিখ ল্যান্ডিং পেজের ফ্রি-ক্লাস পিলে দেখানো হয় (registration_open_batch RPC)।
+-- আপকামিং তারিখ না থাকলে ওই RPC-র running_batches থেকে চলমান ব্যাচের নাম
+-- কমা দিয়ে দেখানো হয়।
 --
 -- নিরাপত্তা: anon-এর টেবিলে কোনো সরাসরি access নেই — insert শুধু security definer
 -- RPC-র মাধ্যমে হয়। সদস্যরা নিজের মাদ্রাসার রেজিস্ট্রেশন পড়তে পারে (is_member),
@@ -221,7 +223,11 @@ end $$;
 -- ভাগ ৬: RPC — registration_open_batch() : কোন ব্যাচে রেজিস্ট্রেশন চলমান
 --         (ল্যান্ডিং ফর্ম ও ড্যাশবোর্ড দুই জায়গায় ব্যবহৃত; anon চালাতে পারে)
 --         open অবস্থায় batch_id/batch_name-এর সাথে class_start_date-ও দেয় —
---         ল্যান্ডিং পেজের ফ্রি-ক্লাস শুরুর-তারিখ পিল এটা দিয়েই চলে।
+--         ল্যান্ডিং পেজের ফ্রি-ক্লাস শুরুর-তারিখ পিল এটা দিয়েই চলে। upcoming_batches
+--         (ভবিষ্যতের class_start_date থাকা ব্যাচগুলোর নাম ও তারিখ, ঢাকার সময় অনুযায়ী)
+--         এবং running_batches (চলমান ব্যাচগুলোর নামের তালিকা) সবসময় দেওয়া হয় —
+--         ভবিষ্যতে কোনো ব্যাচের ক্লাস শুরুর তারিখ থাকলে সেটি দেখানো হয়, না থাকলে
+--         কমা দিয়ে চলমান ব্যাচগুলোর নাম দেখানো হয়।
 -- ============================================================================
 
 create or replace function public.registration_open_batch()
@@ -230,21 +236,43 @@ set search_path = public, pg_catalog
 as $$
 declare
   b public.batches%rowtype;
+  v_running jsonb;
+  v_upcoming jsonb;
 begin
+  select coalesce(jsonb_agg(b2.name order by b2.created_at asc, b2.id asc), '[]'::jsonb)
+    into v_running
+    from public.batches b2
+    where b2.status = 'running';
+
+  select coalesce(jsonb_agg(
+           jsonb_build_object('batch_name', u.name, 'class_start_date', u.class_start_date)
+           order by u.class_start_date asc, u.created_at asc, u.id asc
+         ), '[]'::jsonb)
+    into v_upcoming
+    from public.batches u
+    where u.class_start_date is not null
+      and u.class_start_date > (now() at time zone 'Asia/Dhaka')::date;
+
   select * into b from public.batches
     where registration_open
     order by created_at desc, id desc
     limit 1;
 
   if b.id is null then
-    return jsonb_build_object('status', 'closed');
+    return jsonb_build_object(
+      'status', 'closed',
+      'running_batches', v_running,
+      'upcoming_batches', v_upcoming
+    );
   end if;
 
   return jsonb_build_object(
     'status', 'open',
     'batch_id', b.id,
     'batch_name', b.name,
-    'class_start_date', b.class_start_date
+    'class_start_date', b.class_start_date,
+    'running_batches', v_running,
+    'upcoming_batches', v_upcoming
   );
 end $$;
 

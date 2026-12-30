@@ -1,1 +1,29 @@
-/* মার্কেটিং মেম্বার — উস্তাজা পেজের মতো shared layout (css/main.css) ব্যবহার করে */
+/* মার্কেটিং মেম্বার — মেম্বার/উত্তোলন ট্যাব, ফিল্টার ও সার্ভার-সাইড পেজিনেশন */
+/* ট্যাব (মেম্বার / উত্তোলন) — হাদিয়া পেজের ট্যাবের মতোই ডিজাইন */
+.mm-tabs-card{border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;overflow:visible;margin-bottom:14px}
+.mm-tabs{display:flex;justify-content:center;align-items:stretch;gap:10px;padding:6px 6px 0;background:var(--brand-soft);border-radius:14px 14px 0 0}
+.mm-tab{flex:1 1 0;max-width:220px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--brand);font:inherit;font-size:.92rem;font-weight:700;white-space:nowrap;cursor:pointer}
+.mm-tab.on{background:var(--bg);color:var(--ink)}
+.mm-panel{background:var(--bg);border-radius:0 0 16px 16px;padding:14px}
+@media(max-width:440px){
+  .mm-tabs{gap:6px}
+  .mm-tab{padding:4px 6px;font-size:.78rem;white-space:normal;line-height:1.2}
+}
+.mm-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.mm-filter{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mm-filter-search{grid-column:1 / -1}
+.mm-filter-label{font-size:.78rem;font-weight:700;color:var(--ink-soft)}
+.mm-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+.mm-pager .btn{min-width:38px;padding:6px 10px}
+.mm-pager-num.active{background:var(--brand);border-color:var(--brand);color:var(--brand-soft)}
+.mm-pager-dots{padding:0 4px;color:var(--ink-soft)}
+.mm-pager-info{margin-left:auto;font-size:.85rem;color:var(--ink-soft)}
+@media(max-width:640px){
+  .mm-filters{grid-template-columns:1fr 1fr}
+  .mm-filter-search{grid-column:1 / -1}
+}
+@media(max-width:440px){
+  .mm-filters{grid-template-columns:1fr}
+  .mm-filter-search{grid-column:auto}
+  .mm-pager-info{flex:1 0 100%;margin-left:0}
+}
