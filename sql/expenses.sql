@@ -24,6 +24,9 @@
 --     admin_process_ustaza_withdrawal_request()-ও নতুন হিসাবই ব্যবহার করে;
 --     request প্রথমে গ্রহণ, পরে payment details দিয়ে সম্পন্ন হয়; সম্পন্ন
 --     payout edit করা যায় এবং নিরাপদে cancel করলে balance/expense reverse হয়।
+--     পুরনো অনুরোধে expense link না থাকলে, প্রক্রিয়াকরণের কাছাকাছি সময়ে
+--     সম্ভাব্য একই-পরিমাণ খরচ ২৪ ঘণ্টার মধ্যে না থাকলেই কেবল expense
+--     reversal ছাড়া cancel করা যায়।
 --   • admin_expense_report() — admin-এর সম্পূর্ণ হিসাব: মোট আয়, খাতভিত্তিক বণ্টন,
 --     ব্যাচভিত্তিক হিসাব, অন্যান্য খাতের খরচ ও অবশিষ্ট।
 --   • RLS: দুটি টেবিলই শুধু admin পড়তে পারে; লেখা শুধু RPC-র মাধ্যমে।
@@ -907,7 +910,18 @@ begin
       raise exception 'এই অনুরোধের প্রদত্ত উত্তোলন রেকর্ডের সাথে নিরাপদে মেলানো যায়নি';
     end if;
     if v_req.expense_spend_id is null then
-      raise exception 'এই উত্তোলনের খরচের রেকর্ডের সাথে নিরাপদে মেলানো যায়নি';
+      if v_req.processed_at is null or v_req.processed_by is null then
+        raise exception 'খরচের link নেই এবং অনুরোধ সম্পন্নের তথ্য অসম্পূর্ণ; নিরাপদে বাতিল করা যাচ্ছে না';
+      end if;
+      if exists (
+        select 1
+          from public.expense_other_spends s
+         where s.amount = v_req.amount
+           and s.created_at between v_req.processed_at - interval '24 hours'
+                                and v_req.processed_at + interval '24 hours'
+      ) then
+        raise exception 'সম্ভাব্য খরচের রেকর্ড আছে কিন্তু request-এর সাথে link নেই; আগে ম্যানুয়ালি মিলিয়ে নিন';
+      end if;
     end if;
     update public.ustaza_withdrawals
        set cancelled_at = now(), cancelled_by = auth.uid()
@@ -917,12 +931,14 @@ begin
     if not found then
       raise exception 'প্রদত্ত উত্তোলনটি পাওয়া যায়নি বা আগেই বাতিল হয়েছে';
     end if;
-    update public.expense_other_spends
-       set reversed_at = now(), reversed_by = auth.uid()
-     where id = v_req.expense_spend_id
-       and reversed_at is null;
-    if not found then
-      raise exception 'খরচের রেকর্ড পাওয়া যায়নি বা আগেই reverse হয়েছে';
+    if v_req.expense_spend_id is not null then
+      update public.expense_other_spends
+         set reversed_at = now(), reversed_by = auth.uid()
+       where id = v_req.expense_spend_id
+         and reversed_at is null;
+      if not found then
+        raise exception 'খরচের রেকর্ড পাওয়া যায়নি বা আগেই reverse হয়েছে';
+      end if;
     end if;
     update public.ustaza_withdrawal_requests
        set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now()

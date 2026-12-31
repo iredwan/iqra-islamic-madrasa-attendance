@@ -24,9 +24,12 @@ history.
   cancel action; it restores the requester's available balance and reverses the
   linked expense, without deleting records.
 - Cancelling a completed request is permitted only with its linked withdrawal
-  and expense records; it returns the amount to available balance and reverses
-  the expense without deleting history. Admin confirmation warns to cancel only
-  when the money was not sent or has been returned.
+  record; it returns the amount to available balance and reverses a linked
+  expense without deleting history. For a legacy Ustaza request with no expense
+  link, cancellation proceeds only when no same-amount spend is found within
+  24 hours; a possible unlinked spend blocks cancellation for manual
+  reconciliation. Admin confirmation warns to cancel only when the money was
+  not sent or has been returned.
 - `js/main.js` and app shells: bump the asset version so clients load the
   updated shared script and on-demand feature scripts.
 - Sender account numbers accept only 6–20 ASCII digits; Trx IDs accept only
