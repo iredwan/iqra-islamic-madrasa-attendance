@@ -50,6 +50,7 @@
         button.disabled = false;
         button.textContent = 'লগইন';
       });
+      button.disabled = false;
     }
 
     function initRegister() {

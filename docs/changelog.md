@@ -17,6 +17,11 @@ history.
   an error when the secret is absent, even if enforcement is disabled. Added
   a secret-safe preflight check and isolated Cloudflare test-key setup notes.
 
+### Enable login only after its handler is ready
+
+- `login/index.html` keeps the POST form and renders its submit button disabled;
+  `js/auth.js` enables it only after attaching the submit handler.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
