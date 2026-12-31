@@ -1996,8 +1996,8 @@
     var app = $('app');
     app.textContent = '';
 
-    /* একক প্রতিষ্ঠান: সেটআপ না থাকলে একবার নাম ঠিক করে প্রতিষ্ঠান চালু করা হয়;
-       তারপর নতুন সদস্যদের স্টাফ রেজিস্ট্রেশন ও অ্যাডমিন অনুমোদনের নির্দেশ দেখানো হয়। */
+    /* Public setup দিয়ে প্রথম Admin তৈরি করা যাবে না; অনুপস্থিত প্রতিষ্ঠানের
+       initial provisioning কেবল trusted project owner করতে পারবেন। */
     var status = { configured: true, name: '' };
     try {
       var st = await sb.rpc('institution_status');
@@ -2005,40 +2005,16 @@
     } catch (e) { /* RPC না থাকলে পুরনো প্রতিষ্ঠান ধরে নেওয়া হয় */ }
 
     if (!status.configured) {
-      var feedback = formFeedback();
-      var nameIn = h('input', { class:'text-input', type:'text', maxlength:'60', autocomplete:'off', value:'ইক্বরা ইসলামিক মাদরাসা' });
-      var setupBtn = h('button', { type:'submit', class:'btn', text:'প্রতিষ্ঠান সেটআপ করুন' });
-      var setupState = buttonState(setupBtn);
-      var form = h('form', { autocomplete:'off' },
-        feedback.el,
-        formField('প্রতিষ্ঠানের নাম', nameIn),
-        h('p', { class:'hint', text:'একবারই প্রতিষ্ঠানের নাম ঠিক করুন — এরপর এই প্রতিষ্ঠানেই সব সদস্য যুক্ত হবেন।' }),
-        setupBtn);
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        feedback.clear();
-        var name = cleanText(nameIn.value);
-        if (!name) { feedback.show('প্রতিষ্ঠানের নাম লিখুন', nameIn); return; }
-        setupState.busy('সেটআপ হচ্ছে…');
-        try {
-          var r = await sb.rpc('setup_institution', { p_name: name });
-          if (r.error) throw r.error;
-          toast('প্রতিষ্ঠান সেটআপ সম্পন্ন হয়েছে');
-          await startApp();
-        } catch (err) {
-          feedback.show(errText(err));
-          setupState.idle();
-        }
-      });
       app.appendChild(h('div', { class:'auth' },
         h('div', { class:'auth-card' },
           h('div', { class:'auth-head' },
             brandLogo(),
-            h('h1', { text:'প্রতিষ্ঠান সেটআপ' }),
-            h('p', { text:'একক প্রতিষ্ঠানের প্রাথমিক সেটআপ' })),
+            h('h1', { text:'প্রতিষ্ঠান সেটআপ প্রয়োজন' }),
+            h('p', { text:'নিরাপদ প্রাথমিক অনুমোদন' })),
           h('div', { class:'auth-body' },
-            h('p', { class:'hint', style:'margin:0 0 14px', text:'স্বাগতম, ' + (userDisplayName() || S.user.email) + '! প্রথম ব্যবহারকারী হিসেবে আপনি প্রতিষ্ঠানের Admin হবেন।' }),
-            form,
+            h('p', { class:'hint', style:'margin:0 0 14px', text:'নিরাপত্তার কারণে public signup থেকে প্রথম Admin তৈরি করা যায় না। প্রতিষ্ঠানের Admin বা Supabase project owner-এর সাথে যোগাযোগ করুন।' }),
+            h('button', { type:'button', class:'btn block', text:'আবার চেক করুন',
+              onclick: function () { startApp(); } }),
             h('a', { class:'text-link muted', href:'#', text:'লগআউট',
               onclick: function (ev) { ev.preventDefault(); logout(); } })))));
       return;

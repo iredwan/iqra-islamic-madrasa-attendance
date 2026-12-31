@@ -14,6 +14,16 @@ history.
   marks and active students. Trusted SECURITY DEFINER attendance-link RPCs
   retain their existing write path.
 
+### Restrict first-admin bootstrap
+
+- `sql/supabase-schema.sql`: `setup_institution` now requires an existing
+  Admin and no longer promotes the caller or inserts a membership.
+- `js/main.js`: the unconfigured-workspace screen directs users to the
+  existing Admin or project owner instead of offering public first-admin
+  creation. Existing Admins can still promote Staff/Ustaza from the Admin page.
+- `README.md` and `docs/architecture.md` document owner-provisioned initial
+  Admin setup.
+
 ### Restrict direct student creation to Admin and Ustaza
 
 - `sql/students.sql`: `admin_add_student` now checks the caller's membership

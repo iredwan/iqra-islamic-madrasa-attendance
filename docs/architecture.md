@@ -11,7 +11,9 @@ ES-module setup.
 The app is tailored for a single institution: there is no `madrasas` table,
 no `invite_code` and no `madrasa_id` column. The institution name is stored in
 the single-row `public.institution` table (`id = 1`); `institution_status()`
-reads it and `setup_institution(p_name)` handles the one-time first-run setup.
+reads it. `setup_institution(p_name)` may create a missing institution row only
+for an existing Admin; public first-user Admin bootstrap is disabled. The
+initial Admin must be provisioned by the trusted Supabase project owner.
 RLS helpers (`is_member()`, `is_admin()`, `is_staff()`) check the caller's
 membership role only.
 The existing implementation—not an idealized folder layout—is the

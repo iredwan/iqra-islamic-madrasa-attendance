@@ -388,27 +388,27 @@ end $$;
 -- ভাগ ৮: RPC — একক প্রতিষ্ঠানের প্রাথমিক সেটআপ ও অবস্থা
 -- ============================================================================
 
--- প্রথমবারের সেটআপ: প্রতিষ্ঠানের নাম ঠিক করে কলকারীকে Admin বানায়।
--- প্রতিষ্ঠান আগে থেকে থাকলে নতুন কেউ বানাতে পারে না — সদস্য হলে শুধু সফল ফেরত দেয়।
+-- প্রাথমিক প্রতিষ্ঠানের row শুধু বিদ্যমান Admin তৈরি করতে পারবে।
+-- কোনো public/authenticated non-member-কে প্রথম Admin বানানোর অনুমতি নেই।
 create or replace function public.setup_institution(p_name text)
 returns boolean language plpgsql security definer
 set search_path = public, pg_catalog
 as $$
 declare
-  my_id   uuid := auth.uid();
-  my_name text;
+  my_id    uuid := auth.uid();
   v_exists boolean;
 begin
   if my_id is null then
     raise exception 'লগইন করা আবশ্যক';
   end if;
 
+  if not public.is_admin() then
+    raise exception 'এই কাজ শুধু প্রতিষ্ঠানের বিদ্যমান Admin করতে পারবেন।';
+  end if;
+
   select exists (select 1 from public.institution) into v_exists;
   if v_exists then
-    if exists (select 1 from public.memberships where user_id = my_id) then
-      return true;
-    end if;
-    raise exception 'প্রতিষ্ঠান আগেই সেটআপ করা হয়েছে — অ্যাডমিনের সাথে যোগাযোগ করুন।';
+    return true;
   end if;
 
   p_name := btrim(coalesce(p_name, ''));
@@ -419,16 +419,9 @@ begin
     raise exception 'নাম ৬০ অক্ষরের বেশি হতে পারবে না';
   end if;
 
-  select coalesce(nullif(btrim(coalesce(raw_user_meta_data->>'full_name', '')), ''), email, 'Admin')
-    into my_name from auth.users where id = my_id;
-
   insert into public.institution (id, name)
     values (1, p_name)
     on conflict (id) do update set name = excluded.name, updated_at = now();
-
-  insert into public.memberships (user_id, role, full_name)
-    values (my_id, 'admin', my_name)
-    on conflict (user_id) do update set role = 'admin';
 
   return true;
 end;
@@ -683,7 +676,7 @@ create policy "institution update" on public.institution
   using (public.is_admin()) with check (public.is_admin());
 
 -- ---- Memberships ----
--- insert শুধু setup_institution() ও রেজিস্ট্রেশন RPC-র মাধ্যমে হয়।
+-- insert শুধু রেজিস্ট্রেশন/অনুমোদন RPC-র মাধ্যমে হয়।
 create policy "memberships read" on public.memberships
   for select to authenticated
   using (user_id = auth.uid() or public.is_staff());

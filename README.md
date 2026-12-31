@@ -281,12 +281,15 @@ marketing first even though the sections below are grouped by feature.
 - The schema is single-madrasa: there is no `madrasas` table, no
   `invite_code` and no `madrasa_id` column. The institution name lives in
   the single-row `public.institution` table (`id = 1`), `institution_status()`
-  reports it, and the first-time setup uses `setup_institution(p_name)`.
+  reports it, and `setup_institution(p_name)` may create a missing row only
+  for an existing Admin.
   Re-running `sql/supabase-schema.sql` on a database from the old
   multi-madrasa schema converts it in place without losing data (the
   institution name and every other row are kept; old madrasa-scoped
   functions, policies, `madrasa_id` columns and the `madrasas` table are
-  dropped). The file is repeatable.
+  dropped). The file is repeatable. Public users cannot bootstrap the first
+  Admin; an existing Admin may add another Admin from the Admin page, and the
+  initial Admin must be provisioned by the trusted Supabase project owner.
 - Run `sql/staff-registration.sql` (after `sql/profile.sql`) to
   enable Staff Registration: adds `ustaza_profiles.designation` and the
   `check_staff_email` / `register_staff` / `admin_save_staff` /
