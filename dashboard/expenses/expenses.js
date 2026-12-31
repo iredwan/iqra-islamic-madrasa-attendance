@@ -532,16 +532,28 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         renderWithdrawalsTab();
       }
     }
+    function marketingRequestsWithoutUstazaMirrors() {
+      return withdrawalRequestState.marketing.filter(function (marketingRequest) {
+        if (marketingRequest.linked_ustaza_request_id || marketingRequest.withdrawal_source === 'ustaza') {
+          return false;
+        }
+        return !withdrawalRequestState.ustaza.some(function (ustazaRequest) {
+          return ustazaRequest.user_id === marketingRequest.user_id
+            && Number(ustazaRequest.amount) === Number(marketingRequest.amount)
+            && ustazaRequest.created_at === marketingRequest.created_at;
+        });
+      });
+    }
     function openRequests() {
       var isOpen = function (q) { return q.status === 'pending' || q.status === 'processing'; };
-      var marketing = withdrawalRequestState.marketing.filter(isOpen);
+      var marketing = marketingRequestsWithoutUstazaMirrors().filter(isOpen);
       var ustaza = withdrawalRequestState.ustaza.filter(isOpen);
       return { marketing:marketing, ustaza:ustaza };
     }
     function completedRequests() {
       var isCompleted = function (q) { return q.status === 'approved'; };
       return {
-        marketing:withdrawalRequestState.marketing.filter(isCompleted),
+        marketing:marketingRequestsWithoutUstazaMirrors().filter(isCompleted),
         ustaza:withdrawalRequestState.ustaza.filter(isCompleted)
       };
     }

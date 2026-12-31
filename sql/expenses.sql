@@ -412,7 +412,9 @@ revoke all on function public.ustaza_hadiya_earnings(uuid) from public, anon, au
 
 -- উস্তাজার মোট আয়ের হিসাব: হাদিয়া (ভর্তি + মাসিক) + মার্কেটিং কমিশন।
 -- উত্তোলন ও অপেক্ষমাণ অনুরোধ দুই সিস্টেমের (হাদিয়া + মার্কেটিং) যোগফল —
--- যাতে প্রোফাইল ও মার্কেটিং পেজে একই ব্যালেন্স থাকে এবং দুইবার তোলা না যায়।
+-- যাতে প্রোফাইল ও মার্কেটিং পেজে একই ব্যালেন্স থাকে এবং দুইবার তোলা না যায়;
+-- দুই সিস্টেমে একই user/amount/time-এর mirror row থাকলে একবারই গণনা হয়।
+-- request table status/history রাখে; withdrawals table কেবল paid ledger।
 create or replace function public._ustaza_income_totals(p_user_id uuid)
 returns table (
   admission_earnings numeric,
@@ -444,6 +446,12 @@ as $$
         union all
         select mw.amount from public.marketing_withdrawals mw
          where mw.user_id = p_user_id and mw.cancelled_at is null
+           and not exists (
+             select 1 from public.ustaza_withdrawals uw
+              where uw.user_id = mw.user_id
+                and uw.amount = mw.amount
+                and uw.withdrawn_at = mw.withdrawn_at
+           )
       ) x
   ),
   rq as (
@@ -455,7 +463,12 @@ as $$
         select mq.amount from public.marketing_withdrawal_requests mq
          where mq.user_id = p_user_id
            and mq.status in ('pending', 'processing')
-           and mq.linked_ustaza_request_id is null
+           and not exists (
+             select 1 from public.ustaza_withdrawal_requests uq
+              where uq.user_id = mq.user_id
+                and uq.amount = mq.amount
+                and uq.created_at = mq.created_at
+           )
       ) y
   )
   select had.adm, had.mon, mkt.earned, mkt.pending, wd.total, rq.total

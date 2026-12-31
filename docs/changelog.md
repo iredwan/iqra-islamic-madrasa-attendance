@@ -23,6 +23,12 @@ history.
 - `dashboard/expenses/expenses.js`: completed requests now offer a confirmed
   cancel action; it restores the requester's available balance and reverses the
   linked expense, without deleting records.
+- `dashboard/expenses/expenses.js` and `sql/expenses.sql`: exclude linked or
+  exact tuple-matched Ustaza mirror requests from the combined Admin list and
+  count mirrored paid/pending entries only once in the shared balance.
+- Request tables continue to hold status/history; the corresponding
+  `*_withdrawals` tables hold the actual paid ledger entry. The completion RPC
+  creates one payout and one expense entry, then updates any linked mirror row.
 - Cancelling a completed request is permitted only with its linked withdrawal
   record; it returns the amount to available balance and reverses a linked
   expense without deleting history. For a legacy Ustaza request with no expense
