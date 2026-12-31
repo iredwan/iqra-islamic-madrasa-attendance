@@ -28,6 +28,11 @@ history.
   approved Facebook hosts; other stored values remain visible as plain text.
 - `dashboard/students/students.js` now uses the shared safe link helper.
 
+### Fix results-page font preload paths
+
+- `results/index.html` now preloads the existing Hind Siliguri 300 Bengali and
+  Latin font files referenced by the shared font-face declarations.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
