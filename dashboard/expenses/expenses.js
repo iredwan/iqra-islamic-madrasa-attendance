@@ -501,6 +501,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     }
 
     var withdrawalRequestState = { loading:false, loaded:false, error:null, marketing:[], ustaza:[] };
+    var withdrawalListMode = 'open';
     async function loadWithdrawalRequests(force) {
       if (withdrawalRequestState.loading && !force) return;
       withdrawalRequestState.loading = true;
@@ -509,17 +510,18 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       try {
         var mRes = await sb.rpc('admin_marketing_withdrawal_requests');
         if (mRes.error) throw mRes.error;
-        var uResults = await Promise.all([
-          sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'pending', p_month:'', p_search:'' }),
-          sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'processing', p_month:'', p_search:'' })
-        ]);
-        if (uResults[0].error) throw uResults[0].error;
-        if (uResults[1].error) throw uResults[1].error;
+        var uResults = await Promise.all(['pending', 'processing', 'approved'].map(function (status) {
+          return sb.rpc('admin_ustaza_withdrawal_requests', { p_status:status, p_month:'', p_search:'' });
+        }));
+        uResults.forEach(function (result) {
+          if (result.error) throw result.error;
+        });
         withdrawalRequestState.marketing = Array.isArray(mRes.data) ? mRes.data
           : (mRes.data && Array.isArray(mRes.data.requests) ? mRes.data.requests : []);
-        var pendingUstaza = uResults[0].data && Array.isArray(uResults[0].data.requests) ? uResults[0].data.requests : [];
-        var processingUstaza = uResults[1].data && Array.isArray(uResults[1].data.requests) ? uResults[1].data.requests : [];
-        withdrawalRequestState.ustaza = pendingUstaza.concat(processingUstaza);
+        withdrawalRequestState.ustaza = uResults.reduce(function (requests, result) {
+          var rows = result.data && Array.isArray(result.data.requests) ? result.data.requests : [];
+          return requests.concat(rows);
+        }, []);
         withdrawalRequestState.loading = false;
         withdrawalRequestState.loaded = true;
         renderWithdrawalsTab();
@@ -530,11 +532,18 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         renderWithdrawalsTab();
       }
     }
-    function pendingRequests() {
+    function openRequests() {
       var isOpen = function (q) { return q.status === 'pending' || q.status === 'processing'; };
       var marketing = withdrawalRequestState.marketing.filter(isOpen);
       var ustaza = withdrawalRequestState.ustaza.filter(isOpen);
       return { marketing:marketing, ustaza:ustaza };
+    }
+    function completedRequests() {
+      var isCompleted = function (q) { return q.status === 'approved'; };
+      return {
+        marketing:withdrawalRequestState.marketing.filter(isCompleted),
+        ustaza:withdrawalRequestState.ustaza.filter(isCompleted)
+      };
     }
     function processWithdrawalRequest(type, q, action) {
       var isPayoutForm = action === 'complete' || action === 'edit_payout';
@@ -651,53 +660,77 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         withdrawalsRoot.appendChild(loader('উত্তোলনের অনুরোধ লোড হচ্ছে…'));
         return;
       }
-      var pending = pendingRequests();
+      var open = openRequests();
+      var completed = completedRequests();
+      var selected = withdrawalListMode === 'completed' ? completed : open;
       var rows = h('div', { class:'exp-withdraw-list' });
       function addRows(type, list) {
         list.forEach(function (q) {
           var name = q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা');
           var isPending = q.status === 'pending';
+          var isCompleted = q.status === 'approved';
           var meta = [
             type === 'marketing' ? ('কোড: ' + (q.referral_code || '—')) : ('পেমেন্ট: ' + (q.payout_operator || '—') + (q.payout_number ? (' · ' + q.payout_number) : '')),
             q.note || '',
-            isPending ? 'অপেক্ষমাণ' : 'গৃহীত — টাকা পাঠানো বাকি',
-            bnDigits(fmtTime(q.created_at))
+            isCompleted ? 'সম্পন্ন' : (isPending ? 'অপেক্ষমাণ' : 'গৃহীত — টাকা পাঠানো বাকি'),
+            isCompleted && q.sender_number ? 'পাঠানোর অ্যাকাউন্ট: ' + q.sender_number : '',
+            isCompleted && q.transaction_id ? 'Trx ID: ' + q.transaction_id : '',
+            isCompleted && q.processed_at ? 'সম্পন্ন: ' + bnDigits(fmtTime(q.processed_at)) : 'অনুরোধ: ' + bnDigits(fmtTime(q.created_at))
           ].filter(Boolean).join(' · ');
           var actions = h('div', { class:'exp-withdraw-actions' });
-          if (isPending) {
+          if (!isCompleted) {
+            if (isPending) {
+              actions.appendChild(h('button', {
+                type:'button', class:'btn small',
+                onclick:function () { processWithdrawalRequest(type, q, 'accept'); }
+              }, 'অনুরোধ গ্রহণ'));
+            } else {
+              actions.appendChild(h('button', {
+                type:'button', class:'btn small',
+                onclick:function () { processWithdrawalRequest(type, q, 'complete'); }
+              }, 'টাকা পাঠিয়ে সম্পন্ন'));
+            }
             actions.appendChild(h('button', {
-              type:'button', class:'btn small',
-              onclick:function () { processWithdrawalRequest(type, q, 'accept'); }
-            }, 'অনুরোধ গ্রহণ'));
-          } else {
-            actions.appendChild(h('button', {
-              type:'button', class:'btn small',
-              onclick:function () { processWithdrawalRequest(type, q, 'complete'); }
-            }, 'টাকা পাঠিয়ে সম্পন্ন'));
+              type:'button', class:'btn small ghost',
+              onclick:function () { processWithdrawalRequest(type, q, 'reject'); }
+            }, 'প্রত্যাখ্যান'));
           }
-          actions.appendChild(h('button', {
-            type:'button', class:'btn small ghost',
-            onclick:function () { processWithdrawalRequest(type, q, 'reject'); }
-          }, 'প্রত্যাখ্যান'));
           rows.appendChild(h('div', { class:'exp-withdraw-row' },
             h('div', { class:'exp-withdraw-info' },
               h('b', { text:name + ' — ' + money(q.amount) }),
               h('small', { text:meta }),
-              h('small', { text:'বর্তমান ব্যালেন্স: ' + money(q.balance || 0) })),
+              isCompleted ? null : h('small', { text:'বর্তমান ব্যালেন্স: ' + money(q.balance || 0) })),
             actions));
         });
       }
-      addRows('marketing', pending.marketing);
-      addRows('ustaza', pending.ustaza);
-      if (!pending.marketing.length && !pending.ustaza.length) {
-        rows.appendChild(emptyState('কোনো অপেক্ষমাণ উত্তোলনের অনুরোধ নেই।'));
+      addRows('marketing', selected.marketing);
+      addRows('ustaza', selected.ustaza);
+      var selectedCount = selected.marketing.length + selected.ustaza.length;
+      if (!selectedCount) {
+        rows.appendChild(emptyState(withdrawalListMode === 'completed'
+          ? 'এখনো কোনো উত্তোলন অনুরোধ সম্পন্ন হয়নি।'
+          : 'কোনো অপেক্ষমাণ উত্তোলনের অনুরোধ নেই।'));
       }
+      var filterBar = h('div', { class:'exp-withdraw-filters', role:'group', 'aria-label':'উত্তোলন অনুরোধের অবস্থা' },
+        h('button', {
+          type:'button', class:'exp-tab' + (withdrawalListMode === 'open' ? ' on' : ''),
+          'aria-pressed':withdrawalListMode === 'open' ? 'true' : 'false',
+          onclick:function () { withdrawalListMode = 'open'; renderWithdrawalsTab(); }
+        }, 'চলমান (' + bnDigits(String(open.marketing.length + open.ustaza.length)) + ')'),
+        h('button', {
+          type:'button', class:'exp-tab' + (withdrawalListMode === 'completed' ? ' on' : ''),
+          'aria-pressed':withdrawalListMode === 'completed' ? 'true' : 'false',
+          onclick:function () { withdrawalListMode = 'completed'; renderWithdrawalsTab(); }
+        }, 'সম্পন্ন (' + bnDigits(String(completed.marketing.length + completed.ustaza.length)) + ')'));
       withdrawalsRoot.appendChild(h('section', { class:'card' },
         h('div', { class:'section' },
           h('div', { class:'section-head' },
-            h('h2', {}, 'উত্তোলনের অনুরোধ ',
-              h('span', { class:'count', text:bnDigits(String(pending.marketing.length + pending.ustaza.length)) }))),
-          h('p', { class:'hint', style:'margin:0 0 8px', text:'প্রথমে অনুরোধ গ্রহণ করুন; টাকা পাঠানোর পর সম্পন্ন করলে তা খরচে যোগ হবে।' }),
+            h('h2', {}, withdrawalListMode === 'completed' ? 'সম্পন্ন উত্তোলন অনুরোধ ' : 'উত্তোলনের অনুরোধ ',
+              h('span', { class:'count', text:bnDigits(String(selectedCount)) }))),
+          filterBar,
+          h('p', { class:'hint', style:'margin:0 0 8px', text:withdrawalListMode === 'completed'
+            ? 'সম্পন্ন অনুরোধের পাঠানোর অ্যাকাউন্ট নম্বর ও Transaction ID।'
+            : 'প্রথমে অনুরোধ গ্রহণ করুন; টাকা পাঠানোর পর সম্পন্ন করলে তা খরচে যোগ হবে।' }),
           rows)));
     }
 
