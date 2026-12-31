@@ -365,6 +365,7 @@
 .auth-head p{margin:0;max-width:34ch;color:rgba(255,255,255,.8);font-size:.95rem;line-height:1.55}
 .auth-body{padding:26px 28px 30px}
 .auth-body .btn{width:100%;margin-top:8px;box-shadow:0 8px 16px rgba(22,102,143,.18)}
+.auth-body .auth-compact-btn{display:flex;width:fit-content;min-width:144px;min-height:40px;margin:12px auto 0;padding:0 16px;font-size:.9rem;text-decoration:none;box-shadow:none}
 .auth-body .form-field{margin-bottom:15px}
 .auth-body .field-label{color:var(--ink);font-size:.86rem;font-weight:700}
 .auth-body .hint{line-height:1.5}
