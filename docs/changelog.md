@@ -22,6 +22,12 @@ history.
 - `login/index.html` keeps the POST form and renders its submit button disabled;
   `js/auth.js` enables it only after attaching the submit handler.
 
+### Normalize and restrict Facebook contact links
+
+- `js/main.js` now adds HTTPS to protocol-less Facebook URLs and only links
+  approved Facebook hosts; other stored values remain visible as plain text.
+- `dashboard/students/students.js` now uses the shared safe link helper.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from

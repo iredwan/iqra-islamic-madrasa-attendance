@@ -123,9 +123,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       detailRow('ব্যাচ', batchName(st.batch_id)),
       detailRow('ফোন', st.phone ? contactTelLink(st.phone) : ''),
       detailRow('WhatsApp', st.whatsapp ? contactWhatsAppLink(st.whatsapp) : ''),
-      detailRow('Facebook আইডি', st.facebook
-        ? h('a', { href:st.facebook, target:'_blank', rel:'noopener noreferrer', text:st.facebook })
-        : ''),
+      detailRow('Facebook আইডি', st.facebook ? contactFacebookLink(st.facebook) : ''),
       detailRow('প্রতিষ্ঠান সংক্রান্ত উত্তর', st.institution),
       detailRow('রেফার করেছেন', withReferrerName(st.referral_id)),
       detailRow('প্রধান উস্তাজা', primaryName),

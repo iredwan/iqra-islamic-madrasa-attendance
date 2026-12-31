@@ -133,12 +133,25 @@
       h('span', { text:value }));
   }
   function contactFacebookLink(value) {
-    var href = /^https?:\/\//i.test(value) ? value : ('https://' + value);
+    var raw = String(value == null ? '' : value).trim();
+    if (!raw) return '';
+    var href = /^https?:\/\//i.test(raw) ? raw : ('https://' + raw);
+    var url;
+    try {
+      url = new URL(href);
+    } catch (e) {
+      return h('span', { text:raw });
+    }
+    if (!/^(facebook\.com|www\.facebook\.com|web\.facebook\.com|m\.facebook\.com|fb\.facebook\.com)$/i.test(url.hostname)
+        || (url.protocol !== 'http:' && url.protocol !== 'https:')
+        || url.username || url.password || url.port) {
+      return h('span', { text:raw });
+    }
     return h('a', {
-      class:'contact-link', href:href,
+      class:'contact-link', href:url.href,
       target:'_blank', rel:'noopener noreferrer',
       title:'Facebook প্রোফাইল খুলুন'
-    }, h('span', { text:value }));
+    }, h('span', { text:raw }));
   }
   function fmtTime(iso) {
     var d = new Date(iso);
