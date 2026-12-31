@@ -1291,12 +1291,13 @@ begin
   end if;
 
   if v_action = 'approve' then
-    if v_sender_number is null or char_length(v_sender_number) > 40
-       or v_sender_number !~ '[0-9]' then
-      raise exception 'টাকা পাঠানোর নাম্বার/অ্যাকাউন্ট সঠিকভাবে লিখুন';
+    if v_sender_number is null
+       or (v_sender_number collate "C") !~ '^[0-9]{6,20}$' then
+      raise exception 'অ্যাকাউন্ট নম্বর ৬–২০টি ইংরেজি অঙ্কে লিখুন';
     end if;
-    if v_transaction_id is null or char_length(v_transaction_id) > 100 then
-      raise exception 'Trx ID লিখুন (সর্বোচ্চ ১০০ অক্ষর)';
+    if v_transaction_id is null
+       or (v_transaction_id collate "C") !~ '^[A-Za-z0-9]{4,100}$' then
+      raise exception 'Trx ID ৪–১০০টি ইংরেজি অক্ষর/অঙ্কে লিখুন';
     end if;
 
     -- ব্যবহারকারীর নতুন অনুরোধের সাথে রেস কন্ডিশন এড়াতে প্রোফাইল সারি লক

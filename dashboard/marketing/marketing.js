@@ -275,7 +275,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
                   + (q.note ? (' · ' + q.note) : '')
                   + (q.admin_note ? (' · admin: ' + q.admin_note) : '') }),
                 (q.sender_number || q.transaction_id)
-                  ? h('small', { class:'mkt-muted', text:'পাঠানো নম্বর/অ্যাকাউন্ট: ' + (q.sender_number || '—')
+                  ? h('small', { class:'mkt-muted', text:'প্রেরকের অ্যাকাউন্ট নম্বর: ' + (q.sender_number || '—')
                     + ' · Trx ID: ' + (q.transaction_id || '—') })
                   : null),
               h('div', { class:'mkt-row-side' },

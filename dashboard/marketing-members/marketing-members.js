@@ -777,7 +777,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var meta = ['কোড: ' + (q.referral_code || '—'), bnDigits(fmtTime(q.created_at))];
         if (q.note) meta.push(q.note);
         if (q.admin_note) meta.push('admin: ' + q.admin_note);
-        if (q.sender_number) meta.push('পাঠানো নম্বর/অ্যাকাউন্ট: ' + q.sender_number);
+        if (q.sender_number) meta.push('প্রেরকের অ্যাকাউন্ট নম্বর: ' + q.sender_number);
         if (q.transaction_id) meta.push('Trx ID: ' + q.transaction_id);
         var contact = [q.email, q.phone].filter(Boolean).join(' · ');
         var balance = bnDigits(String(Math.round((Number(q.balance) || 0) * 100) / 100));
@@ -869,12 +869,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       if (action === 'approve') {
         var feedback = formFeedback();
         var senderIn = h('input', {
-          class:'text-input', type:'tel', inputmode:'tel', maxlength:'40',
-          autocomplete:'off', placeholder:'যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠিয়েছেন'
+          class:'text-input', type:'text', inputmode:'numeric', maxlength:'20',
+          pattern:'[0-9]{6,20}', autocomplete:'off',
+          placeholder:'ইংরেজি অঙ্কে ৬–২০ সংখ্যা'
         });
         var trxIn = h('input', {
           class:'text-input', type:'text', maxlength:'100',
-          autocomplete:'off', placeholder:'Transaction ID'
+          pattern:'[A-Za-z0-9]{4,100}', autocomplete:'off',
+          placeholder:'৪–১০০ ইংরেজি অক্ষর/অঙ্ক'
         });
         var submitBtn = h('button', { type:'submit', class:'btn small', text:'পাঠানো হয়েছে, সম্পন্ন করুন' });
         var submitState = buttonState(submitBtn);
@@ -883,19 +885,19 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('div', { class:'registration-modal-body' },
             feedback.el,
             h('p', { class:'hint', style:'margin:0 0 12px', text:'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
-            formField('যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠানো হয়েছে', senderIn),
+            formField('যে অ্যাকাউন্ট নম্বর থেকে টাকা পাঠানো হয়েছে', senderIn),
             formField('Transaction ID', trxIn)),
           h('div', { class:'modal-actions' }, closeBtn, submitBtn));
         form.addEventListener('submit', async function (e) {
           e.preventDefault();
           feedback.clear();
-          var senderNumber = cleanText(enDigits(senderIn.value));
+          var senderNumber = cleanText(senderIn.value);
           var transactionId = cleanText(trxIn.value);
-          if (!senderNumber || senderNumber.length > 40 || !/[0-9]/.test(senderNumber)) {
-            return feedback.show('টাকা পাঠানোর সঠিক নম্বর/অ্যাকাউন্ট লিখুন', senderIn);
+          if (!/^[0-9]{6,20}$/.test(senderNumber)) {
+            return feedback.show('অ্যাকাউন্ট নম্বর ৬–২০টি ইংরেজি অঙ্কে লিখুন', senderIn);
           }
-          if (!transactionId || transactionId.length > 100) {
-            return feedback.show('Transaction ID লিখুন (সর্বোচ্চ ১০০ অক্ষর)', trxIn);
+          if (!/^[A-Za-z0-9]{4,100}$/.test(transactionId)) {
+            return feedback.show('Trx ID ৪–১০০টি ইংরেজি অক্ষর/অঙ্কে লিখুন', trxIn);
           }
           submitState.busy('সংরক্ষণ হচ্ছে…');
           try {

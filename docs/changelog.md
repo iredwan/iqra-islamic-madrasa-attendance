@@ -18,6 +18,9 @@ history.
   the saved payment details in the requester's history.
 - `js/main.js` and app shells: bump the asset version so clients load the
   updated shared script and on-demand feature scripts.
+- Sender account numbers accept only 6–20 ASCII digits; Trx IDs accept only
+  4–100 ASCII English letters/digits. The same rules are enforced in the UI
+  and approval RPCs.
 
 ### Protect attendance session integrity
 
