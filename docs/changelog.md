@@ -20,6 +20,9 @@ history.
 - `dashboard/expenses/expenses.js`: add চলমান / সম্পন্ন filters to the
   উত্তোলন অনুরোধ tab, including completed marketing and ustaza requests with
   their payout account number, Transaction ID, and completion time.
+- `dashboard/expenses/expenses.js`: completed requests now offer a confirmed
+  cancel action; it restores the requester's available balance and reverses the
+  linked expense, without deleting records.
 - Cancelling a completed request is permitted only with its linked withdrawal
   and expense records; it returns the amount to available balance and reverses
   the expense without deleting history. Admin confirmation warns to cancel only

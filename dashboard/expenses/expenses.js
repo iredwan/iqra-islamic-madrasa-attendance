@@ -621,12 +621,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         try { senderIn.focus(); } catch (e) {}
         return;
       }
-      var label = action === 'accept' ? 'গ্রহণ' : 'প্রত্যাখ্যান';
+      var requesterName = q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা');
+      var label = action === 'accept' ? 'গ্রহণ' : (action === 'cancel' ? 'বাতিল' : 'প্রত্যাখ্যান');
       var message = action === 'accept'
-        ? '"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
-          + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ গ্রহণ করবেন?'
-        : '"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
-          + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ প্রত্যাখ্যান করবেন?';
+        ? '"' + requesterName + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ গ্রহণ করবেন?'
+        : action === 'cancel'
+          ? '"' + requesterName + '"-এর সম্পন্ন উত্তোলন বাতিল করবেন? শুধু টাকা পাঠানো না হলে বা ফেরত এলে বাতিল করুন। এতে ব্যালেন্স ফেরত যাবে এবং খরচ reverse হবে।'
+          : '"' + requesterName + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ প্রত্যাখ্যান করবেন?';
       confirmBox(message, 'হ্যাঁ, ' + label, async function () {
         try {
           var rpc = type === 'marketing'
@@ -637,7 +638,9 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             p_sender_number:'', p_transaction_id:''
           });
           if (res.error) throw res.error;
-          toast(action === 'accept' ? 'উত্তোলন অনুরোধ গ্রহণ করা হয়েছে ✓' : 'উত্তোলন অনুরোধ প্রত্যাখ্যান করা হয়েছে');
+          toast(action === 'accept' ? 'উত্তোলন অনুরোধ গ্রহণ করা হয়েছে ✓'
+            : action === 'cancel' ? 'উত্তোলন বাতিল; ব্যালেন্স ফেরত গেছে ✓'
+              : 'উত্তোলন অনুরোধ প্রত্যাখ্যান করা হয়েছে');
           withdrawalRequestState.marketing = [];
           withdrawalRequestState.ustaza = [];
           loadWithdrawalRequests(true);
@@ -684,6 +687,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
               title:'পেমেন্ট তথ্য সম্পাদনা',
               onclick:function () { processWithdrawalRequest(type, q, 'edit_payout'); }
             }, ico('edit'), 'সম্পাদনা'));
+            actions.appendChild(h('button', {
+              type:'button', class:'btn action-delete small',
+              title:'সম্পন্ন উত্তোলন বাতিল করুন',
+              onclick:function () { processWithdrawalRequest(type, q, 'cancel'); }
+            }, 'সম্পন্ন বাতিল'));
           } else {
             if (isPending) {
               actions.appendChild(h('button', {
