@@ -412,9 +412,7 @@ revoke all on function public.ustaza_hadiya_earnings(uuid) from public, anon, au
 
 -- উস্তাজার মোট আয়ের হিসাব: হাদিয়া (ভর্তি + মাসিক) + মার্কেটিং কমিশন।
 -- উত্তোলন ও অপেক্ষমাণ অনুরোধ দুই সিস্টেমের (হাদিয়া + মার্কেটিং) যোগফল —
--- যাতে প্রোফাইল ও মার্কেটিং পেজে একই ব্যালেন্স থাকে এবং দুইবার তোলা না যায়;
--- দুই সিস্টেমে একই user/amount/time-এর mirror row থাকলে একবারই গণনা হয়।
--- request table status/history রাখে; withdrawals table কেবল paid ledger।
+-- যাতে প্রোফাইল ও মার্কেটিং পেজে একই ব্যালেন্স থাকে এবং দুইবার তোলা না যায়।
 create or replace function public._ustaza_income_totals(p_user_id uuid)
 returns table (
   admission_earnings numeric,
@@ -446,12 +444,6 @@ as $$
         union all
         select mw.amount from public.marketing_withdrawals mw
          where mw.user_id = p_user_id and mw.cancelled_at is null
-           and not exists (
-             select 1 from public.ustaza_withdrawals uw
-              where uw.user_id = mw.user_id
-                and uw.amount = mw.amount
-                and uw.withdrawn_at = mw.withdrawn_at
-           )
       ) x
   ),
   rq as (
@@ -463,12 +455,7 @@ as $$
         select mq.amount from public.marketing_withdrawal_requests mq
          where mq.user_id = p_user_id
            and mq.status in ('pending', 'processing')
-           and not exists (
-             select 1 from public.ustaza_withdrawal_requests uq
-              where uq.user_id = mq.user_id
-                and uq.amount = mq.amount
-                and uq.created_at = mq.created_at
-           )
+           and mq.linked_ustaza_request_id is null
       ) y
   )
   select had.adm, had.mon, mkt.earned, mkt.pending, wd.total, rq.total
@@ -704,10 +691,7 @@ begin
       'pending_withdrawals', round(coalesce(v_pending, 0), 2),
       'available', v_available
     ),
-    -- প্রতিটি উত্তোলনের একটাই সচল অনুরোধ দেখানো হয়: ustaza_withdrawal_requests-এর
-    -- প্রতিটি অনুরোধ (source = 'hadiya'); marketing_withdrawal_requests থেকে
-    -- শুধু সেগুলো যুক্ত হয় যেগুলোর (user_id, amount, created_at) হাদিয়ার তালিকায়
-    -- নেই (পুরনো/marketing পেজ থেকে করা ডুপ্লিকেট অনুরোধ একবারই দেখানোর জন্য)।
+    -- স্পষ্টভাবে linked Marketing mirror বাদ; অমিল/আলাদা অনুরোধ নিজস্ব row হিসেবে দেখায়।
     'requests', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note, 'status', x.status,
@@ -728,16 +712,10 @@ begin
                q.sender_number, q.transaction_id, 'marketing'::text as source
           from public.marketing_withdrawal_requests q
          where q.user_id = v_uid
-           and not exists (
-             select 1 from public.ustaza_withdrawal_requests uq
-              where uq.user_id = v_uid
-                and uq.amount = q.amount
-                and uq.created_at = q.created_at
-           )
+           and q.linked_ustaza_request_id is null
       ) x
     ), '[]'::jsonb),
-    -- প্রদত্ত উত্তোলনও একবারই দেখানো হয়: একই (amount, withdrawn_at) দুই
-    -- সিস্টেমে থাকলে marketing-এর সারিটি বাদ।
+    -- Paid ledger-এর সব row দেখায়; শুধু amount/time মিলে গেলেই আলাদা payout বাদ দেবে না।
     'withdrawals', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note,
@@ -752,12 +730,6 @@ begin
         select w.id, w.amount, w.note, w.withdrawn_at, w.cancelled_at, 'marketing'::text as source
           from public.marketing_withdrawals w
          where w.user_id = v_uid
-           and not exists (
-             select 1 from public.ustaza_withdrawals uw
-              where uw.user_id = v_uid
-                and uw.amount = w.amount
-                and uw.withdrawn_at = w.withdrawn_at
-           )
       ) x
     ), '[]'::jsonb)
   );
