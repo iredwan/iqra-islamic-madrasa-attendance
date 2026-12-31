@@ -5,6 +5,15 @@ history.
 
 ## [Unreleased]
 
+### Protect attendance session integrity
+
+- `sql/supabase-schema.sql`: the attendance trigger now checks inserts as well
+  as updates, prevents non-admins from changing another user's existing marks
+  or a session's batch/date, validates changed reading marks against active
+  present students, and derives `present_ids` / `absent_ids` from the session
+  marks and active students. Trusted SECURITY DEFINER attendance-link RPCs
+  retain their existing write path.
+
 ### Restrict direct student creation to Admin and Ustaza
 
 - `sql/students.sql`: `admin_add_student` now checks the caller's membership

@@ -478,7 +478,8 @@ create trigger sessions_immutable_trg before update on public.sessions
 
 -- ============================================================================
 -- ভাগ ১০: Trigger — sessions.marks-এর মালিকানা সুরক্ষা
---          (নিজের মার্ক শুধু নিজে/admin বদলাতে বা সরাতে পারবে)
+--          (নিজের মার্ক শুধু নিজে/admin বদলাতে বা সরাতে পারবে; attendance
+--           arrays marks থেকে তৈরি হবে)
 -- ============================================================================
 
 create or replace function public.sessions_marks_guard()
@@ -486,41 +487,126 @@ returns trigger language plpgsql
 set search_path = public, pg_catalog
 as $$
 declare
-  key    text;
-  old_by uuid;
-  new_by uuid;
-  my_id  uuid := auth.uid();
-  is_adm boolean;
+  key          text;
+  old_by       uuid;
+  new_by       uuid;
+  old_marks    jsonb := '{}'::jsonb;
+  old_para     jsonb := '{}'::jsonb;
+  present_ids  uuid[];
+  absent_ids   uuid[];
+  my_id        uuid := auth.uid();
+  is_adm       boolean;
 begin
-  if my_id is null then
+  if my_id is null
+     or current_setting('app.sessions_marks_guard_bypass', true) = 'on' then
     return new;
   end if;
 
   is_adm := public.is_admin();
 
-  for key in select jsonb_object_keys(coalesce(old.marks, '{}'::jsonb)) loop
-    old_by := nullif(old.marks->key->>'by', '')::uuid;
+  if jsonb_typeof(coalesce(new.marks, '{}'::jsonb)) <> 'object' then
+    raise exception 'হাজিরার মার্কের ফরম্যাট সঠিক নয়';
+  end if;
+  if jsonb_typeof(coalesce(new.para_marks, '{}'::jsonb)) <> 'object' then
+    raise exception 'পড়া মার্কের ফরম্যাট সঠিক নয়';
+  end if;
 
-    if not (new.marks ? key) then
-      if old_by is not null and old_by is distinct from my_id and not is_adm then
-        raise exception 'অন্য উস্তাজার মার্ক সরানো যাবে না';
-      end if;
-    else
-      new_by := nullif(new.marks->key->>'by', '')::uuid;
-      if new_by is distinct from old_by then
-        raise exception 'মার্কের মালিকানা বদলানো যাবে না';
-      end if;
+  if tg_op = 'UPDATE' then
+    if not is_adm and (
+      new.batch_id is distinct from old.batch_id
+      or new.session_date is distinct from old.session_date
+    ) then
+      raise exception 'সেশনের ব্যাচ বা তারিখ বদলানো যাবে না';
     end if;
-  end loop;
+
+    old_marks := coalesce(old.marks, '{}'::jsonb);
+    old_para := coalesce(old.para_marks, '{}'::jsonb);
+
+    for key in select jsonb_object_keys(old_marks) loop
+      old_by := nullif(old_marks->key->>'by', '')::uuid;
+
+      if not is_adm and old_by is distinct from my_id
+         and (not (new.marks ? key) or (new.marks->key) is distinct from (old_marks->key)) then
+        raise exception 'অন্য উস্তাজার মার্ক বদলানো বা সরানো যাবে না';
+      end if;
+    end loop;
+
+    if not is_adm then
+      for key in select jsonb_object_keys(old_para) loop
+        if nullif(btrim(old_para->>key), '') is not null
+           and not (new.para_marks ? key)
+           and not exists (
+             select 1 from public.students s
+              where s.id = key::uuid
+                and s.batch_id = new.batch_id
+                and s.is_active
+           ) then
+          raise exception 'পুরনো পড়া মার্ক সরানো যাবে না';
+        end if;
+      end loop;
+    end if;
+  end if;
 
   for key in select jsonb_object_keys(coalesce(new.marks, '{}'::jsonb)) loop
-    if not (coalesce(old.marks, '{}'::jsonb) ? key) then
-      new_by := nullif(new.marks->key->>'by', '')::uuid;
-      if new_by is distinct from my_id and not is_adm then
+    new_by := nullif(new.marks->key->>'by', '')::uuid;
+
+    if tg_op = 'UPDATE' and old_marks ? key then
+      old_by := nullif(old_marks->key->>'by', '')::uuid;
+      if not is_adm and old_by = my_id and new_by is distinct from my_id then
+        raise exception 'মার্কের মালিকানা বদলানো যাবে না';
+      end if;
+    elsif not is_adm then
+      if new_by is distinct from my_id then
         raise exception 'নিজের নাম ছাড়া অন্য কারও মার্ক যোগ করা যাবে না';
+      end if;
+
+      if not exists (
+        select 1 from public.students s
+         where s.id = key::uuid
+           and s.batch_id = new.batch_id
+           and s.is_active
+      ) then
+        raise exception 'এই ব্যাচের সক্রিয় শিক্ষার্থী ছাড়া মার্ক যোগ করা যাবে না';
       end if;
     end if;
   end loop;
+
+  for key in select jsonb_object_keys(coalesce(new.para_marks, '{}'::jsonb)) loop
+    if not is_adm and (
+      tg_op <> 'UPDATE'
+      or not (old_para ? key)
+      or (new.para_marks->key) is distinct from (old_para->key)
+    ) then
+      if jsonb_typeof(new.para_marks->key) <> 'string'
+         or char_length(new.para_marks->>key) > 60
+         or nullif(btrim(new.para_marks->>key), '') is null then
+        raise exception 'পড়া মার্ক ১ থেকে ৬০ অক্ষরের মধ্যে দিন';
+      end if;
+
+      if not exists (
+        select 1 from public.students s
+         where s.id = key::uuid
+           and s.batch_id = new.batch_id
+           and s.is_active
+           and new.marks ? key
+      ) then
+        raise exception 'সক্রিয় ও উপস্থিত শিক্ষার্থীর পড়া মার্ক দিন';
+      end if;
+    end if;
+  end loop;
+
+  select coalesce(array_agg(mark_key::uuid order by mark_key::uuid), '{}'::uuid[])
+    into present_ids
+    from jsonb_object_keys(coalesce(new.marks, '{}'::jsonb)) as keys(mark_key);
+  new.present_ids := present_ids;
+
+  select coalesce(array_agg(s.id order by s.id), '{}'::uuid[])
+    into absent_ids
+    from public.students s
+   where s.batch_id = new.batch_id
+     and s.is_active
+     and not (s.id = any(present_ids));
+  new.absent_ids := absent_ids;
 
   return new;
 end;
@@ -528,7 +614,7 @@ $$;
 
 drop trigger if exists sessions_marks_guard_trg on public.sessions;
 create trigger sessions_marks_guard_trg
-  before update on public.sessions
+  before insert or update on public.sessions
   for each row execute function public.sessions_marks_guard();
 
 
@@ -1032,6 +1118,9 @@ begin
 
   new_mark := jsonb_build_object('by', ln.created_by, 'name', ln.ustaza_name);
 
+  -- The validated link RPC may be called by signed-in users; bypass only its session writes.
+  perform set_config('app.sessions_marks_guard_bypass', 'on', true);
+
   begin
     insert into public.sessions
       (batch_id, session_date, ustaza_name, present_ids, absent_ids, marks, created_by, updated_at)
@@ -1076,6 +1165,8 @@ begin
       null;
     end;
   end if;
+
+  perform set_config('app.sessions_marks_guard_bypass', 'off', true);
 
   return jsonb_build_object('status', 'ok', 'name', stu.name, 'roll', stu.roll, 'count', v_count);
 end $$;
