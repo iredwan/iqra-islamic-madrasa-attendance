@@ -11,6 +11,12 @@ history.
   role directly, so adding `staff` to the shared `is_staff()` helper cannot
   grant this RPC to Staff accounts. The RPC signature and grants are unchanged.
 
+### Fail closed when Turnstile secret is missing
+
+- `sql/registration-security.sql`: public submission verification now raises
+  an error when the secret is absent, even if enforcement is disabled. Added
+  a secret-safe preflight check and isolated Cloudflare test-key setup notes.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from

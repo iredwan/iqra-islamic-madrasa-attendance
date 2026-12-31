@@ -21,7 +21,20 @@
 --        values (1, 'আপনার-SECRET-KEY')
 --        on conflict (id) do update set turnstile_secret = excluded.turnstile_secret,
 --                                      updated_at = now();
---   Secret সেট না করা পর্যন্ত CAPTCHA যাচাই বন্ধ থাকে (ফর্ম কাজ করে)।
+--   ৪. function update করার আগে secret-এর মান না দেখিয়ে status যাচাই করুন:
+--        select exists (
+--          select 1 from private.registration_security
+--          where id = 1 and btrim(coalesce(turnstile_secret, '')) <> ''
+--        ) as turnstile_secret_configured;
+--      ফল true না হলে function update করবেন না; secret সেট করুন, তারপর আবার
+--      যাচাই করুন। Secret অনুপস্থিত থাকলে public submission বন্ধ থাকবে।
+--
+-- Non-production test setup (শুধু আলাদা test project-এ):
+--   Site Key:   1x00000000000000000000AA
+--   Secret Key: 1x0000000000000000000000000000000AA
+--   এই dummy key pair শুধু Cloudflare validation test-এর জন্য; production-এ
+--   ব্যবহার করবেন না। Test project-এর HTML-এ test Site Key এবং ওই project-এর
+--   private.registration_security row-এ test Secret Key রাখুন।
 --   Secret সেট করলে সঙ্গে সঙ্গে সব পাবলিক রেজিস্ট্রেশনে বাধ্যতামূলক হয়।
 --   এছাড়া admissions / hadiya / student-registrations ফাইলে থাকা
 --   RPC-ভিত্তিক রেট-লিমিটও সক্রিয় থাকে।
@@ -71,8 +84,8 @@ revoke all on function public.turnstile_required() from public, anon, authentica
 grant execute on function public.turnstile_required() to anon, authenticated;
 
 -- পাবলিক রেজিস্ট্রেশন RPC-গুলো এটি কল করে (security definer ভেতরে)।
--- Secret সেট না থাকলে বা enforce=false হলে কিছুই করে না — ফলে সেটআপের
--- আগে ফিচার ভাঙে না; সেটআপের পর প্রতিটি ভুয়া টোকেন বাতিল হয়।
+-- Secret অনুপস্থিত থাকলে public submission বন্ধ হয়। Secret থাকলে
+-- enforce=false CAPTCHA যাচাই এড়ায়; enforce=true হলে Cloudflare যাচাই চলে।
 create or replace function public._turnstile_verify(p_token text)
 returns void language plpgsql security definer
 set search_path = public, pg_catalog
@@ -92,7 +105,11 @@ begin
     from private.registration_security s
    where s.id = 1;
 
-  if not coalesce(v_enforce, false) or coalesce(v_secret, '') = '' then
+  if coalesce(v_secret, '') = '' then
+    raise exception 'নিরাপত্তা যাচাই সেবা সেট আপ না থাকায় public submission সাময়িক বন্ধ আছে — admin-এর সাথে যোগাযোগ করুন।';
+  end if;
+
+  if not coalesce(v_enforce, false) then
     return;
   end if;
 
