@@ -678,7 +678,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             isCompleted && q.processed_at ? 'সম্পন্ন: ' + bnDigits(fmtTime(q.processed_at)) : 'অনুরোধ: ' + bnDigits(fmtTime(q.created_at))
           ].filter(Boolean).join(' · ');
           var actions = h('div', { class:'exp-withdraw-actions' });
-          if (!isCompleted) {
+          if (isCompleted) {
+            actions.appendChild(h('button', {
+              type:'button', class:'btn small',
+              title:'পেমেন্ট তথ্য সম্পাদনা',
+              onclick:function () { processWithdrawalRequest(type, q, 'edit_payout'); }
+            }, ico('edit'), 'সম্পাদনা'));
+          } else {
             if (isPending) {
               actions.appendChild(h('button', {
                 type:'button', class:'btn small',
