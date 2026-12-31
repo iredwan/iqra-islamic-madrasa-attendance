@@ -15,13 +15,15 @@
 
   var DISTRICTS_URL = 'https://cdn.jsdelivr.net/gh/iredwan/bd-geo-data@v1.0.0/districts_bn_complete.json';
   var UPAZILAS_URL = 'https://cdn.jsdelivr.net/gh/iredwan/bd-geo-data@v1.0.0/upazila_thana.json';
+  var DISTRICTS_INTEGRITY = 'sha384-8AmyAsvuCXn+ghW7sQ13bIZgv+yeNbiUTuEwQU544VmaDX//yEAjJQMh3YsCbAF4';
+  var UPAZILAS_INTEGRITY = 'sha384-u8riL5f5BMOZ2+rbAbu3pOTYsRXcueoZfZIeIDDj/Hxq19dmH4vsXQLc67oMEATd';
   var PLACEHOLDER_DISTRICT = 'জেলা নির্বাচন করুন';
   var PLACEHOLDER_UPAZILA = 'উপজেলা নির্বাচন করুন';
 
   var cachePromise = null;
 
-  function fetchJson(url) {
-    return fetch(url).then(function (res) {
+  function fetchJson(url, integrity) {
+    return fetch(url, { integrity:integrity }).then(function (res) {
       if (!res.ok) throw new Error('তালিকা আনতে ব্যর্থ (' + res.status + ')');
       return res.json();
     });
@@ -29,7 +31,10 @@
 
   function load() {
     if (cachePromise) return cachePromise;
-    cachePromise = Promise.all([fetchJson(DISTRICTS_URL), fetchJson(UPAZILAS_URL)]).then(function (arr) {
+    cachePromise = Promise.all([
+      fetchJson(DISTRICTS_URL, DISTRICTS_INTEGRITY),
+      fetchJson(UPAZILAS_URL, UPAZILAS_INTEGRITY)
+    ]).then(function (arr) {
       var dContent = arr[0] && Array.isArray(arr[0].content) ? arr[0].content : [];
       var uContent = arr[1] && Array.isArray(arr[1].content) ? arr[1].content : [];
       var districts = dContent

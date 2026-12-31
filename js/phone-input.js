@@ -12,6 +12,9 @@
   var INTL_CSS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/css/intlTelInput.min.css';
   var INTL_JS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/js/intlTelInput.min.js';
   var INTL_UTILS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/js/utils.js';
+  var INTL_CSS_INTEGRITY = 'sha384-ruvLdWaS29qgQGLHa/gi6V/P9MwCbrkXvxho56yVUG0jK7dbAw14X15Bs4ck4mji';
+  var INTL_JS_INTEGRITY = 'sha384-2g+fbp1Z2y++6pnq1uj5NRgqiK4ke6TrYVgEwO4TcRU64Zs0yqeIZxpRt7ArCHRU';
+  var INTL_UTILS_INTEGRITY = 'sha384-OqRGBr4gGJWyaZf+iON8XUAt30jL9Ex5QCfiYc3y5Drv5mA3Y6DV2hyrQbDabPlj';
   var BD_PHONE_REGEX = /^(?:\+?880|0)1[3-9]\d{8}$/;
   /* আন্তর্জাতিক (E.164): '+' + দেশের কোডসহ, মোট ৭–১৫ ডিজিট */
   var INTERNATIONAL_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
@@ -19,6 +22,7 @@
   var FACEBOOK_URL_REGEX = /^(https?:\/\/)?(www\.|web\.|m\.|fb\.)?facebook\.com\/(profile\.php\?id=\d+|[a-zA-Z0-9._-]+)(\/.*|\?.*)?$/i;
 
   var intlAssetsPromise = null;
+  var intlUtilsPromise = null;
 
   /* বাংলা/ইংরেজি সংখ্যা থেকে শুধু ইংরেজি ডিজিট */
   function normalizeDigits(value) {
@@ -96,6 +100,8 @@
         var link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = INTL_CSS_URL;
+        link.integrity = INTL_CSS_INTEGRITY;
+        link.crossOrigin = 'anonymous';
         document.head.appendChild(link);
       }
       var existing = document.querySelector('script[src*="intlTelInput.min.js"]');
@@ -105,6 +111,8 @@
       } else {
         var s = document.createElement('script');
         s.src = INTL_JS_URL;
+        s.integrity = INTL_JS_INTEGRITY;
+        s.crossOrigin = 'anonymous';
         s.onload = function () { finish(true); };
         s.onerror = function () { finish(false); };
         document.head.appendChild(s);
@@ -112,6 +120,29 @@
       setTimeout(function () { finish(typeof global.intlTelInput === 'function'); }, 6000);
     });
     return intlAssetsPromise;
+  }
+
+  function loadIntlUtils() {
+    if (intlUtilsPromise) return intlUtilsPromise;
+    intlUtilsPromise = new Promise(function (resolve, reject) {
+      var moduleLink = document.createElement('link');
+      moduleLink.rel = 'modulepreload';
+      moduleLink.href = INTL_UTILS_URL;
+      moduleLink.integrity = INTL_UTILS_INTEGRITY;
+      moduleLink.crossOrigin = 'anonymous';
+      moduleLink.onload = function () {
+        import(INTL_UTILS_URL).then(resolve, function (err) {
+          intlUtilsPromise = null;
+          reject(err);
+        });
+      };
+      moduleLink.onerror = function () {
+        intlUtilsPromise = null;
+        reject(new Error('intl-tel-input utility যাচাই বা লোড করা যায়নি'));
+      };
+      document.head.appendChild(moduleLink);
+    });
+    return intlUtilsPromise;
   }
 
   function applyPlaceholder(iti, input, fallback) {
@@ -138,7 +169,7 @@
       initialCountry: (opts.initialCountry && /^[A-Za-z]{2}$/.test(opts.initialCountry))
         ? String(opts.initialCountry).toLowerCase() : 'bd',
       separateDialCode: true,
-      loadUtils: function () { return import(INTL_UTILS_URL); }
+      loadUtils: loadIntlUtils
     };
     if (opts.fullscreenPopup) itiOpts.useFullscreenPopup = true;
     var iti = global.intlTelInput(input, itiOpts);

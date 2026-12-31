@@ -38,6 +38,14 @@ history.
 - `index.html` now references `assets/images/og-image.jpg` for both Open Graph
   and Twitter cards; the supplied image is 1730×909, matching the metadata.
 
+### Add integrity checks to pinned CDN assets
+
+- Added SHA-384 SRI to pinned Bootstrap, Bootstrap Icons, intl-tel-input, and
+  Supabase assets, including dynamically loaded intl-tel-input files.
+- Added Fetch integrity checks to the pinned district and upazila JSON files.
+- CDN versions are unchanged; the unversioned Cloudflare Turnstile script is
+  not SRI-pinned because its response is not versioned.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
