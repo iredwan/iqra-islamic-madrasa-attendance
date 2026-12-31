@@ -33,6 +33,11 @@ history.
 - `results/index.html` now preloads the existing Hind Siliguri 300 Bengali and
   Latin font files referenced by the shared font-face declarations.
 
+### Point social previews at the supplied image
+
+- `index.html` now references `assets/images/og-image.jpg` for both Open Graph
+  and Twitter cards; the supplied image is 1730×909, matching the metadata.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
