@@ -10,6 +10,8 @@ history.
 - `sql/students.sql`: `admin_add_student` now checks the caller's membership
   role directly, so adding `staff` to the shared `is_staff()` helper cannot
   grant this RPC to Staff accounts. The RPC signature and grants are unchanged.
+- `sql/supabase-schema.sql`: the direct `students` INSERT policy now applies
+  the same role boundary, closing the table-write path around that RPC.
 
 ### Fail closed when Turnstile secret is missing
 

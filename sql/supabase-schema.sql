@@ -633,9 +633,16 @@ create policy "students read" on public.students
   for select to authenticated
   using (public.is_member());
 
+drop policy if exists "students insert" on public.students;
 create policy "students insert" on public.students
   for insert to authenticated
-  with check (public.is_staff() and created_by = auth.uid());
+  with check (
+    exists (
+      select 1 from public.memberships
+      where user_id = auth.uid() and role in ('admin', 'ustaza')
+    )
+    and created_by = auth.uid()
+  );
 
 create policy "students update" on public.students
   for update to authenticated
