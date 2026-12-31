@@ -8,13 +8,13 @@
   'use strict';
   if (global.PhoneInput) return;
 
-  var INTL_VERSION = '29.2.3';
+  var INTL_VERSION = '29.5.13';
   var INTL_CSS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/css/intlTelInput.min.css';
   var INTL_JS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/js/intlTelInput.min.js';
   var INTL_UTILS_URL = 'https://cdn.jsdelivr.net/npm/intl-tel-input@' + INTL_VERSION + '/dist/js/utils.js';
-  var INTL_CSS_INTEGRITY = 'sha384-ruvLdWaS29qgQGLHa/gi6V/P9MwCbrkXvxho56yVUG0jK7dbAw14X15Bs4ck4mji';
-  var INTL_JS_INTEGRITY = 'sha384-2g+fbp1Z2y++6pnq1uj5NRgqiK4ke6TrYVgEwO4TcRU64Zs0yqeIZxpRt7ArCHRU';
-  var INTL_UTILS_INTEGRITY = 'sha384-OqRGBr4gGJWyaZf+iON8XUAt30jL9Ex5QCfiYc3y5Drv5mA3Y6DV2hyrQbDabPlj';
+  var INTL_CSS_INTEGRITY = 'sha384-khdvUrzJNN6Jw9yHboN6430RRijNf+nAlKcZv0a5IrkTjwZpwgJ9fzD3kjbqhOyZ';
+  var INTL_JS_INTEGRITY = 'sha384-J1zkrE/45l4G/mnM5Mflo32Pv8VAZwV8+r5bRjUnjsRTq7VYg6si8F33O8+zLVNY';
+  var INTL_UTILS_INTEGRITY = 'sha384-QRj+BnXtXb+g33PqJiNTM0ZjvKs/Gd2FHmfVvx3bDuBCMoaaL9ia2KTqakHvBySW';
   var BD_PHONE_REGEX = /^(?:\+?880|0)1[3-9]\d{8}$/;
   /* আন্তর্জাতিক (E.164): '+' + দেশের কোডসহ, মোট ৭–১৫ ডিজিট */
   var INTERNATIONAL_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;

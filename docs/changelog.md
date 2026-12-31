@@ -43,8 +43,15 @@ history.
 - Added SHA-384 SRI to pinned Bootstrap, Bootstrap Icons, intl-tel-input, and
   Supabase assets, including dynamically loaded intl-tel-input files.
 - Added Fetch integrity checks to the pinned district and upazila JSON files.
-- CDN versions are unchanged; the unversioned Cloudflare Turnstile script is
-  not SRI-pinned because its response is not versioned.
+- The unversioned Cloudflare Turnstile script is not SRI-pinned because its
+  response is not versioned.
+
+### Update approved CDN dependencies
+
+- Updated Bootstrap 5.3.3→5.3.9, Bootstrap Icons 1.11.3→1.13.2,
+  intl-tel-input 29.2.3→29.5.13, and Supabase JS 2.45.4→2.121.0 with
+  recalculated SHA-384 hashes.
+- Bumped shared asset cache keys so the updated phone-input loader is fetched.
 
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
