@@ -97,8 +97,11 @@ begin
     raise exception 'লগইন করা আবশ্যক';
   end if;
 
-  -- Students পেজে নতুন স্টুডেন্ট যোগ করতে পারে admin ও ustaza (is_staff)
-  if not public.is_staff() then
+  -- Students পেজে নতুন স্টুডেন্ট যোগ করতে পারে শুধু admin ও ustaza
+  if not exists (
+    select 1 from public.memberships
+    where user_id = auth.uid() and role in ('admin', 'ustaza')
+  ) then
     raise exception 'স্টুডেন্ট যোগ করার অধিকার শুধু admin ও উস্তাজার';
   end if;
 

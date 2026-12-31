@@ -5,6 +5,12 @@ history.
 
 ## [Unreleased]
 
+### Restrict direct student creation to Admin and Ustaza
+
+- `sql/students.sql`: `admin_add_student` now checks the caller's membership
+  role directly, so adding `staff` to the shared `is_staff()` helper cannot
+  grant this RPC to Staff accounts. The RPC signature and grants are unchanged.
+
 ### Profile: withdrawal request tab no longer duplicates a request; rows open details
 
 - `sql/expenses.sql` (`my_ustaza_income`): the `requests` array came from
