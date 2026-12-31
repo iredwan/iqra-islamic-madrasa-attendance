@@ -17,7 +17,8 @@
 --   • marketing_withdrawals: প্রদত্ত উত্তোলন (withdrawn) রেকর্ড — শুধু admin যোগ/মুছতে পারে; admin চাইলে সরাসরি এন্ট্রিও করতে পারে।
 --   • marketing_withdrawal_requests: সদস্য নিজে উত্তোলনের অনুরোধ জমা দেয়
 --     (request_marketing_withdrawal — বর্তমান/উত্তোলনযোগ্য ব্যালেন্সের বেশি
---     অনুরোধ backend-এ প্রত্যাখ্যাত হয়); admin অনুমোদন/প্রত্যাখ্যান করে।
+--     অনুরোধ backend-এ প্রত্যাখ্যাত হয়); admin অনুমোদনের সময় পাঠানো নম্বর ও
+--     Trx ID সংরক্ষণ করে, যা অনুরোধকারী দেখতে পান; admin প্রত্যাখ্যানও করতে পারেন।
 --   • মার্কেটিং ড্যাশবোর্ড শুধু নিজের ডাটা দেয় (admin সহ সবার জন্য);
 --     Total Earnings = payment_status='received' ভর্তির কমিশন, আর
 --     Pending Amount = ভর্তি হয়েছে কিন্তু পেমেন্ট এখনো received নয়।
@@ -150,6 +151,10 @@ create table if not exists public.marketing_withdrawal_requests (
   processed_at timestamptz,
   created_at   timestamptz not null default now()
 );
+
+alter table public.marketing_withdrawal_requests
+  add column if not exists sender_number text,
+  add column if not exists transaction_id text;
 
 create index if not exists marketing_withdrawal_requests_user_idx
   on public.marketing_withdrawal_requests (user_id, created_at desc);
@@ -793,6 +798,8 @@ begin
         'note', q.note,
         'status', q.status,
         'admin_note', q.admin_note,
+        'sender_number', q.sender_number,
+        'transaction_id', q.transaction_id,
         'created_at', q.created_at,
         'processed_at', q.processed_at
       ) order by q.created_at desc)
@@ -1235,6 +1242,8 @@ begin
       'note', q.note,
       'status', q.status,
       'admin_note', q.admin_note,
+      'sender_number', q.sender_number,
+      'transaction_id', q.transaction_id,
       'created_at', q.created_at,
       'processed_at', q.processed_at
     ) order by (case when q.status = 'pending' then 0 else 1 end), q.created_at desc)
@@ -1243,10 +1252,14 @@ begin
   ), '[]'::jsonb));
 end $$;
 
+drop function if exists public.admin_process_marketing_withdrawal_request(uuid, text, text);
+
 create or replace function public.admin_process_marketing_withdrawal_request(
   p_id         uuid,
   p_action     text,
-  p_admin_note text default ''
+  p_admin_note text default '',
+  p_sender_number text default '',
+  p_transaction_id text default ''
 )
 returns jsonb language plpgsql security definer
 set search_path = public, pg_catalog
@@ -1255,6 +1268,8 @@ declare
   v_req        public.marketing_withdrawal_requests%rowtype;
   v_action     text := lower(btrim(coalesce(p_action, '')));
   v_note       text := nullif(btrim(coalesce(p_admin_note, '')), '');
+  v_sender_number text := nullif(btrim(coalesce(p_sender_number, '')), '');
+  v_transaction_id text := nullif(btrim(coalesce(p_transaction_id, '')), '');
   v_earn       numeric := 0;
   v_withdrawn  numeric := 0;
   v_other_pend numeric := 0;
@@ -1276,6 +1291,14 @@ begin
   end if;
 
   if v_action = 'approve' then
+    if v_sender_number is null or char_length(v_sender_number) > 40
+       or v_sender_number !~ '[0-9]' then
+      raise exception 'টাকা পাঠানোর নাম্বার/অ্যাকাউন্ট সঠিকভাবে লিখুন';
+    end if;
+    if v_transaction_id is null or char_length(v_transaction_id) > 100 then
+      raise exception 'Trx ID লিখুন (সর্বোচ্চ ১০০ অক্ষর)';
+    end if;
+
     -- ব্যবহারকারীর নতুন অনুরোধের সাথে রেস কন্ডিশন এড়াতে প্রোফাইল সারি লক
     perform 1 from public.marketing_profiles
      where user_id = v_req.user_id
@@ -1339,6 +1362,8 @@ begin
 
     update public.marketing_withdrawal_requests
        set status = 'approved', admin_note = v_note,
+           sender_number = v_sender_number,
+           transaction_id = v_transaction_id,
            processed_by = auth.uid(), processed_at = now()
      where id = v_req.id;
 
@@ -1362,7 +1387,8 @@ end $$;
 grant execute on function public.my_marketing_dashboard() to authenticated;
 grant execute on function public.request_marketing_withdrawal(numeric, text) to authenticated;
 grant execute on function public.admin_marketing_withdrawal_requests() to authenticated;
-grant execute on function public.admin_process_marketing_withdrawal_request(uuid, text, text) to authenticated;
+revoke all on function public.admin_process_marketing_withdrawal_request(uuid, text, text, text, text) from public, anon;
+grant execute on function public.admin_process_marketing_withdrawal_request(uuid, text, text, text, text) to authenticated;
 grant execute on function public.admin_set_marketing_profile(uuid, text, text, numeric, uuid) to authenticated;
 grant execute on function public.admin_delete_marketing_profile(uuid) to authenticated;
 grant execute on function public.admin_marketing_overview() to authenticated;
@@ -2247,6 +2273,8 @@ begin
       q.note,
       q.status,
       q.admin_note,
+      q.sender_number,
+      q.transaction_id,
       q.created_at,
       q.processed_at,
       coalesce(
@@ -2319,6 +2347,8 @@ begin
         'note', t.note,
         'status', t.status,
         'admin_note', t.admin_note,
+        'sender_number', t.sender_number,
+        'transaction_id', t.transaction_id,
         'created_at', t.created_at,
         'processed_at', t.processed_at,
         -- ওই সদস্যের বর্তমান হিসাবের ব্যালেন্স (sql/expenses.sql-এর

@@ -16,7 +16,7 @@
 --   • ভাগ ৩ — উস্তাজার আয় ও উত্তোলনের অনুরোধ: ustaza_hadiya_shares (শতাংশ),
 --     ustaza_withdrawals ও ustaza_withdrawal_requests; উস্তাজা শুধু নিজের
 --     ব্যাচের যাচাইকৃত হাদিয়া থেকে নিজের পাওনা অংশ দেখেন ও তোলার অনুরোধ করেন,
---     admin অনুরোধ অনুযায়ী টাকা দিয়ে সম্পন্ন করেন।
+--     admin অনুরোধ অনুযায়ী টাকা দিয়ে সম্পন্ন করেন এবং পাঠানো নম্বর/Trx ID দেন।
 
 create table if not exists public.hadiya_submissions (
   id                  uuid primary key default gen_random_uuid(),
@@ -491,6 +491,10 @@ create table if not exists public.ustaza_withdrawal_requests (
   created_at   timestamptz not null default now()
 );
 
+alter table public.ustaza_withdrawal_requests
+  add column if not exists sender_number text,
+  add column if not exists transaction_id text;
+
 create index if not exists ustaza_withdrawal_requests_user_idx
   on public.ustaza_withdrawal_requests (user_id, created_at desc);
 create index if not exists ustaza_withdrawal_requests_status_idx
@@ -621,6 +625,8 @@ begin
       'note', q.note,
       'status', q.status,
       'admin_note', q.admin_note,
+      'sender_number', q.sender_number,
+      'transaction_id', q.transaction_id,
       'created_at', q.created_at,
       'processed_at', q.processed_at,
       'withdrawn', round((

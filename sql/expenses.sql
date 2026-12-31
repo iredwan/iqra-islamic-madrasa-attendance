@@ -21,7 +21,8 @@
 --   • ভাগ ৩-এর ustaza_hadiya_earnings() ও my_ustaza_income() এখানে নতুন বণ্টন
 --     অনুযায়ী প্রতিস্থাপিত — উস্তাজা শুধু নিজের পাওনা অংশ দেখেন (ভর্তি ও মাসিক
 --     হাদিয়া দুটো থেকেই, ব্যাচভিত্তিক)। request_ustaza_withdrawal() ও
---     admin_process_ustaza_withdrawal_request()-ও নতুন হিসাবই ব্যবহার করে।
+--     admin_process_ustaza_withdrawal_request()-ও নতুন হিসাবই ব্যবহার করে;
+--     অনুমোদনের সময় admin-এর পাঠানো নম্বর ও Trx ID সংরক্ষণ করে।
 --   • admin_expense_report() — admin-এর সম্পূর্ণ হিসাব: মোট আয়, খাতভিত্তিক বণ্টন,
 --     ব্যাচভিত্তিক হিসাব, অন্যান্য খাতের খরচ ও অবশিষ্ট।
 --   • RLS: দুটি টেবিলই শুধু admin পড়তে পারে; লেখা শুধু RPC-র মাধ্যমে।
@@ -564,16 +565,17 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note, 'status', x.status,
         'admin_note', x.admin_note, 'created_at', x.created_at,
-        'processed_at', x.processed_at, 'source', x.source
+        'processed_at', x.processed_at, 'source', x.source,
+        'sender_number', x.sender_number, 'transaction_id', x.transaction_id
       ) order by x.created_at desc)
       from (
         select q.id, q.amount, q.note, q.status, q.admin_note, q.created_at,
-               q.processed_at, 'hadiya'::text as source
+               q.processed_at, q.sender_number, q.transaction_id, 'hadiya'::text as source
           from public.ustaza_withdrawal_requests q
          where q.user_id = v_uid
         union all
         select q.id, q.amount, q.note, q.status, q.admin_note, q.created_at,
-               q.processed_at, 'marketing'::text as source
+               q.processed_at, q.sender_number, q.transaction_id, 'marketing'::text as source
           from public.marketing_withdrawal_requests q
          where q.user_id = v_uid
            and not exists (
@@ -672,10 +674,14 @@ end $$;
 revoke all on function public.request_ustaza_withdrawal(numeric, text) from public, anon;
 grant execute on function public.request_ustaza_withdrawal(numeric, text) to authenticated;
 
+drop function if exists public.admin_process_ustaza_withdrawal_request(uuid, text, text);
+
 create or replace function public.admin_process_ustaza_withdrawal_request(
   p_id         uuid,
   p_action     text,
-  p_admin_note text default ''
+  p_admin_note text default '',
+  p_sender_number text default '',
+  p_transaction_id text default ''
 )
 returns jsonb language plpgsql security definer
 set search_path = public, pg_catalog
@@ -684,6 +690,8 @@ declare
   v_req        public.ustaza_withdrawal_requests%rowtype;
   v_action     text := lower(btrim(coalesce(p_action, '')));
   v_note       text := nullif(btrim(coalesce(p_admin_note, '')), '');
+  v_sender_number text := nullif(btrim(coalesce(p_sender_number, '')), '');
+  v_transaction_id text := nullif(btrim(coalesce(p_transaction_id, '')), '');
   v_earn       numeric := 0;
   v_withdrawn  numeric := 0;
   v_other_pend numeric := 0;
@@ -705,6 +713,14 @@ begin
   end if;
 
   if v_action = 'approve' then
+    if v_sender_number is null or char_length(v_sender_number) > 40
+       or v_sender_number !~ '[0-9]' then
+      raise exception 'টাকা পাঠানোর নাম্বার/অ্যাকাউন্ট সঠিকভাবে লিখুন';
+    end if;
+    if v_transaction_id is null or char_length(v_transaction_id) > 100 then
+      raise exception 'Trx ID লিখুন (সর্বোচ্চ ১০০ অক্ষর)';
+    end if;
+
     perform 1 from public.memberships m
      where m.user_id = v_req.user_id
      for update;
@@ -745,6 +761,8 @@ begin
 
     update public.ustaza_withdrawal_requests
        set status = 'approved', admin_note = v_note,
+           sender_number = v_sender_number,
+           transaction_id = v_transaction_id,
            processed_by = auth.uid(), processed_at = now()
      where id = v_req.id;
 
@@ -753,6 +771,8 @@ begin
     if to_regclass('public.marketing_withdrawal_requests') is not null then
       update public.marketing_withdrawal_requests
          set status = 'approved', admin_note = v_note,
+             sender_number = v_sender_number,
+             transaction_id = v_transaction_id,
              processed_by = auth.uid(), processed_at = now()
        where user_id = v_req.user_id
          and status = 'pending'
@@ -781,8 +801,8 @@ begin
   end if;
 end $$;
 
-revoke all on function public.admin_process_ustaza_withdrawal_request(uuid, text, text) from public, anon;
-grant execute on function public.admin_process_ustaza_withdrawal_request(uuid, text, text) to authenticated;
+revoke all on function public.admin_process_ustaza_withdrawal_request(uuid, text, text, text, text) from public, anon;
+grant execute on function public.admin_process_ustaza_withdrawal_request(uuid, text, text, text, text) to authenticated;
 
 
 -- ============================================================================

@@ -5,6 +5,20 @@ history.
 
 ## [Unreleased]
 
+### Show payout details on withdrawal requests
+
+- `sql/marketing.sql`, `sql/hadiya.sql`, and `sql/expenses.sql`: add repeatable,
+  nullable sender-number/account and transaction-ID fields to withdrawal
+  requests. Admin approval now requires both values and stores them with the
+  request; requester-facing RPCs return the details.
+- `dashboard/marketing-members/marketing-members.js`,
+  `dashboard/expenses/expenses.js`, and `dashboard/hadiya/hadiya.js`: require
+  the admin to enter those details before completing a withdrawal request.
+- `dashboard/marketing/marketing.js` and `dashboard/profile/profile.js`: show
+  the saved payment details in the requester's history.
+- `js/main.js` and app shells: bump the asset version so clients load the
+  updated shared script and on-demand feature scripts.
+
 ### Protect attendance session integrity
 
 - `sql/supabase-schema.sql`: the attendance trigger now checks inserts as well

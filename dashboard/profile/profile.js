@@ -416,6 +416,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             detailRow('স্ট্যাটাস', statusBadge),
             detailRow('অনুরোধের সময়', bnDigits(fmtTime(q.created_at))),
             q.note ? detailRow('নোট', q.note) : null,
+            q.sender_number ? detailRow('পাঠানো নম্বর/অ্যাকাউন্ট', q.sender_number) : null,
+            q.transaction_id ? detailRow('Trx ID', q.transaction_id) : null,
             q.processed_at ? detailRow('প্রসেসের সময়', bnDigits(fmtTime(q.processed_at))) : null,
             q.admin_note ? detailRow('Admin নোট', q.admin_note) : null
           ].filter(Boolean);

@@ -533,13 +533,77 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var approve = action === 'approve';
       var label = approve ? 'অনুমোদন' : 'প্রত্যাখ্যান';
       var amount = money(q.amount);
+      if (approve) {
+        var feedback = formFeedback();
+        var senderIn = h('input', {
+          class:'text-input', type:'tel', inputmode:'tel', maxlength:'40',
+          autocomplete:'off', placeholder:'যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠিয়েছেন'
+        });
+        var trxIn = h('input', {
+          class:'text-input', type:'text', maxlength:'100',
+          autocomplete:'off', placeholder:'Transaction ID'
+        });
+        var submitBtn = h('button', { type:'submit', class:'btn small', text:'পাঠানো হয়েছে, সম্পন্ন করুন' });
+        var submitState = buttonState(submitBtn);
+        var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
+        var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
+          h('div', { class:'registration-modal-body' },
+            feedback.el,
+            h('p', { class:'hint', style:'margin:0 0 12px', text:'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
+            formField('যে নম্বর/অ্যাকাউন্ট থেকে টাকা পাঠানো হয়েছে', senderIn),
+            formField('Transaction ID', trxIn)),
+          h('div', { class:'modal-actions' }, closeBtn, submitBtn));
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          feedback.clear();
+          var senderNumber = cleanText(enDigits(senderIn.value));
+          var transactionId = cleanText(trxIn.value);
+          if (!senderNumber || senderNumber.length > 40 || !/[0-9]/.test(senderNumber)) {
+            return feedback.show('টাকা পাঠানোর সঠিক নম্বর/অ্যাকাউন্ট লিখুন', senderIn);
+          }
+          if (!transactionId || transactionId.length > 100) {
+            return feedback.show('Transaction ID লিখুন (সর্বোচ্চ ১০০ অক্ষর)', trxIn);
+          }
+          submitState.busy('সংরক্ষণ হচ্ছে…');
+          try {
+            var rpc = type === 'marketing'
+              ? 'admin_process_marketing_withdrawal_request'
+              : 'admin_process_ustaza_withdrawal_request';
+            var res = await sb.rpc(rpc, {
+              p_id:q.id, p_action:action, p_admin_note:'',
+              p_sender_number:senderNumber, p_transaction_id:transactionId
+            });
+            if (res.error) throw res.error;
+            modal.close();
+            toast('উত্তোলনের অনুরোধ ' + label + ' হয়েছে ✓');
+            withdrawalRequestState.marketing = [];
+            withdrawalRequestState.ustaza = [];
+            loadWithdrawalRequests(true);
+            load();
+          } catch (e) {
+            toastError(e);
+            submitState.idle();
+          }
+        });
+        var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
+          h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick:function () { modal.close(); } }),
+          h('h3', { text:'উত্তোলন সম্পন্ন করুন' }),
+          form);
+        var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
+        closeBtn.onclick = modal.close;
+        try { senderIn.focus(); } catch (e) {}
+        return;
+      }
       confirmBox('"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
         + '"-এর ' + amount + ' টাকার উত্তোলনের অনুরোধ ' + label + ' করবেন?', 'হ্যাঁ, ' + label, async function () {
         try {
           var rpc = type === 'marketing'
             ? 'admin_process_marketing_withdrawal_request'
             : 'admin_process_ustaza_withdrawal_request';
-          var res = await sb.rpc(rpc, { p_id:q.id, p_action:action, p_admin_note:'' });
+          var res = await sb.rpc(rpc, {
+            p_id:q.id, p_action:action, p_admin_note:'',
+            p_sender_number:'', p_transaction_id:''
+          });
           if (res.error) throw res.error;
           toast('উত্তোলনের অনুরোধ ' + label + ' হয়েছে ✓');
           withdrawalRequestState.marketing = [];

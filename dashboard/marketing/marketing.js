@@ -273,7 +273,11 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
                 h('b', { text: tk(q.amount) }),
                 h('small', { class:'mkt-muted', text: whenText(q.created_at)
                   + (q.note ? (' · ' + q.note) : '')
-                  + (q.admin_note ? (' · admin: ' + q.admin_note) : '') })),
+                  + (q.admin_note ? (' · admin: ' + q.admin_note) : '') }),
+                (q.sender_number || q.transaction_id)
+                  ? h('small', { class:'mkt-muted', text:'পাঠানো নম্বর/অ্যাকাউন্ট: ' + (q.sender_number || '—')
+                    + ' · Trx ID: ' + (q.transaction_id || '—') })
+                  : null),
               h('div', { class:'mkt-row-side' },
                 h('span', { class:'mkt-role-badge ' + st.cls, text: st.text }))));
           });
