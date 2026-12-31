@@ -509,11 +509,17 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       try {
         var mRes = await sb.rpc('admin_marketing_withdrawal_requests');
         if (mRes.error) throw mRes.error;
-        var uRes = await sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'pending', p_month:'', p_search:'' });
-        if (uRes.error) throw uRes.error;
+        var uResults = await Promise.all([
+          sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'pending', p_month:'', p_search:'' }),
+          sb.rpc('admin_ustaza_withdrawal_requests', { p_status:'processing', p_month:'', p_search:'' })
+        ]);
+        if (uResults[0].error) throw uResults[0].error;
+        if (uResults[1].error) throw uResults[1].error;
         withdrawalRequestState.marketing = Array.isArray(mRes.data) ? mRes.data
           : (mRes.data && Array.isArray(mRes.data.requests) ? mRes.data.requests : []);
-        withdrawalRequestState.ustaza = uRes.data && Array.isArray(uRes.data.requests) ? uRes.data.requests : [];
+        var pendingUstaza = uResults[0].data && Array.isArray(uResults[0].data.requests) ? uResults[0].data.requests : [];
+        var processingUstaza = uResults[1].data && Array.isArray(uResults[1].data.requests) ? uResults[1].data.requests : [];
+        withdrawalRequestState.ustaza = pendingUstaza.concat(processingUstaza);
         withdrawalRequestState.loading = false;
         withdrawalRequestState.loaded = true;
         renderWithdrawalsTab();
@@ -525,15 +531,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       }
     }
     function pendingRequests() {
-      var marketing = withdrawalRequestState.marketing.filter(function (q) { return q.status === 'pending'; });
-      var ustaza = withdrawalRequestState.ustaza.filter(function (q) { return q.status === 'pending'; });
+      var isOpen = function (q) { return q.status === 'pending' || q.status === 'processing'; };
+      var marketing = withdrawalRequestState.marketing.filter(isOpen);
+      var ustaza = withdrawalRequestState.ustaza.filter(isOpen);
       return { marketing:marketing, ustaza:ustaza };
     }
     function processWithdrawalRequest(type, q, action) {
-      var approve = action === 'approve';
-      var label = approve ? 'অনুমোদন' : 'প্রত্যাখ্যান';
+      var isPayoutForm = action === 'complete' || action === 'edit_payout';
       var amount = money(q.amount);
-      if (approve) {
+      if (isPayoutForm) {
         var feedback = formFeedback();
         var senderIn = h('input', {
           class:'text-input', type:'text', inputmode:'numeric', maxlength:'20',
@@ -545,13 +551,23 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           pattern:'[A-Za-z0-9]{4,100}', autocomplete:'off',
           placeholder:'৪–১০০ ইংরেজি অক্ষর/অঙ্ক'
         });
-        var submitBtn = h('button', { type:'submit', class:'btn small', text:'পাঠানো হয়েছে, সম্পন্ন করুন' });
+        var editing = action === 'edit_payout';
+        if (editing) {
+          senderIn.value = q.sender_number || '';
+          trxIn.value = q.transaction_id || '';
+        }
+        var submitBtn = h('button', {
+          type:'submit', class:'btn small',
+          text: editing ? 'পরিবর্তন সংরক্ষণ' : 'পাঠানো হয়েছে, সম্পন্ন করুন'
+        });
         var submitState = buttonState(submitBtn);
         var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
         var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
           h('div', { class:'registration-modal-body' },
             feedback.el,
-            h('p', { class:'hint', style:'margin:0 0 12px', text:'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
+            h('p', { class:'hint', style:'margin:0 0 12px', text: editing
+              ? 'সম্পন্ন উত্তোলনের সংরক্ষিত পেমেন্ট তথ্য পরিবর্তন করুন।'
+              : 'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
             formField('যে অ্যাকাউন্ট নম্বর থেকে টাকা পাঠানো হয়েছে', senderIn),
             formField('Transaction ID', trxIn)),
           h('div', { class:'modal-actions' }, closeBtn, submitBtn));
@@ -577,7 +593,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             });
             if (res.error) throw res.error;
             modal.close();
-            toast('উত্তোলনের অনুরোধ ' + label + ' হয়েছে ✓');
+            toast(editing ? 'পেমেন্ট তথ্য পরিবর্তন হয়েছে ✓' : 'উত্তোলন অনুরোধ সম্পন্ন হয়েছে ✓');
             withdrawalRequestState.marketing = [];
             withdrawalRequestState.ustaza = [];
             loadWithdrawalRequests(true);
@@ -589,15 +605,20 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         });
         var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
           h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick:function () { modal.close(); } }),
-          h('h3', { text:'উত্তোলন সম্পন্ন করুন' }),
+          h('h3', { text:editing ? 'পেমেন্ট তথ্য সম্পাদনা' : 'উত্তোলন সম্পন্ন করুন' }),
           form);
         var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
         closeBtn.onclick = modal.close;
         try { senderIn.focus(); } catch (e) {}
         return;
       }
-      confirmBox('"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
-        + '"-এর ' + amount + ' টাকার উত্তোলনের অনুরোধ ' + label + ' করবেন?', 'হ্যাঁ, ' + label, async function () {
+      var label = action === 'accept' ? 'গ্রহণ' : 'প্রত্যাখ্যান';
+      var message = action === 'accept'
+        ? '"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
+          + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ গ্রহণ করবেন?'
+        : '"' + (q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা'))
+          + '"-এর ' + amount + ' টাকার উত্তোলন অনুরোধ প্রত্যাখ্যান করবেন?';
+      confirmBox(message, 'হ্যাঁ, ' + label, async function () {
         try {
           var rpc = type === 'marketing'
             ? 'admin_process_marketing_withdrawal_request'
@@ -607,7 +628,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             p_sender_number:'', p_transaction_id:''
           });
           if (res.error) throw res.error;
-          toast('উত্তোলনের অনুরোধ ' + label + ' হয়েছে ✓');
+          toast(action === 'accept' ? 'উত্তোলন অনুরোধ গ্রহণ করা হয়েছে ✓' : 'উত্তোলন অনুরোধ প্রত্যাখ্যান করা হয়েছে');
           withdrawalRequestState.marketing = [];
           withdrawalRequestState.ustaza = [];
           loadWithdrawalRequests(true);
@@ -635,14 +656,29 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       function addRows(type, list) {
         list.forEach(function (q) {
           var name = q.name || (type === 'marketing' ? 'মার্কেটিং সদস্য' : 'উস্তাজা');
+          var isPending = q.status === 'pending';
           var meta = [
             type === 'marketing' ? ('কোড: ' + (q.referral_code || '—')) : ('পেমেন্ট: ' + (q.payout_operator || '—') + (q.payout_number ? (' · ' + q.payout_number) : '')),
             q.note || '',
+            isPending ? 'অপেক্ষমাণ' : 'গৃহীত — টাকা পাঠানো বাকি',
             bnDigits(fmtTime(q.created_at))
           ].filter(Boolean).join(' · ');
-          var actions = h('div', { class:'exp-withdraw-actions' },
-            h('button', { type:'button', class:'btn small', onclick:function () { processWithdrawalRequest(type, q, 'approve'); } }, 'টাকা দিয়ে এপ্রুভ'),
-            h('button', { type:'button', class:'btn small ghost', onclick:function () { processWithdrawalRequest(type, q, 'reject'); } }, 'ক্যান্সেল'));
+          var actions = h('div', { class:'exp-withdraw-actions' });
+          if (isPending) {
+            actions.appendChild(h('button', {
+              type:'button', class:'btn small',
+              onclick:function () { processWithdrawalRequest(type, q, 'accept'); }
+            }, 'অনুরোধ গ্রহণ'));
+          } else {
+            actions.appendChild(h('button', {
+              type:'button', class:'btn small',
+              onclick:function () { processWithdrawalRequest(type, q, 'complete'); }
+            }, 'টাকা পাঠিয়ে সম্পন্ন'));
+          }
+          actions.appendChild(h('button', {
+            type:'button', class:'btn small ghost',
+            onclick:function () { processWithdrawalRequest(type, q, 'reject'); }
+          }, 'প্রত্যাখ্যান'));
           rows.appendChild(h('div', { class:'exp-withdraw-row' },
             h('div', { class:'exp-withdraw-info' },
               h('b', { text:name + ' — ' + money(q.amount) }),
@@ -661,7 +697,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           h('div', { class:'section-head' },
             h('h2', {}, 'উত্তোলনের অনুরোধ ',
               h('span', { class:'count', text:bnDigits(String(pending.marketing.length + pending.ustaza.length)) }))),
-          h('p', { class:'hint', style:'margin:0 0 8px', text:'মার্কেটিং মেম্বার ও উস্তাজার অনুরোধ এখানে অনুমোদন বা বাতিল করা যাবে। অনুমোদন করলে বর্ণনা সহ খরচে যোগ হবে।' }),
+          h('p', { class:'hint', style:'margin:0 0 8px', text:'প্রথমে অনুরোধ গ্রহণ করুন; টাকা পাঠানোর পর সম্পন্ন করলে তা খরচে যোগ হবে।' }),
           rows)));
     }
 
@@ -721,12 +757,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         });
       });
       spends.forEach(function (sp) {
+        var reversed = !!sp.reversed_at;
         ledgerRows.push({
           date: String(sp.spent_on || '').slice(0, 10),
           sort: String(sp.spent_on || '') + 'T23:59:59',
-          detail: sp.description || 'খরচ',
+          detail: (reversed ? 'বাতিল/রিভার্স — ' : '') + (sp.description || 'খরচ'),
           income: 0,
-          expense: Number(sp.amount) || 0
+          expense: reversed ? 0 : (Number(sp.amount) || 0)
         });
       });
       ledgerRows.sort(function (a, b) {
@@ -794,25 +831,29 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           : 'এখনো কোনো খরচ যোগ করা হয়নি।' }));
       } else {
         spends.forEach(function (sp) {
+          var actions = h('div', { class:'stu-acts' },
+            h('button', {
+              type:'button', class:'stu-action action-eye', title:'খরচের বিস্তারিত দেখুন',
+              'aria-label':'খরচের বিস্তারিত দেখুন', onclick: function () { openSpendView(sp); }
+            }, ico('eye')));
+          if (!sp.reversed_at) {
+            actions.appendChild(h('button', {
+              type:'button', class:'stu-action action-edit', title:'খরচের এন্ট্রি সম্পাদনা',
+              'aria-label':'খরচের এন্ট্রি সম্পাদনা', onclick: function () { openSpendEditModal(sp); }
+            }, ico('edit')));
+            actions.appendChild(h('button', {
+              type:'button', class:'stu-action action-delete', title:'খরচের এন্ট্রি মুছুন',
+              'aria-label':'খরচের এন্ট্রি মুছুন', onclick: function () { deleteSpend(sp); }
+            }, ico('trash')));
+          }
           spendList.appendChild(h('div', { class:'exp-spend-row' },
             h('div', { class:'exp-spend-info' },
               h('div', { class:'exp-spend-line' },
                 h('b', { text: money(sp.amount) }),
-                h('span', { class:'exp-spend-desc', title: sp.description || '', text: sp.description || '' })),
+                h('span', { class:'exp-spend-desc', title: sp.description || '', text: sp.description || '' }),
+                sp.reversed_at ? h('span', { class:'badge gray', text:'বাতিল — রিভার্স' }) : null),
               h('small', { class:'hint', text:'তারিখ: ' + bnDigits(fmtDate(String(sp.spent_on || ''))) })),
-            h('div', { class:'stu-acts' },
-              h('button', {
-                type:'button', class:'stu-action action-eye', title:'খরচের বিস্তারিত দেখুন',
-                'aria-label':'খরচের বিস্তারিত দেখুন', onclick: function () { openSpendView(sp); }
-              }, ico('eye')),
-              h('button', {
-                type:'button', class:'stu-action action-edit', title:'খরচের এন্ট্রি সম্পাদনা',
-                'aria-label':'খরচের এন্ট্রি সম্পাদনা', onclick: function () { openSpendEditModal(sp); }
-              }, ico('edit')),
-              h('button', {
-                type:'button', class:'stu-action action-delete', title:'খরচের এন্ট্রি মুছুন',
-                'aria-label':'খরচের এন্ট্রি মুছুন', onclick: function () { deleteSpend(sp); }
-              }, ico('trash')))));
+            actions));
         });
       }
       spendsRoot.appendChild(h('section', { class:'card' },

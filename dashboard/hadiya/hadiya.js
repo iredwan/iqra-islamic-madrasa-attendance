@@ -18,7 +18,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     if (!isAdmin()) { go('dashboard'); return; }
     var T = S.had || (S.had = { q: '', batch: '', tab: '', month: '' });
     var VALID_TABS = ['list'];
-    var VALID_REQ_FILTERS = ['all', 'pending', 'approved', 'rejected'];
+    var VALID_REQ_FILTERS = ['all', 'pending', 'processing', 'approved', 'rejected', 'cancelled'];
     var VALID_STATUSES = ['pending', 'verified', 'rejected'];
     var savedBatch = LS.get('had.lastBatch') || '';
     var savedTab = LS.get('had.lastTab') || '';
@@ -970,25 +970,28 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
       var reqFilter = VALID_REQ_FILTERS.indexOf(T.reqFilter) !== -1 ? T.reqFilter : 'pending';
       var curKey = reqKey(reqFilter);
       var counts = ustReqCounts[curKey] || null;
-      var statusCls = { pending:'had-badge', approved:'had-badge ok', rejected:'had-badge bad' };
-      var statusTxt = { pending:'অপেক্ষমাণ', approved:'সম্পন্ন', rejected:'প্রত্যাখ্যাত' };
+      var statusCls = { pending:'had-badge', processing:'had-badge', approved:'had-badge ok', rejected:'had-badge bad', cancelled:'had-badge bad' };
+      var statusTxt = { pending:'অপেক্ষমাণ', processing:'গৃহীত — টাকা পাঠানো বাকি', approved:'সম্পন্ন', rejected:'প্রত্যাখ্যাত', cancelled:'বাতিল — ব্যালেন্স ফেরত' };
       var totalCountText = (counts && counts.all != null)
         ? bnDigits(String(counts.all))
         : (ustReqCache[reqKey('all')] ? bnDigits(String(ustReqCache[reqKey('all')].length)) : '…');
       var pending = counts && counts.pending != null ? Number(counts.pending) : null;
+      var processing = counts && counts.processing != null ? Number(counts.processing) : null;
       var box = h('div', { class:'had-ustreq' },
         h('div', { class:'had-ustreq-head' },
           h('h2', {}, 'উস্তাজার উত্তোলন অনুরোধ ', h('span', { class:'count', text: totalCountText })),
-          h('p', { class:'hint', style:'margin:0', text: pending
-            ? ('টাকার অনুরোধ ' + bnDigits(String(pending)) + 'টি অপেক্ষমাণ — টাকা পাঠিয়ে “টাকা দিয়ে সম্পন্ন করুন” চাপুন।')
+          h('p', { class:'hint', style:'margin:0', text: pending || processing
+            ? ('নতুন অনুরোধ ' + bnDigits(String(pending || 0)) + 'টি · গৃহীত, টাকা পাঠানো বাকি ' + bnDigits(String(processing || 0)) + 'টি।')
             : 'উস্তাজারা ব্যাচের ভর্তি ও মাসিক হাদিয়া থেকে পাওয়া নিজের অংশ তোলার অনুরোধ করলে এখানে দেখা যাবে।' })));
 
-      /* স্ট্যাটাস ফিল্টার — অপেক্ষমাণ (ডিফল্ট) / সব / সম্পন্ন / প্রত্যাখ্যাত */
+      /* স্ট্যাটাস ফিল্টার — অপেক্ষমাণ, গ্রহণ করা, সম্পন্ন, বাতিল ও প্রত্যাখ্যাত */
       var filterDefs = [
         { key:'pending', label:'অপেক্ষমাণ' },
+        { key:'processing', label:'গ্রহণ করা' },
         { key:'all', label:'সব' },
         { key:'approved', label:'সম্পন্ন' },
-        { key:'rejected', label:'প্রত্যাখ্যাত' }
+        { key:'rejected', label:'প্রত্যাখ্যাত' },
+        { key:'cancelled', label:'বাতিল' }
       ];
       function filterCountText(key) {
         if (counts && counts[key] != null) return bnDigits(String(counts[key]));
@@ -1042,12 +1045,30 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           if (q.status === 'pending') {
             side.appendChild(h('button', {
               type:'button', class:'btn small',
-              onclick: function () { processUstRequest(q, 'approve'); }
-            }, 'টাকা দিয়ে সম্পন্ন করুন'));
+              onclick: function () { processUstRequest(q, 'accept'); }
+            }, 'অনুরোধ গ্রহণ'));
             side.appendChild(h('button', {
               type:'button', class:'btn small ghost',
               onclick: function () { processUstRequest(q, 'reject'); }
             }, 'প্রত্যাখ্যান'));
+          } else if (q.status === 'processing') {
+            side.appendChild(h('button', {
+              type:'button', class:'btn small',
+              onclick: function () { processUstRequest(q, 'complete'); }
+            }, 'টাকা পাঠিয়ে সম্পন্ন'));
+            side.appendChild(h('button', {
+              type:'button', class:'btn small ghost',
+              onclick: function () { processUstRequest(q, 'reject'); }
+            }, 'প্রত্যাখ্যান'));
+          } else if (q.status === 'approved') {
+            side.appendChild(h('button', {
+              type:'button', class:'btn small ghost',
+              onclick: function () { processUstRequest(q, 'edit_payout'); }
+            }, 'পেমেন্ট তথ্য সম্পাদনা'));
+            side.appendChild(h('button', {
+              type:'button', class:'btn small ghost',
+              onclick: function () { processUstRequest(q, 'cancel'); }
+            }, 'সম্পন্ন বাতিল'));
           }
           list.appendChild(h('div', { class:'had-ustreq-row' },
             h('div', { class:'had-ustreq-info' },
@@ -1062,11 +1083,8 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
     function processUstRequest(q, action) {
       if (!isAdmin()) return;
       var name = q.name || 'উস্তাজা';
-      var approve = action === 'approve';
-      var msg = approve
-        ? ('"' + name + '" কে ' + fmtAmount(q.amount) + ' টাকা দিয়েছেন? নিশ্চিত হলে অনুরোধটি সম্পন্ন হবে।')
-        : ('"' + name + '"-এর ' + fmtAmount(q.amount) + ' টাকার উত্তোলন অনুরোধ প্রত্যাখ্যান করবেন?');
-      if (approve) {
+      var isPayoutForm = action === 'complete' || action === 'edit_payout';
+      if (isPayoutForm) {
         var feedback = formFeedback();
         var senderIn = h('input', {
           class:'text-input', type:'text', inputmode:'numeric', maxlength:'20',
@@ -1078,13 +1096,23 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           pattern:'[A-Za-z0-9]{4,100}', autocomplete:'off',
           placeholder:'৪–১০০ ইংরেজি অক্ষর/অঙ্ক'
         });
-        var submitBtn = h('button', { type:'submit', class:'btn small', text:'পাঠানো হয়েছে, সম্পন্ন করুন' });
+        if (action === 'edit_payout') {
+          senderIn.value = q.sender_number || '';
+          trxIn.value = q.transaction_id || '';
+        }
+        var editing = action === 'edit_payout';
+        var submitBtn = h('button', {
+          type:'submit', class:'btn small',
+          text: editing ? 'পরিবর্তন সংরক্ষণ' : 'পাঠানো হয়েছে, সম্পন্ন করুন'
+        });
         var submitState = buttonState(submitBtn);
         var closeBtn = h('button', { type:'button', class:'btn small ghost', text:'বন্ধ করুন' });
         var form = h('form', { class:'registration-modal-form', autocomplete:'off', novalidate:'' },
           h('div', { class:'registration-modal-body' },
             feedback.el,
-            h('p', { class:'hint', style:'margin:0 0 12px', text:'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
+            h('p', { class:'hint', style:'margin:0 0 12px', text: editing
+              ? 'সম্পন্ন উত্তোলনের সংরক্ষিত পেমেন্ট তথ্য পরিবর্তন করুন।'
+              : 'টাকা পাঠানোর পর পাঠানো নম্বর ও Transaction ID দিয়ে অনুরোধটি সম্পন্ন করুন।' }),
             formField('যে অ্যাকাউন্ট নম্বর থেকে টাকা পাঠানো হয়েছে', senderIn),
             formField('Transaction ID', trxIn)),
           h('div', { class:'modal-actions' }, closeBtn, submitBtn));
@@ -1107,7 +1135,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             });
             if (res.error) throw res.error;
             modal.close();
-            toast('উত্তোলন অনুরোধ সম্পন্ন হয়েছে ✓');
+            toast(editing ? 'পেমেন্ট তথ্য পরিবর্তন হয়েছে ✓' : 'উত্তোলন অনুরোধ সম্পন্ন হয়েছে ✓');
             invalidateRequests();
           } catch (e) {
             toastError(e);
@@ -1116,21 +1144,30 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         });
         var card = h('div', { class:'modal-card registration-modal', role:'dialog', 'aria-modal':'true' },
           h('button', { type:'button', class:'modal-close', 'aria-label':'বন্ধ করুন', text:'✕', onclick:function () { modal.close(); } }),
-          h('h3', { text:'উস্তাজার উত্তোলন সম্পন্ন করুন' }),
+          h('h3', { text:editing ? 'পেমেন্ট তথ্য সম্পাদনা' : 'উস্তাজার উত্তোলন সম্পন্ন করুন' }),
           form);
         var modal = openCenteredModal(card, { backdropClass:'registration-backdrop', lockScroll:true });
         closeBtn.onclick = modal.close;
         try { senderIn.focus(); } catch (e) {}
         return;
       }
-      confirmBox(msg, approve ? 'হ্যাঁ, সম্পন্ন করুন' : 'হ্যাঁ, প্রত্যাখ্যান', async function () {
+      var labels = { accept:'গ্রহণ', reject:'প্রত্যাখ্যান', cancel:'সম্পন্ন বাতিল' };
+      var label = labels[action] || 'প্রসেস';
+      var msg = action === 'accept'
+        ? '"' + name + '"-এর ' + fmtAmount(q.amount) + ' টাকার উত্তোলন অনুরোধ গ্রহণ করবেন?'
+        : action === 'cancel'
+          ? '"' + name + '"-এর সম্পন্ন উত্তোলন বাতিল করবেন? শুধু টাকা না-পাঠানো বা ফেরত এলে বাতিল করুন; এতে ব্যালেন্স ফেরত যাবে এবং খরচ reverse হবে।'
+          : '"' + name + '"-এর ' + fmtAmount(q.amount) + ' টাকার উত্তোলন অনুরোধ প্রত্যাখ্যান করবেন?';
+      confirmBox(msg, 'হ্যাঁ, ' + label, async function () {
         try {
           var res = await sb.rpc('admin_process_ustaza_withdrawal_request', {
-            p_id: q.id, p_action: approve ? 'approve' : 'reject', p_admin_note: '',
+            p_id: q.id, p_action: action, p_admin_note: '',
             p_sender_number:'', p_transaction_id:''
           });
           if (res.error) throw res.error;
-          toast(approve ? 'উত্তোলন অনুরোধ সম্পন্ন হয়েছে ✓' : 'উত্তোলন অনুরোধ প্রত্যাখ্যান করা হয়েছে');
+          toast(action === 'accept' ? 'উত্তোলন অনুরোধ গ্রহণ করা হয়েছে ✓'
+            : action === 'cancel' ? 'উত্তোলন বাতিল; ব্যালেন্স ফেরত গেছে ✓'
+              : 'উত্তোলন অনুরোধ প্রত্যাখ্যান করা হয়েছে');
           invalidateRequests();
         } catch (e) { toastError(e); }
       });

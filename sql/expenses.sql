@@ -22,7 +22,8 @@
 --     অনুযায়ী প্রতিস্থাপিত — উস্তাজা শুধু নিজের পাওনা অংশ দেখেন (ভর্তি ও মাসিক
 --     হাদিয়া দুটো থেকেই, ব্যাচভিত্তিক)। request_ustaza_withdrawal() ও
 --     admin_process_ustaza_withdrawal_request()-ও নতুন হিসাবই ব্যবহার করে;
---     অনুমোদনের সময় admin-এর পাঠানো নম্বর ও Trx ID সংরক্ষণ করে।
+--     request প্রথমে গ্রহণ, পরে payment details দিয়ে সম্পন্ন হয়; সম্পন্ন
+--     payout edit করা যায় এবং নিরাপদে cancel করলে balance/expense reverse হয়।
 --   • admin_expense_report() — admin-এর সম্পূর্ণ হিসাব: মোট আয়, খাতভিত্তিক বণ্টন,
 --     ব্যাচভিত্তিক হিসাব, অন্যান্য খাতের খরচ ও অবশিষ্ট।
 --   • RLS: দুটি টেবিলই শুধু admin পড়তে পারে; লেখা শুধু RPC-র মাধ্যমে।
@@ -85,6 +86,134 @@ create table if not exists public.expense_other_spends (
   created_by   uuid references auth.users(id) on delete set null,
   created_at   timestamptz not null default now()
 );
+
+alter table public.expense_other_spends
+  add column if not exists reversed_at timestamptz,
+  add column if not exists reversed_by uuid references auth.users(id) on delete set null;
+
+alter table public.ustaza_withdrawal_requests
+  add column if not exists expense_spend_id uuid;
+alter table public.marketing_withdrawal_requests
+  add column if not exists expense_spend_id uuid;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.ustaza_withdrawal_requests'::regclass
+       and conname = 'ustaza_withdrawal_requests_expense_spend_id_fkey'
+  ) then
+    alter table public.ustaza_withdrawal_requests
+      add constraint ustaza_withdrawal_requests_expense_spend_id_fkey
+      foreign key (expense_spend_id) references public.expense_other_spends(id) on delete set null;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.marketing_withdrawal_requests'::regclass
+       and conname = 'marketing_withdrawal_requests_expense_spend_id_fkey'
+  ) then
+    alter table public.marketing_withdrawal_requests
+      add constraint marketing_withdrawal_requests_expense_spend_id_fkey
+      foreign key (expense_spend_id) references public.expense_other_spends(id) on delete set null;
+  end if;
+end $$;
+
+with matches as (
+  select q.id as request_id, w.id as withdrawal_id,
+         count(*) over (partition by q.id) as request_matches,
+         count(*) over (partition by w.id) as withdrawal_matches
+    from public.ustaza_withdrawal_requests q
+    join public.ustaza_withdrawals w
+      on w.user_id = q.user_id
+     and w.amount = q.amount
+     and w.withdrawn_at = q.processed_at
+     and w.created_by = q.processed_by
+   where q.status = 'approved'
+     and q.withdrawal_id is null
+     and q.processed_at is not null
+     and q.processed_by is not null
+)
+update public.ustaza_withdrawal_requests q
+   set withdrawal_source = 'ustaza',
+       withdrawal_id = m.withdrawal_id
+  from matches m
+ where q.id = m.request_id
+   and m.request_matches = 1
+   and m.withdrawal_matches = 1;
+
+with matches as (
+  select q.id as request_id, s.id as spend_id,
+         count(*) over (partition by q.id) as request_matches,
+         count(*) over (partition by s.id) as spend_matches
+    from public.ustaza_withdrawal_requests q
+    join public.expense_other_spends s
+      on s.amount = q.amount
+     and s.created_at = q.processed_at
+     and s.created_by = q.processed_by
+   where q.status = 'approved'
+     and q.withdrawal_id is not null
+     and q.expense_spend_id is null
+     and q.processed_at is not null
+     and q.processed_by is not null
+)
+update public.ustaza_withdrawal_requests q
+   set expense_spend_id = m.spend_id
+  from matches m
+ where q.id = m.request_id
+   and m.request_matches = 1
+   and m.spend_matches = 1;
+
+with matches as (
+  select q.id as request_id, s.id as spend_id,
+         count(*) over (partition by q.id) as request_matches,
+         count(*) over (partition by s.id) as spend_matches
+    from public.marketing_withdrawal_requests q
+    join public.expense_other_spends s
+      on s.amount = q.amount
+     and s.created_at = q.processed_at
+     and s.created_by = q.processed_by
+   where q.status = 'approved'
+     and q.withdrawal_source = 'marketing'
+     and q.withdrawal_id is not null
+     and q.expense_spend_id is null
+     and q.processed_at is not null
+     and q.processed_by is not null
+)
+update public.marketing_withdrawal_requests q
+   set expense_spend_id = m.spend_id
+  from matches m
+ where q.id = m.request_id
+   and m.request_matches = 1
+   and m.spend_matches = 1;
+
+with matches as (
+  select uq.id as ustaza_request_id, mq.id as marketing_request_id,
+         count(*) over (partition by uq.id) as ustaza_matches,
+         count(*) over (partition by mq.id) as marketing_matches
+    from public.ustaza_withdrawal_requests uq
+    join public.marketing_withdrawal_requests mq
+      on mq.user_id = uq.user_id
+     and mq.amount = uq.amount
+     and mq.created_at = uq.created_at
+   where (
+       (uq.status in ('pending', 'processing') and mq.status in ('pending', 'processing'))
+       or (uq.status = 'approved' and mq.status = 'approved'
+           and uq.processed_at = mq.processed_at
+           and uq.processed_by = mq.processed_by)
+     )
+     and (mq.withdrawal_id is null or mq.withdrawal_source is null)
+     and mq.linked_ustaza_request_id is null
+)
+update public.marketing_withdrawal_requests mq
+   set linked_ustaza_request_id = m.ustaza_request_id,
+       withdrawal_source = 'ustaza',
+       withdrawal_id = uq.withdrawal_id,
+       expense_spend_id = uq.expense_spend_id
+  from matches m
+  join public.ustaza_withdrawal_requests uq on uq.id = m.ustaza_request_id
+ where mq.id = m.marketing_request_id
+   and m.ustaza_matches = 1
+   and m.marketing_matches = 1;
 
 create index if not exists expense_other_spends_date_idx
   on public.expense_other_spends (spent_on desc, created_at desc);
@@ -308,20 +437,22 @@ as $$
     select coalesce(sum(x.amount), 0)::numeric as total
       from (
         select w.amount from public.ustaza_withdrawals w
-         where w.user_id = p_user_id
+         where w.user_id = p_user_id and w.cancelled_at is null
         union all
         select mw.amount from public.marketing_withdrawals mw
-         where mw.user_id = p_user_id
+         where mw.user_id = p_user_id and mw.cancelled_at is null
       ) x
   ),
   rq as (
     select coalesce(sum(y.amount), 0)::numeric as total
       from (
         select q.amount from public.ustaza_withdrawal_requests q
-         where q.user_id = p_user_id and q.status = 'pending'
+         where q.user_id = p_user_id and q.status in ('pending', 'processing')
         union all
         select mq.amount from public.marketing_withdrawal_requests mq
-         where mq.user_id = p_user_id and mq.status = 'pending'
+         where mq.user_id = p_user_id
+           and mq.status in ('pending', 'processing')
+           and mq.linked_ustaza_request_id is null
       ) y
   )
   select had.adm, had.mon, mkt.earned, mkt.pending, wd.total, rq.total
@@ -566,16 +697,19 @@ begin
         'id', x.id, 'amount', x.amount, 'note', x.note, 'status', x.status,
         'admin_note', x.admin_note, 'created_at', x.created_at,
         'processed_at', x.processed_at, 'source', x.source,
+        'accepted_at', x.accepted_at, 'cancelled_at', x.cancelled_at,
         'sender_number', x.sender_number, 'transaction_id', x.transaction_id
       ) order by x.created_at desc)
       from (
         select q.id, q.amount, q.note, q.status, q.admin_note, q.created_at,
-               q.processed_at, q.sender_number, q.transaction_id, 'hadiya'::text as source
+               q.processed_at, q.accepted_at, q.cancelled_at,
+               q.sender_number, q.transaction_id, 'hadiya'::text as source
           from public.ustaza_withdrawal_requests q
          where q.user_id = v_uid
         union all
         select q.id, q.amount, q.note, q.status, q.admin_note, q.created_at,
-               q.processed_at, q.sender_number, q.transaction_id, 'marketing'::text as source
+               q.processed_at, q.accepted_at, q.cancelled_at,
+               q.sender_number, q.transaction_id, 'marketing'::text as source
           from public.marketing_withdrawal_requests q
          where q.user_id = v_uid
            and not exists (
@@ -591,14 +725,15 @@ begin
     'withdrawals', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'amount', x.amount, 'note', x.note,
-        'withdrawn_at', x.withdrawn_at, 'source', x.source
+        'withdrawn_at', x.withdrawn_at, 'cancelled_at', x.cancelled_at,
+        'source', x.source
       ) order by x.withdrawn_at desc)
       from (
-        select w.id, w.amount, w.note, w.withdrawn_at, 'hadiya'::text as source
+        select w.id, w.amount, w.note, w.withdrawn_at, w.cancelled_at, 'hadiya'::text as source
           from public.ustaza_withdrawals w
          where w.user_id = v_uid
         union all
-        select w.id, w.amount, w.note, w.withdrawn_at, 'marketing'::text as source
+        select w.id, w.amount, w.note, w.withdrawn_at, w.cancelled_at, 'marketing'::text as source
           from public.marketing_withdrawals w
          where w.user_id = v_uid
            and not exists (
@@ -697,6 +832,7 @@ declare
   v_other_pend numeric := 0;
   v_available  numeric := 0;
   v_wid        uuid;
+  v_spend_id   uuid;
   v_name       text := '';
 begin
   if auth.uid() is null then raise exception 'লগইন করা আবশ্যক'; end if;
@@ -708,11 +844,98 @@ begin
   if not public.is_admin() then
     raise exception 'উত্তোলনের অনুরোধ প্রসেস করার অধিকার শুধু admin-এর';
   end if;
-  if v_req.status <> 'pending' then
-    raise exception 'এই অনুরোধটি ইতিমধ্যে প্রসেস হয়েছে';
-  end if;
 
-  if v_action = 'approve' then
+  if v_action = 'accept' then
+    if v_req.status <> 'pending' then
+      raise exception 'শুধু অপেক্ষমাণ অনুরোধ গ্রহণ করা যাবে';
+    end if;
+    update public.ustaza_withdrawal_requests
+       set status = 'processing', accepted_by = auth.uid(), accepted_at = now()
+     where id = v_req.id;
+    update public.marketing_withdrawal_requests
+       set status = 'processing', accepted_by = auth.uid(), accepted_at = now(),
+           linked_ustaza_request_id = v_req.id, withdrawal_source = 'ustaza'
+     where user_id = v_req.user_id
+       and amount = v_req.amount
+       and created_at = v_req.created_at
+       and status = 'pending'
+       and (linked_ustaza_request_id is null or linked_ustaza_request_id = v_req.id);
+    return jsonb_build_object('status', 'success', 'request_status', 'processing');
+  elsif v_action = 'reject' then
+    if v_req.status not in ('pending', 'processing') then
+      raise exception 'শুধু অপেক্ষমাণ বা গ্রহণ করা অনুরোধ প্রত্যাখ্যান করা যাবে';
+    end if;
+    update public.ustaza_withdrawal_requests
+       set status = 'rejected', admin_note = v_note,
+           processed_by = auth.uid(), processed_at = now()
+     where id = v_req.id;
+    update public.marketing_withdrawal_requests
+       set status = 'rejected', admin_note = v_note,
+           processed_by = auth.uid(), processed_at = now()
+     where linked_ustaza_request_id = v_req.id
+       and status in ('pending', 'processing');
+    return jsonb_build_object('status', 'success', 'request_status', 'rejected');
+  elsif v_action = 'edit_payout' then
+    if v_req.status <> 'approved' then
+      raise exception 'শুধু সম্পন্ন অনুরোধের পেমেন্ট তথ্য সম্পাদনা করা যাবে';
+    end if;
+    if v_sender_number is null
+       or (v_sender_number collate "C") !~ '^[0-9]{6,20}$' then
+      raise exception 'অ্যাকাউন্ট নম্বর ৬–২০টি ইংরেজি অঙ্কে লিখুন';
+    end if;
+    if v_transaction_id is null
+       or (v_transaction_id collate "C") !~ '^[A-Za-z0-9]{4,100}$' then
+      raise exception 'Trx ID ৪–১০০টি ইংরেজি অক্ষর/অঙ্কে লিখুন';
+    end if;
+    update public.ustaza_withdrawal_requests
+       set sender_number = v_sender_number,
+           transaction_id = v_transaction_id,
+           payout_updated_by = auth.uid(), payout_updated_at = now()
+     where id = v_req.id;
+    update public.marketing_withdrawal_requests
+       set sender_number = v_sender_number,
+           transaction_id = v_transaction_id,
+           payout_updated_by = auth.uid(), payout_updated_at = now()
+     where linked_ustaza_request_id = v_req.id
+       and status = 'approved';
+    return jsonb_build_object('status', 'success', 'request_status', 'approved');
+  elsif v_action = 'cancel' then
+    if v_req.status <> 'approved' then
+      raise exception 'শুধু সম্পন্ন অনুরোধ বাতিল করা যাবে';
+    end if;
+    if v_req.withdrawal_source <> 'ustaza' or v_req.withdrawal_id is null then
+      raise exception 'এই অনুরোধের প্রদত্ত উত্তোলন রেকর্ডের সাথে নিরাপদে মেলানো যায়নি';
+    end if;
+    if v_req.expense_spend_id is null then
+      raise exception 'এই উত্তোলনের খরচের রেকর্ডের সাথে নিরাপদে মেলানো যায়নি';
+    end if;
+    update public.ustaza_withdrawals
+       set cancelled_at = now(), cancelled_by = auth.uid()
+     where id = v_req.withdrawal_id
+       and user_id = v_req.user_id
+       and cancelled_at is null;
+    if not found then
+      raise exception 'প্রদত্ত উত্তোলনটি পাওয়া যায়নি বা আগেই বাতিল হয়েছে';
+    end if;
+    update public.expense_other_spends
+       set reversed_at = now(), reversed_by = auth.uid()
+     where id = v_req.expense_spend_id
+       and reversed_at is null;
+    if not found then
+      raise exception 'খরচের রেকর্ড পাওয়া যায়নি বা আগেই reverse হয়েছে';
+    end if;
+    update public.ustaza_withdrawal_requests
+       set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now()
+     where id = v_req.id;
+    update public.marketing_withdrawal_requests
+       set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now()
+     where linked_ustaza_request_id = v_req.id
+       and status = 'approved';
+    return jsonb_build_object('status', 'success', 'request_status', 'cancelled');
+  elsif v_action = 'complete' then
+    if v_req.status <> 'processing' then
+      raise exception 'টাকা পাঠিয়ে সম্পন্ন করার আগে অনুরোধটি গ্রহণ করতে হবে';
+    end if;
     if v_sender_number is null
        or (v_sender_number collate "C") !~ '^[0-9]{6,20}$' then
       raise exception 'অ্যাকাউন্ট নম্বর ৬–২০টি ইংরেজি অঙ্কে লিখুন';
@@ -758,47 +981,37 @@ begin
         || case when v_note is not null then ' · Admin: ' || v_note else '' end, 300),
       (now() at time zone 'Asia/Dhaka')::date,
       auth.uid()
-    );
+    )
+    returning id into v_spend_id;
 
     update public.ustaza_withdrawal_requests
        set status = 'approved', admin_note = v_note,
            sender_number = v_sender_number,
            transaction_id = v_transaction_id,
+           withdrawal_source = 'ustaza',
+           withdrawal_id = v_wid,
+           expense_spend_id = v_spend_id,
            processed_by = auth.uid(), processed_at = now()
      where id = v_req.id;
 
-    -- একই অনুরোধের সম্ভাব্য ডুপ্লিকেট marketing সারি থাকলে তাও approved ও একই
-    -- admin নোট/সময় দিয়ে হালনাগাদ — যাতে প্রোফাইলে "সম্পন্ন" একবারই দেখায়।
-    if to_regclass('public.marketing_withdrawal_requests') is not null then
-      update public.marketing_withdrawal_requests
-         set status = 'approved', admin_note = v_note,
-             sender_number = v_sender_number,
-             transaction_id = v_transaction_id,
-             processed_by = auth.uid(), processed_at = now()
-       where user_id = v_req.user_id
-         and status = 'pending'
-         and amount = v_req.amount
-         and created_at = v_req.created_at;
-    end if;
+    update public.marketing_withdrawal_requests
+       set status = 'approved', admin_note = v_note,
+           sender_number = v_sender_number,
+           transaction_id = v_transaction_id,
+           withdrawal_source = 'ustaza',
+           withdrawal_id = v_wid,
+           expense_spend_id = v_spend_id,
+           linked_ustaza_request_id = v_req.id,
+           processed_by = auth.uid(), processed_at = now()
+     where user_id = v_req.user_id
+       and amount = v_req.amount
+       and created_at = v_req.created_at
+       and status = 'processing'
+       and (linked_ustaza_request_id is null or linked_ustaza_request_id = v_req.id);
 
     return jsonb_build_object('status', 'success', 'request_status', 'approved', 'withdrawal_id', v_wid);
-  elsif v_action = 'reject' then
-    update public.ustaza_withdrawal_requests
-       set status = 'rejected', admin_note = v_note,
-           processed_by = auth.uid(), processed_at = now()
-     where id = v_req.id;
-    if to_regclass('public.marketing_withdrawal_requests') is not null then
-      update public.marketing_withdrawal_requests
-         set status = 'rejected', admin_note = v_note,
-             processed_by = auth.uid(), processed_at = now()
-       where user_id = v_req.user_id
-         and status = 'pending'
-         and amount = v_req.amount
-         and created_at = v_req.created_at;
-    end if;
-    return jsonb_build_object('status', 'success', 'request_status', 'rejected');
   else
-    raise exception 'অজানা অ্যাকশন: approve অথবা reject দিন';
+    raise exception 'অজানা অ্যাকশন: accept, complete, reject, edit_payout অথবা cancel দিন';
   end if;
 end $$;
 
@@ -1012,7 +1225,8 @@ begin
     -- অন্যান্য খাতের বরাদ্দ ও মোট খরচ সবসময় সব ব্যাচ/সব মাসের (ফিল্টার-নিরপেক্ষ)
     select (coalesce((select sum(other_c) from a_final), 0)::bigint
             + coalesce((select sum(other_c) from h_final), 0)::bigint) as allocated_c,
-           coalesce((select sum(s.amount) from public.expense_other_spends s), 0) as spent
+           coalesce((select sum(s.amount) from public.expense_other_spends s
+                      where s.reversed_at is null), 0) as spent
   ),
   b_keys as (
     select batch_id from a_batch
@@ -1055,9 +1269,10 @@ begin
   spends as (
     select coalesce(jsonb_agg(jsonb_build_object(
              'id', s.id, 'amount', s.amount, 'description', s.description,
-             'spent_on', s.spent_on, 'created_at', s.created_at
+             'spent_on', s.spent_on, 'created_at', s.created_at,
+             'reversed_at', s.reversed_at, 'reversed_by', s.reversed_by
            ) order by s.spent_on desc, s.created_at desc), '[]'::jsonb) as j,
-           coalesce(sum(s.amount), 0) as filtered_total
+           coalesce(sum(s.amount) filter (where s.reversed_at is null), 0) as filtered_total
       from public.expense_other_spends s
      where (btrim(coalesce(p_search, '')) = ''
             or s.description ilike '%' || btrim(p_search) || '%')
@@ -1411,6 +1626,16 @@ begin
   if not public.is_admin() then
     raise exception 'খরচের এন্ট্রি মুছে ফেলার অধিকার শুধু admin-এর';
   end if;
+  if v_row.reversed_at is not null then
+    raise exception 'রিভার্স করা খরচের হিসাব মুছে ফেলা যাবে না';
+  end if;
+  if exists (
+    select 1 from public.ustaza_withdrawal_requests q where q.expense_spend_id = v_row.id
+    union all
+    select 1 from public.marketing_withdrawal_requests q where q.expense_spend_id = v_row.id
+  ) then
+    raise exception 'উত্তোলনের অনুরোধের সাথে যুক্ত খরচের এন্ট্রি এখান থেকে মুছবেন না';
+  end if;
 
   delete from public.expense_other_spends where id = v_row.id;
   return jsonb_build_object('status', 'success');
@@ -1442,6 +1667,16 @@ begin
   end if;
   select * into v_row from public.expense_other_spends where id = p_id for update;
   if v_row.id is null then raise exception 'খরচের এন্ট্রি পাওয়া যায়নি'; end if;
+  if v_row.reversed_at is not null then
+    raise exception 'রিভার্স করা খরচের হিসাব সম্পাদনা করা যাবে না';
+  end if;
+  if exists (
+    select 1 from public.ustaza_withdrawal_requests q where q.expense_spend_id = v_row.id
+    union all
+    select 1 from public.marketing_withdrawal_requests q where q.expense_spend_id = v_row.id
+  ) then
+    raise exception 'উত্তোলনের অনুরোধের সাথে যুক্ত খরচের এন্ট্রি এখান থেকে সম্পাদনা করবেন না';
+  end if;
   if v_amount <= 0 then raise exception 'সঠিক খরচের পরিমাণ লিখুন'; end if;
   if v_amount > 1000000 then raise exception 'খরচের পরিমাণ অতিরিক্ত বড়'; end if;
   if v_desc = '' then raise exception 'খরচের বিবরণ লিখুন'; end if;

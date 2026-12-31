@@ -446,7 +446,7 @@ grant execute on function public.admin_delete_hadiya(uuid)
 -- ভাগ ৩: উস্তাজার আয় ও টাকা তোলার অনুরোধ
 --   • ustaza_hadiya_shares — প্রতিটি উস্তাজার হাদিয়ার অংশ শতাংশ (admin সেট করে)
 --   • ustaza_withdrawals — admin কর্তৃক প্রদত্ত উত্তোলন
---   • ustaza_withdrawal_requests — উস্তাজার উত্তোলনের অনুরোধ (admin সম্পন্ন/প্রত্যাখ্যান করে)
+--   • ustaza_withdrawal_requests — উস্তাজার উত্তোলনের অনুরোধ (admin গ্রহণ/সম্পন্ন/প্রত্যাখ্যান করে)
 --   • উস্তাজার আয় = নিজের ব্যাচের (প্রধান বা সহকারী) যাচাইকৃত হাদিয়া × তাঁর শতাংশ।
 --   • উস্তাজা শুধু নিজের পাওনা অংশই দেখেন (সম্পূর্ণ হিসাব নয়)।
 -- ============================================================================
@@ -475,6 +475,10 @@ create table if not exists public.ustaza_withdrawals (
   created_at   timestamptz not null default now()
 );
 
+alter table public.ustaza_withdrawals
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists cancelled_by uuid references auth.users(id) on delete set null;
+
 create index if not exists ustaza_withdrawals_user_idx
   on public.ustaza_withdrawals (user_id, withdrawn_at desc);
 
@@ -493,7 +497,22 @@ create table if not exists public.ustaza_withdrawal_requests (
 
 alter table public.ustaza_withdrawal_requests
   add column if not exists sender_number text,
-  add column if not exists transaction_id text;
+  add column if not exists transaction_id text,
+  add column if not exists accepted_by uuid references auth.users(id) on delete set null,
+  add column if not exists accepted_at timestamptz,
+  add column if not exists cancelled_by uuid references auth.users(id) on delete set null,
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists payout_updated_by uuid references auth.users(id) on delete set null,
+  add column if not exists payout_updated_at timestamptz,
+  add column if not exists withdrawal_source text,
+  add column if not exists withdrawal_id uuid,
+  add column if not exists expense_spend_id uuid;
+
+alter table public.ustaza_withdrawal_requests
+  drop constraint if exists ustaza_withdrawal_requests_status_check;
+alter table public.ustaza_withdrawal_requests
+  add constraint ustaza_withdrawal_requests_status_check
+  check (status in ('pending', 'processing', 'approved', 'rejected', 'cancelled'));
 
 create index if not exists ustaza_withdrawal_requests_user_idx
   on public.ustaza_withdrawal_requests (user_id, created_at desc);
@@ -569,7 +588,7 @@ begin
 end $$;
 
 -- admin — উস্তাজার উত্তোলনের অনুরোধের তালিকা (টাকা পাঠানোর তথ্যসহ)
--- p_status: 'pending' (ডিফল্ট) / 'approved' / 'rejected' / 'all'
+-- p_status: pending / processing / approved / rejected / cancelled / all
 -- শুধু নির্বাচিত স্ট্যাটাসের অনুরোধ ডাটাবেজ থেকে আনা হয়; ফিল্টার পিলের জন্য
 -- প্রতিটি স্ট্যাটাসের মোট সংখ্যা (counts) আলাদাভাবে ফেরত দেওয়া হয়।
 drop function if exists public.admin_ustaza_withdrawal_requests(text);
@@ -593,7 +612,7 @@ begin
     raise exception 'উত্তোলনের অনুরোধ দেখার অধিকার শুধু admin-এর';
   end if;
   if v_status = '' then v_status := 'pending'; end if;
-  if v_status not in ('all', 'pending', 'approved', 'rejected') then
+  if v_status not in ('all', 'pending', 'processing', 'approved', 'rejected', 'cancelled') then
     raise exception 'অনুরোধের স্ট্যাটাস সঠিক নয়';
   end if;
 
@@ -627,6 +646,11 @@ begin
       'admin_note', q.admin_note,
       'sender_number', q.sender_number,
       'transaction_id', q.transaction_id,
+      'accepted_at', q.accepted_at,
+      'cancelled_at', q.cancelled_at,
+      'withdrawal_source', q.withdrawal_source,
+      'withdrawal_id', q.withdrawal_id,
+      'expense_spend_id', q.expense_spend_id,
       'created_at', q.created_at,
       'processed_at', q.processed_at,
       'withdrawn', round((
@@ -638,7 +662,7 @@ begin
       -- _user_account_balance — হাদিয়া+ভর্তি+মার্কেটিং আয় থেকে উত্তোলন ও
       -- অপেক্ষমাণ অনুরোধ বাদ)
       'balance', public._user_account_balance(q.user_id)
-    ) order by (case when q.status = 'pending' then 0 else 1 end), q.created_at desc), '[]'::jsonb)
+    ) order by (case q.status when 'pending' then 0 when 'processing' then 1 else 2 end), q.created_at desc), '[]'::jsonb)
     into v_requests
     from public.ustaza_withdrawal_requests q
    where (v_status = 'all' or q.status = v_status)
@@ -671,8 +695,10 @@ begin
   select jsonb_build_object(
       'all', count(*),
       'pending', count(*) filter (where q.status = 'pending'),
+      'processing', count(*) filter (where q.status = 'processing'),
       'approved', count(*) filter (where q.status = 'approved'),
-      'rejected', count(*) filter (where q.status = 'rejected')
+      'rejected', count(*) filter (where q.status = 'rejected'),
+      'cancelled', count(*) filter (where q.status = 'cancelled')
     )
     into v_counts
     from public.ustaza_withdrawal_requests q

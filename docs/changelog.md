@@ -5,22 +5,27 @@ history.
 
 ## [Unreleased]
 
-### Show payout details on withdrawal requests
+### Add two-step withdrawal processing and safe cancellation
 
-- `sql/marketing.sql`, `sql/hadiya.sql`, and `sql/expenses.sql`: add repeatable,
-  nullable sender-number/account and transaction-ID fields to withdrawal
-  requests. Admin approval now requires both values and stores them with the
-  request; requester-facing RPCs return the details.
+- `sql/marketing.sql`, `sql/hadiya.sql`, and `sql/expenses.sql`: add repeatable
+  `processing` and `cancelled` statuses, acceptance metadata, and links between
+  requests, paid withdrawals, and expenses. Processing requests remain reserved
+  in the available-balance calculation.
 - `dashboard/marketing-members/marketing-members.js`,
-  `dashboard/expenses/expenses.js`, and `dashboard/hadiya/hadiya.js`: require
-  the admin to enter those details before completing a withdrawal request.
+  `dashboard/expenses/expenses.js`, and `dashboard/hadiya/hadiya.js`: let
+  Admins accept requests first, then complete after sending money with the
+  sender account number and Trx ID. Completed payout details remain editable.
 - `dashboard/marketing/marketing.js` and `dashboard/profile/profile.js`: show
-  the saved payment details in the requester's history.
+  processing, completed, rejected, and cancelled states in requester history.
+- Cancelling a completed request is permitted only with its linked withdrawal
+  and expense records; it returns the amount to available balance and reverses
+  the expense without deleting history. Admin confirmation warns to cancel only
+  when the money was not sent or has been returned.
 - `js/main.js` and app shells: bump the asset version so clients load the
   updated shared script and on-demand feature scripts.
 - Sender account numbers accept only 6–20 ASCII digits; Trx IDs accept only
   4–100 ASCII English letters/digits. The same rules are enforced in the UI
-  and approval RPCs.
+  and completion/edit RPCs.
 
 ### Protect attendance session integrity
 

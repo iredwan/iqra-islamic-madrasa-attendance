@@ -258,8 +258,10 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         var wrap = h('div');
         var statusMap = {
           pending: { text:'অপেক্ষমাণ', cls:'pending' },
-          approved: { text:'অনুমোদিত', cls:'leader' },
-          rejected: { text:'প্রত্যাখ্যাত', cls:'muted' }
+          processing: { text:'গৃহীত — টাকা পাঠানো বাকি', cls:'pending' },
+          approved: { text:'সম্পন্ন', cls:'leader' },
+          rejected: { text:'প্রত্যাখ্যাত', cls:'muted' },
+          cancelled: { text:'বাতিল — ব্যালেন্স ফেরত', cls:'muted' }
         };
         wrap.appendChild(h('h3', { class:'mkt-subtitle', text:'উত্তোলনের অনুরোধ' }));
         if (!requests.length) {
@@ -290,11 +292,15 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         } else {
           var wl = h('div', { class:'mkt-list' });
           withdrawals.forEach(function (w) {
+            var cancelled = !!w.cancelled_at;
             wl.appendChild(h('div', { class:'mkt-row' },
               h('div', { class:'mkt-row-main' },
                 h('b', { text: tk(w.amount) }),
-                h('small', { class:'mkt-muted', text: whenText(w.withdrawn_at) + (w.note ? (' · ' + w.note) : '') })),
-              h('span', { class:'mkt-amount bad', text:'− ' + tk(w.amount) })));
+                h('small', { class:'mkt-muted', text: whenText(w.withdrawn_at)
+                  + (w.note ? (' · ' + w.note) : '')
+                  + (cancelled ? ' · বাতিল — ব্যালেন্স ফেরত' : '') })),
+              cancelled ? h('span', { class:'mkt-role-badge muted', text:'বাতিল' })
+                : h('span', { class:'mkt-amount bad', text:'− ' + tk(w.amount) })));
           });
           wrap.appendChild(wl);
         }

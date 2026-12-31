@@ -216,8 +216,11 @@ marketing first even though the sections below are grouped by feature.
   admin), `ustaza_withdrawals`, `ustaza_withdrawal_requests`, and the RPCs
   `my_ustaza_income` (the ustaza's own share only), `request_ustaza_withdrawal`,
   `admin_set_ustaza_hadiya_share`, `admin_ustaza_withdrawal_requests` and
-  `admin_process_ustaza_withdrawal_request`. Re-run the file after updates. The
-  file is repeatable.
+  `admin_process_ustaza_withdrawal_request`. Withdrawal requests are accepted
+  first, then completed after payment; completed payout details can be edited.
+  Cancelling a completed payout restores the available balance and reverses its
+  linked expense, and should only be used when payment was not sent or returned.
+  Re-run the file after updates. The file is repeatable.
 - Run `sql/expenses.sql` after `sql/hadiya.sql` and `sql/marketing.sql` to enable the income
   distribution and expense tracking system for admission hadiya and monthly
   hadiya: creates `expense_settings` (admin-editable percentages with the
@@ -255,7 +258,8 @@ marketing first even though the sections below are grouped by feature.
   `marketing-member` role, `marketing_profiles` (referral code, commission %,
   leader link), `marketing_withdrawals`, `marketing_withdrawal_requests` (member
   withdrawal requests validated against the available balance and processed by
-  admins), received/pending commission ledgers and self-only dashboard RPCs, and
+  admins in two steps: accept, then complete after payment), received/pending
+  commission ledgers and self-only dashboard RPCs, and
   RLS so marketing leaders/members only see registrations/students from their
   own (or their team's) referral links. The file is repeatable — re-run it to
   apply the withdrawal-request table/RPCs and pending-commission additions.

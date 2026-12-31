@@ -137,7 +137,13 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
         return '৳ ' + bnDigits(s);
       }
       function incomeStatusText(s) {
-        return { pending:'অপেক্ষমাণ', approved:'সম্পন্ন', rejected:'প্রত্যাখ্যাত' }[s] || '—';
+        return {
+          pending:'অপেক্ষমাণ',
+          processing:'গৃহীত — টাকা পাঠানো বাকি',
+          approved:'সম্পন্ন',
+          rejected:'প্রত্যাখ্যাত',
+          cancelled:'বাতিল — ব্যালেন্স ফেরত'
+        }[s] || '—';
       }
       function loadUstazaIncome(box) {
         box.textContent = '';
@@ -191,7 +197,7 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
           /* মডিফায়ার class `brand` নয় — main.css-এর গ্লোবাল .brand (display:flex,
              align-items:center) এর সাথে মিলে টেক্সট মাঝখানে চলে যেত */
           h('div', { class:'profile-income-stat accent' }, h('b', { text: incomeMoney(available) }), h('span', { text:'তোলার জন্য প্রস্তুত' })),
-          h('div', { class:'profile-income-stat' }, h('b', { text: incomeMoney(totals.pending_withdrawals) }), h('span', { text:'অপেক্ষমাণ অনুরোধ' }))));
+          h('div', { class:'profile-income-stat' }, h('b', { text: incomeMoney(totals.pending_withdrawals) }), h('span', { text:'প্রক্রিয়াধীন অনুরোধ' }))));
 
         if (Number(totals.marketing_pending) > 0) {
           wrap.appendChild(h('p', { class:'hint', style:'margin:0 0 12px', text:'মার্কেটিং কমিশন অপেক্ষমাণ: ' + incomeMoney(totals.marketing_pending) + ' — ভর্তির পেমেন্ট Received হলে মোট আয় ও ব্যালেন্সে যোগ হবে।' }));
@@ -404,12 +410,14 @@ window.AttendanceFeatureViews = window.AttendanceFeatureViews || {};
             return h('div', { class:'record-view-row' }, h('span', { text: label }), h('span', { class:'record-view-val' }, content));
           }
           var status = q.status || 'pending';
-          var statusCls = status === 'approved' ? 'green' : status === 'rejected' ? 'red' : 'amber';
+          var statusCls = status === 'approved' ? 'green' : (status === 'rejected' || status === 'cancelled') ? 'red' : 'amber';
           var statusBadge = h('span', { class:'badge ' + statusCls, text: incomeStatusText(status) });
           var noteText = {
-            pending: 'আপনার অনুরোধ জমা হয়েছে; admin অনুমোদন করলে টাকা দেওয়া হবে।',
+            pending: 'আপনার অনুরোধ জমা হয়েছে; Admin গ্রহণ করলে টাকা পাঠানোর প্রস্তুতি হবে।',
+            processing: 'Admin অনুরোধ গ্রহণ করেছেন; টাকা পাঠানো এখনো সম্পন্ন হয়নি।',
             approved: 'আপনার উত্তোলনের অনুরোধ অনুমোদিত ও সম্পন্ন হয়েছে।',
-            rejected: 'আপনার উত্তোলনের অনুরোধ প্রত্যাখ্যাত হয়েছে।'
+            rejected: 'আপনার উত্তোলনের অনুরোধ প্রত্যাখ্যাত হয়েছে।',
+            cancelled: 'উত্তোলন বাতিল হয়েছে; টাকা আবার আপনার উত্তোলনযোগ্য ব্যালেন্সে যোগ হয়েছে।'
           }[status] || '';
           var rows = [
             detailRow('পরিমাণ', incomeMoney(q.amount)),
